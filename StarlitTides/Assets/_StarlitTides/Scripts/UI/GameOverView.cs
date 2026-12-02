@@ -1,4 +1,4 @@
-// GameOverView: the end-of-run screen (Bonus 11 with the real UI).
+// GameOverView: the end-of-run screen.
 // Shows the run's stats next to your bests, "NEW HIGH SCORE!", a name box to
 // send your score to the global leaderboard, and the world's top 10.
 

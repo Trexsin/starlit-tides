@@ -1,10 +1,10 @@
 // CreaturesBuilder: makes the glowing sea-creature obstacles and adds them to
 // the obstacle spawner.
-// Menu: Starlit Tides > 10. Build Sea Creatures   (run 5. Build Gameplay first)
-//       Starlit Tides > Rebuild Everything         (steps 4-8, 10 and 11 in one go)
+// Menu: Starlit Tides > Scene > Sea Creatures   (after Scene > Gameplay)
+//       Starlit Tides > Rebuild Everything      (runs every scene builder in order)
 //
 // All procedural meshes built here (no imported models), at REAL-LIFE size
-// (Phase 9; the paper boat is ~3 m):
+// (the paper boat is ~3 m):
 //   Manta ray   - 5.5 m wingspan (giant oceanic mantas: ~4.5-7 m)
 //   Sea turtle  - 1.9 m leatherback, swims under water and surfaces to breathe
 //   Dolphin     - 3 m bottlenose (2-3.9 m), porpoising pods and bow-riders
@@ -31,33 +31,33 @@ namespace StarlitTides.EditorTools
         const string Gen = "Assets/_StarlitTides/Generated/Creatures";
         const string PrefabDir = "Assets/_StarlitTides/Prefabs/Gameplay";
 
-        [MenuItem("Starlit Tides/10. Build Sea Creatures", priority = 25)]
+        [MenuItem("Starlit Tides/Scene/Sea Creatures", priority = 36)]
         public static void BuildMenu()
         {
             if (Object.FindAnyObjectByType<ObstacleSpawner>() == null)
             {
-                EditorUtility.DisplayDialog("Starlit Tides", "Build the gameplay first (Starlit Tides > 5. Build Gameplay).", "OK");
+                EditorUtility.DisplayDialog("Starlit Tides", "Build the gameplay first (Starlit Tides > Scene > Gameplay).", "OK");
                 return;
             }
             Build();
         }
 
-        [MenuItem("Starlit Tides/Rebuild Everything", priority = 30)]
+        [MenuItem("Starlit Tides/Rebuild Everything", priority = 20)]
         public static void RebuildEverything()
         {
             if (!Application.isBatchMode && !EditorUtility.DisplayDialog("Rebuild Starlit Tides",
-                    "Rebuilds the environment, gameplay, features, bonus features, UI, sea creatures, the sea field and the voyage (steps 4-8, 10, 11 and 12).\n\nThis takes a minute or two.",
+                    "Rebuilds the environment, gameplay, features, extras, UI, sea creatures, the sea field and the voyage.\n\nThis takes a minute or two.",
                     "Rebuild", "Cancel"))
                 return;
             if (!UIBuilder.EnsureTextMeshPro()) return;
             EnvironmentBuilder.Build();
             GameplayBuilder.Build();
             FeaturesBuilder.Build();
-            BonusBuilder.Build();
+            ExtrasBuilder.Build();
             UIBuilder.Build();
             Build();
-            SeaFieldBuilder.Build();   // Phase 8: scenery beyond the lane + horizon islands
-            Phase9Builder.Build();     // Phase 9: the voyage, encounters, speed effects
+            SeaFieldBuilder.Build();   // scenery beyond the lane + horizon islands
+            VoyageBuilder.Build();     // zones, encounters, speed effects
             EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
             AssetDatabase.SaveAssets();
             EditorAssetUtil.CheckGeneratedAssets();   // catches materials saved without their textures
@@ -93,7 +93,7 @@ namespace StarlitTides.EditorTools
             }
 
             // Scenery: a humpback whale that breaches far out at sea now and then.
-            const string ambientName = "Ambient Humpback (Phase 7)";
+            const string ambientName = "Ambient Humpback";
             GameObject oldAmbient = GameObject.Find(ambientName);
             if (oldAmbient != null) Object.DestroyImmediate(oldAmbient);
             GameObject ambient = new GameObject(ambientName);
@@ -638,7 +638,7 @@ namespace StarlitTides.EditorTools
 
         static readonly CetaceanShape HumpbackShape = new CetaceanShape { name = "Humpback", length = 16f, radius = 2.1f, beak = 0f, dorsalHeight = 0.5f, dorsalZ = -0.12f, pectoralLength = 4.8f, flukeSpan = 5.2f };
 
-        // Humpback (Phase 9): the bubble-net lunge feeder. A glowing ring of bubbles
+        // Humpback: the bubble-net lunge feeder. A glowing ring of bubbles
         // warns where it will come up; then it lunges straight up through it.
         static GameObject BuildHumpbackLunger()
         {

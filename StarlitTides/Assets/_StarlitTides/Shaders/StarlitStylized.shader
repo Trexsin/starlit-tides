@@ -1,7 +1,7 @@
 // =============================================================================
 //  StarlitTides/Stylized  -  the "Moonlit Storybook" look for every solid prop
 // -----------------------------------------------------------------------------
-//  Phase 8, Step 2. Replaces "Universal Render Pipeline/Lit" on houses, rocks,
+//  Used instead of "Universal Render Pipeline/Lit" on houses, rocks,
 //  trees, the lighthouse, the pier, the boat, obstacles and buoys.
 //
 //  Realistic (PBR) shading on simple procedural shapes looks cheap: flat grey

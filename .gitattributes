@@ -1,0 +1,25 @@
+* text=auto
+
+# Unity YAML
+*.unity      text eol=lf merge=unityyamlmerge
+*.prefab     text eol=lf merge=unityyamlmerge
+*.asset      text eol=lf merge=unityyamlmerge
+*.mat        text eol=lf merge=unityyamlmerge
+*.anim       text eol=lf merge=unityyamlmerge
+*.playable   text eol=lf merge=unityyamlmerge
+*.meta       text eol=lf
+
+# Code
+*.cs         text eol=lf diff=csharp
+*.shader     text eol=lf
+*.hlsl       text eol=lf
+
+# Binary
+*.png  binary
+*.jpg  binary
+*.ttf  binary
+*.dll  binary
+*.wav  binary
+
+# TerrainData is serialized as binary
+*TerrainData.asset binary

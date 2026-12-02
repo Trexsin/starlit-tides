@@ -1,7 +1,5 @@
-// =============================================================================
-//  STARLIT TIDES - One-click environment builder (Phase 2)
-// -----------------------------------------------------------------------------
-//  Menu:  Starlit Tides > 4. Build Environment
+// EnvironmentBuilder: builds the night bay into the open scene.
+// Menu: Starlit Tides > Scene > Environment
 //
 //  Builds the whole night bay into the OPEN scene:
 //    sky + moonlight + fog          terrain (beach, village plateau, lagoon,
@@ -21,7 +19,6 @@
 //  Want downloaded models instead of procedural ones? Create an
 //  "Environment Asset Overrides" asset (Assets > Create > Starlit Tides) and
 //  drop prefabs into its lists; the builder uses them automatically.
-// =============================================================================
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using System.IO;
@@ -37,7 +34,7 @@ namespace StarlitTides.EditorTools
     public static class EnvironmentBuilder
     {
         // ------------------------------------------------------------------
-        // World layout (matches the map in the Phase 1 guide)
+        // World layout
         // ------------------------------------------------------------------
         private const string Gen = "Assets/_StarlitTides/Generated";
         private const string RootName = "== STARLIT ENVIRONMENT ==";
@@ -62,7 +59,7 @@ namespace StarlitTides.EditorTools
         private const int SplatRes = 1024;
         private const int DetailRes = 768;
 
-        // Palette (see Phase 1 guide): navy, purple, teal, neon cyan, soft gold
+        // Palette: navy, purple, teal, neon cyan, soft gold
         private static readonly Color Gold = new Color(1f, 0.78f, 0.45f);
 
         private static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
@@ -74,7 +71,7 @@ namespace StarlitTides.EditorTools
         private static Mesh _lanternMesh, _hangingLanternMesh, _windowPaneMesh;
 
         // ------------------------------------------------------------------
-        [MenuItem("Starlit Tides/4. Build Environment", priority = 20)]
+        [MenuItem("Starlit Tides/Scene/Environment", priority = 31)]
         public static void BuildMenu()
         {
             if (!Application.isBatchMode && !EditorUtility.DisplayDialog("Build Starlit Tides Environment",
@@ -469,7 +466,7 @@ namespace StarlitTides.EditorTools
         // ==================================================================
         // MATERIALS
         // ==================================================================
-        // Phase 8: every solid material uses the stylized shader (StylizedMaterials).
+        // Every solid material uses the stylized shader (StylizedMaterials).
         private static StylizedMaterials.Kind KindOf(string name)
         {
             switch (name)
@@ -505,7 +502,7 @@ namespace StarlitTides.EditorTools
         {
             Shader s = Shader.Find(shaderName);
             if (s == null)
-                throw new System.Exception("[Starlit Tides] Shader '" + shaderName + "' not found. Copy the Phase 2 Shaders folder into Assets/_StarlitTides/Shaders first.");
+                throw new System.Exception("[Starlit Tides] Shader '" + shaderName + "' not found in Assets/_StarlitTides/Shaders.");
             var m = new Material(s) { name = name };
             Mats[name] = SaveAsset(m, "Materials/" + name + ".mat");
             return m;
@@ -553,13 +550,13 @@ namespace StarlitTides.EditorTools
             Lit("M_Mountain1", new Color(0.07f, 0.07f, 0.12f), 0.0f);
             Lit("M_Mountain2", new Color(0.09f, 0.09f, 0.16f), 0.0f);
             Lit("M_Mountain3", new Color(0.12f, 0.11f, 0.21f), 0.0f);
-            // Phase 8: moonlit snow caps (vertex mask from ProcMesh.MountainRidge),
+            // Moonlit snow caps (vertex mask from ProcMesh.MountainRidge),
             // each layer's snow a little bluer and dimmer: aerial perspective
             StylizedMaterials.SetAccent(M("M_Mountain1"), new Color(0.46f, 0.5f, 0.68f));
             StylizedMaterials.SetAccent(M("M_Mountain2"), new Color(0.38f, 0.42f, 0.62f));
             StylizedMaterials.SetAccent(M("M_Mountain3"), new Color(0.32f, 0.35f, 0.56f));
             StylizedMaterials.SetAccent(M("M_Rock"), new Color(0.17f, 0.27f, 0.25f));   // moss on beach rocks
-            M("M_Rock").SetShaderPassEnabled("SRPDefaultUnlit", false);   // Step 6: hundreds of small rocks, outlines not worth the draw calls
+            M("M_Rock").SetShaderPassEnabled("SRPDefaultUnlit", false);   // hundreds of small rocks: outlines aren't worth the draw calls
 
             // custom shaders
             // Moody night sea: deep navy, teal only in the shallows. Glow accents are
@@ -614,8 +611,8 @@ namespace StarlitTides.EditorTools
             if (moon == null) moon = new GameObject("Moonlight").AddComponent<Light>();
             moon.gameObject.name = "Moonlight";
             moon.type = LightType.Directional;
-            // ahead-right, low: moon path across the sea. Phase 8 lowered it from 12 deg
-            // to about 8 deg above the horizon so it stays in the higher gameplay framing.
+            // Ahead-right and low (~8 deg above the horizon): the moon path runs across
+            // the sea and the moon stays in the gameplay framing.
             Vector3 toMoon = new Vector3(0.32f, 0.14f, 0.92f).normalized;
             moon.transform.rotation = Quaternion.LookRotation(-toMoon, Vector3.up);
             moon.color = new Color(0.66f, 0.76f, 1f);
@@ -1352,7 +1349,7 @@ namespace StarlitTides.EditorTools
             r.renderMode = ParticleSystemRenderMode.Billboard;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
-            VfxKit.StylePlankton(ps);   // VFX polish pass: twinkling star motes
+            VfxKit.StylePlankton(ps);   // twinkling star motes
         }
 
         private static void MakeFireflies(Transform parent, string name, Vector3 center, Vector3 size, float rate)
@@ -1378,7 +1375,7 @@ namespace StarlitTides.EditorTools
             r.renderMode = ParticleSystemRenderMode.Billboard;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
-            VfxKit.StyleFireflies(ps);   // VFX polish pass: white-hot cores and short light trails
+            VfxKit.StyleFireflies(ps);   // white-hot cores and short light trails
         }
 
         private static ParticleSystem.MinMaxGradient BlinkGradient()
@@ -1418,7 +1415,7 @@ namespace StarlitTides.EditorTools
         }
 
         // ==================================================================
-        // COLOUR GRADING LUT (Phase 8)
+        // COLOUR GRADING LUT
         // ------------------------------------------------------------------
         // A 32x32x32 colour cube stored as a 1024x32 strip: 32 slices side by
         // side, one per blue level; inside a slice x = red, y = green. URP's
@@ -1510,8 +1507,7 @@ namespace StarlitTides.EditorTools
             wb.temperature.Override(-9f);
             wb.tint.Override(6f);
 
-            // Phase 8: a colour-grading LUT built in code (StarlitGradeLut) replaces the
-            // old split toning. Shadows lean teal-indigo, highlights lean warm, the
+            // A colour-grading LUT built in code (StarlitGradeLut). Shadows lean teal-indigo, highlights lean warm, the
             // mid-tones get a little extra saturation, plus a gentle S-curve.
             var lut = Add<ColorLookup>();
             lut.texture.Override(StarlitGradeLut());
@@ -1539,12 +1535,9 @@ namespace StarlitTides.EditorTools
             EditorUtility.SetDirty(profile);
 
             // Find the night volume itself (or the template's plain "Global Volume"),
-            // or make one. Phase 8 fix: this used to take the FIRST global volume in
-            // the scene. On a rebuild that could be the Hit Flash, Light Vision,
-            // Photo Mode or menu volume (the search order isn't fixed). That volume
-            // was renamed and given the night profile, then destroyed when its own
-            // builder rebuilt, leaving the real night volume pointing at a deleted
-            // profile: no night grade at all, at random.
+            // or make one. Look it up by name: the scene has other global volumes
+            // (Hit Flash, Light Vision, Photo Mode, menu) and grabbing one of those
+            // would leave the night volume pointing at a deleted profile.
             Volume vol = null;
             foreach (Volume v in Object.FindObjectsByType<Volume>())
                 if (v.gameObject.name == "Global Volume (Starlit Night)") { vol = v; break; }
@@ -1564,7 +1557,7 @@ namespace StarlitTides.EditorTools
         private static void OrientLayout()
         {
             // These follow the gameplay lane / the sky, not the land, so they stay put.
-            var keep = new HashSet<string> { "Controllers", "Terrain", "Ocean", "Ocean Reflection Probe", "Play Lane (Phase 3)", "Ambient VFX", "Sky Fill Light" };
+            var keep = new HashSet<string> { "Controllers", "Terrain", "Ocean", "Ocean Reflection Probe", "Play Lane", "Ambient VFX", "Sky Fill Light" };
             foreach (Transform child in _root)
                 if (!keep.Contains(child.name) && child.GetComponent<Volume>() == null)
                     WorldLayout.Apply(child);
@@ -1583,7 +1576,7 @@ namespace StarlitTides.EditorTools
 
         // ==================================================================
         // CAMERA - framed so the village, pier, bridge, lighthouse, moon and
-        // mountains are all visible (Phase 3 replaces this with Cinemachine)
+        // mountains are all visible (GameplayBuilder replaces this with Cinemachine)
         // ==================================================================
         private static void SetupCamera()
         {
@@ -1605,8 +1598,8 @@ namespace StarlitTides.EditorTools
             data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             data.antialiasingQuality = AntialiasingQuality.High;
 
-            // marker for the gameplay lane (used in Phase 3)
-            GameObject lane = Child("Play Lane (Phase 3)");
+            // marker for the gameplay lane
+            GameObject lane = Child("Play Lane");
             lane.transform.position = Vector3.zero;
         }
     }

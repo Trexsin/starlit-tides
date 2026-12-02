@@ -1,8 +1,8 @@
-// GameBuilder: builds the finished game from the Starlit Tides menu.
-//   Starlit Tides > 9. Build Windows (.exe)   -> Builds/Windows/StarlitTides.exe
-//   Starlit Tides > Build macOS (.app)        -> Builds/macOS/StarlitTides.app
+// GameBuilder: builds the game from the Starlit Tides menu.
+//   Starlit Tides > Build > Windows   -> Builds/Windows/StarlitTides.exe
+//   Starlit Tides > Build > macOS     -> Builds/macOS/StarlitTides.app
 // The Windows build needs the "Windows Build Support (Mono)" module
-// (Unity Hub > Installs > 6000.5.10f1 > Manage > Add modules).
+// (Unity Hub > Installs > 6000.6.11f1 > Manage > Add modules).
 
 #if UNITY_EDITOR
 using System.IO;
@@ -18,13 +18,13 @@ namespace StarlitTides.EditorTools
         /// <summary>Unique app ID (letters, digits and dots only, so it is valid on every platform).</summary>
         public const string BundleId = "com.starlittidesteam.starlittides";
 
-        [MenuItem("Starlit Tides/9. Build Windows (.exe)", priority = 25)]
+        [MenuItem("Starlit Tides/Build/Windows", priority = 50)]
         public static void BuildWindows()
         {
             Build(BuildTarget.StandaloneWindows64, "Builds/Windows/StarlitTides.exe");
         }
 
-        [MenuItem("Starlit Tides/Build macOS (.app)", priority = 26)]
+        [MenuItem("Starlit Tides/Build/macOS", priority = 51)]
         public static void BuildMac()
         {
             Build(BuildTarget.StandaloneOSX, "Builds/macOS/StarlitTides.app");
@@ -35,7 +35,7 @@ namespace StarlitTides.EditorTools
             if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, target))
             {
                 string message = "The build module for " + target + " isn't installed.\n\n" +
-                                 "Unity Hub > Installs > 6000.5.10f1 > Manage > Add modules > " +
+                                 "Unity Hub > Installs > " + Application.unityVersion + " > Manage > Add modules > " +
                                  (target == BuildTarget.StandaloneWindows64 ? "Windows Build Support (Mono)" : "Mac Build Support");
                 if (Application.isBatchMode) Debug.LogError("[Starlit Tides] " + message);
                 else EditorUtility.DisplayDialog("Starlit Tides", message, "OK");
@@ -62,6 +62,9 @@ namespace StarlitTides.EditorTools
             PlayerSettings.defaultScreenHeight = 1080;
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.runInBackground = false;
+            // No Unity splash: the game opens straight onto its own menu.
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
 
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             BuildPlayerOptions options = new BuildPlayerOptions();

@@ -8,12 +8,11 @@
 //   3 Cluster - a tight bunch
 // An orb is skipped if it would land on top of an obstacle.
 //
-// Phase 9: orbs used to offer ~10x the light the meter drains, so nothing could
-// go wrong. Now the voyage sets the orb value, group size and spacing per zone:
-// early you can miss half of them, late you need nearly all of them. There is
-// also a cap on how many orbs can be out at once.
+// The voyage sets the orb value, group size and spacing per zone: early on you
+// can miss half of them, later you need nearly all of them. There is also a cap
+// on how many orbs can be out at once.
 //
-// Phase 9, CHAINS: with the voyage, orbs come one at a time in chains of 5-8,
+// Chains: with the voyage, orbs come one at a time in chains of 5-8,
 // a fixed gap apart in time (1.3 s early, 1.05 s late), each placed sideways
 // from the last at 45-85% of the distance the boat can really steer in that
 // gap. So every orb is reachable, but catching every one (the combo, which

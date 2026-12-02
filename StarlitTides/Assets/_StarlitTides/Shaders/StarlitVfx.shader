@@ -1,5 +1,5 @@
 // =============================================================================
-//  StarlitTides/Vfx  -  the particle shader for every effect (VFX polish pass)
+//  StarlitTides/Vfx  -  the particle shader for every effect
 // -----------------------------------------------------------------------------
 //  One shader, two blend modes (picked per material by VfxKit):
 //    ADDITIVE  (Blend One One)                 light: sparks, glows, rings, flares

@@ -5,7 +5,7 @@
 // looks soft and pixelated in the editor even though the build is sharp.
 // Every time scripts reload and every time you press Play, this turns that
 // option off and resets the zoom to 1x, so Play mode shows the real image.
-// Menu: Starlit Tides > Fix Game View Sharpness (to run it by hand).
+// Menu: Starlit Tides > Tools > Fix Game View Sharpness (to run it by hand).
 
 #if UNITY_EDITOR
 using System;
@@ -27,7 +27,7 @@ namespace StarlitTides.EditorTools
             };
         }
 
-        [MenuItem("Starlit Tides/Fix Game View Sharpness", priority = 41)]
+        [MenuItem("Starlit Tides/Tools/Fix Game View Sharpness", priority = 71)]
         public static void Apply()
         {
             Type gameViewType = Type.GetType("UnityEditor.GameView,UnityEditor");

@@ -1,15 +1,12 @@
-// =============================================================================
-//  EditorAssetUtil - reliable texture imports for the builders, plus a check
-//  that Rebuild Everything runs at the end.
-// -----------------------------------------------------------------------------
-//  The builders write PNGs from code and use them straight away in materials.
-//  In batch mode Unity imports synchronously, but in a normal (open) editor,
-//  Unity 6 can hand the import to its background import workers. Then
-//  LoadAssetAtPath returns null for a moment, and the material was saved with
-//  NO texture: glow halos turned into white squares and the colour LUT
-//  vanished (found after a live-editor rebuild). These helpers force a
-//  synchronous import and stop with an error instead of silently saving null.
-// =============================================================================
+// EditorAssetUtil: reliable texture imports for the builders, plus a check
+// that Rebuild Everything runs at the end.
+//
+// The builders write PNGs from code and use them straight away in materials.
+// In batch mode Unity imports synchronously, but in an open editor Unity 6 can
+// hand the import to its background workers. LoadAssetAtPath then returns null
+// for a moment and the material gets saved without its texture (glow halos
+// become white squares). These helpers force a synchronous import and fail
+// loudly instead of silently saving null.
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using System.Text.RegularExpressions;

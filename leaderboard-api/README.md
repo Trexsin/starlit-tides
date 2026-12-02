@@ -79,6 +79,6 @@ LeaderboardClient.Instance.SubmitScore("Mira", (ok, rank, error) => Debug.Log(ok
 LeaderboardClient.Instance.FetchTop(10, (ok, entries, error) => { /* fill the Game Over screen */ });
 ```
 
-Phase 5 (Bonus 11) wires this into the Game Over screen.
+`GameOverView` uses it to submit scores and show the top 10.
 
 > **About cheating:** a game client can't keep secrets, so a determined player could still post a fake score. The validation stops garbage and impossible runs, which is the right level for a class project. You can delete bad entries in the Neon SQL Editor: `DELETE FROM scores WHERE id = …;`

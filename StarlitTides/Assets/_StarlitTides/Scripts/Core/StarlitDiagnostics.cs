@@ -1,4 +1,4 @@
-// StarlitDiagnostics: a self-running test for the real player (Phase 9).
+// StarlitDiagnostics: a self-running performance and release check for builds.
 //
 // Off unless the game is launched with   -starlitDiag
 //   open "StarlitTides.app" --args -starlitDiag
@@ -288,7 +288,7 @@ namespace StarlitTides
             {
                 if (zonesOnly && voyage != null && z > 0)
                 {
-                    // A REAL transition: skip to 8 s before the border and sail across it.
+                    // A real transition: skip to 8 s before the border and sail across it.
                     typeof(VoyageDirector).GetProperty("ZoneTime").SetValue(voyage, voyage.CurrentDuration - 8f);
                     StartCoroutine(TraceTransition(16f, "zone " + (z + 1)));
                     yield return Measure(16f, "zone " + (z + 1) + " TRANSITION");

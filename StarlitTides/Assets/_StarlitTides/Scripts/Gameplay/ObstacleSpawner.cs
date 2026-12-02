@@ -5,9 +5,9 @@
 //   - obstacles never overlap each other
 //   - there's always a gap wide enough for the boat to get through
 // Nothing spawns during the calm grace period at the start of a run, or the
-// short rest that opens each zone of the voyage (Phase 9).
+// short rest that opens each zone of the voyage.
 //
-// Phase 9: with the voyage, rocks and logs are FILLER at a real-seconds
+// With the voyage, rocks and logs are filler at a real-seconds
 // interval set per zone, and sea creatures never come from here: the
 // EncounterDirector plans them, one encounter at a time.
 

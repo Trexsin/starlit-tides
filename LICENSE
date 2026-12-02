@@ -1,0 +1,52 @@
+Starlit Tides™
+Copyright © 2026 Trexsin. All rights reserved.
+
+This repository and everything in it (the "Software"): source code, shaders,
+editor scripts, generated scenes, models, textures, audio, builds, documentation
+and screenshots, is the property of Trexsin, except for the third-party
+components listed below.
+
+PROPRIETARY LICENCE - NO RIGHTS GRANTED
+
+No licence or permission is granted to anyone, by implication or otherwise, to
+copy, modify, merge, publish, distribute, redistribute, sublicense, sell, rent,
+host or make derivative works of the Software, in whole or in part, in source or
+compiled form, without the prior written permission of Trexsin.
+
+The only exceptions are:
+
+  1. Viewing the Software and forking it on GitHub, to the extent GitHub's Terms
+     of Service require for public repositories. Forking grants no further rights.
+  2. The instructors and examiners of the university course the Software was made
+     for may download, build and run it solely to assess it.
+
+TRADEMARKS
+
+"Starlit Tides" and "Trexsin" are trademarks of Trexsin (unregistered, ™). They
+may not be used to name, promote or endorse any other product without the prior
+written permission of Trexsin.
+
+THIRD-PARTY COMPONENTS
+
+These are not owned by Trexsin and stay under their own licences, which are
+kept unchanged next to them:
+
+  - Cinzel font: SIL Open Font License 1.1
+    (StarlitTides/Assets/_StarlitTides/UI/Fonts/Cinzel-OFL.txt)
+  - Quicksand font: SIL Open Font License 1.1
+    (StarlitTides/Assets/_StarlitTides/UI/Fonts/Quicksand-OFL.txt)
+  - Liberation Sans font (TextMesh Pro essential resources): SIL Open Font
+    License 1.1 (StarlitTides/Assets/TextMesh Pro/Fonts/LiberationSans - OFL.txt)
+  - Unity, the Universal Render Pipeline, TextMesh Pro, Cinemachine and the other
+    Unity packages: Unity's own terms (they are downloaded by Unity, not part of
+    this licence).
+
+DISCLAIMER
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL TREXSIN BE LIABLE
+FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR ITS USE.
+
+For permission requests, contact Trexsin through https://github.com/Trexsin.

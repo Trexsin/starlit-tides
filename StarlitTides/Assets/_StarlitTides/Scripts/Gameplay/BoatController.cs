@@ -25,7 +25,7 @@ namespace StarlitTides
         public static event Action<Obstacle> OnHit;
 
         [Header("Steering")]
-        public float lateralSpeed = 15f;     // left/right (the Phase 8 lane is wider)
+        public float lateralSpeed = 15f;     // left/right
         public float forwardSpeed = 7f;      // forward/back
         public float acceleration = 7f;      // how quickly we reach the input speed
         public float edgeSoftness = 1.2f;    // slow down this close to the lane edge
@@ -35,9 +35,9 @@ namespace StarlitTides
         [Header("Dash")]
         public float dashSpeed = 27f;
         public float dashDuration = 0.18f;
-        [Tooltip("Seconds between dashes. Phase 9: 2.5 (was 1.1): with a dash every second players could dash through everything.")]
+        [Tooltip("Seconds between dashes. Too short and players can dash through everything.")]
         public float dashCooldown = 2.5f;
-        [Tooltip("Seconds you can't be hit at the start of a dash. Phase 9: 0.2 (was 0.3).")]
+        [Tooltip("Seconds you can't be hit at the start of a dash.")]
         public float dashInvulnerability = 0.2f;
 
         [Header("Getting hit")]
@@ -140,7 +140,7 @@ namespace StarlitTides
             if (OnDash != null) OnDash();
         }
 
-        /// <summary>Shoves the boat (Phase 9: the orcas' wave-wash). The push fades out by itself.</summary>
+        /// <summary>Shoves the boat (the orcas' wave-wash). The push fades out by itself.</summary>
         public void Push(Vector3 push)
         {
             push.y = 0f;

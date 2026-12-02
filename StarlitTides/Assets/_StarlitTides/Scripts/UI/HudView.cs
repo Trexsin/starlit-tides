@@ -38,7 +38,7 @@ namespace StarlitTides
         public TextMeshProUGUI infoText;
         public TextMeshProUGUI fpsText;
 
-        [Header("Voyage zone banner (Phase 9)")]
+        [Header("Voyage zone banner")]
         public TextMeshProUGUI zoneTitle;
         public TextMeshProUGUI zoneSubtitle;
         public float bannerTime = 4.2f;

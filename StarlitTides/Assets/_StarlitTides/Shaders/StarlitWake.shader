@@ -1,4 +1,4 @@
-// StarlitWake: the foam of the boat's wake (Phase 9, used by BoatSplash).
+// StarlitWake: the foam of the boat's wake (used by BoatSplash).
 //
 // BoatSplash builds ribbons lying on the water: the two arms of the Kelvin V,
 // the churned band behind the stern, and curved crests inside the V. This

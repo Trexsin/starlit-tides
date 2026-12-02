@@ -1,13 +1,13 @@
 // DifficultyManager: makes the game harder the longer you survive.
 //
-// Phase 9: with a VoyageDirector in the scene, every number comes from the
+// With a VoyageDirector in the scene, every number comes from the
 // current zone of the voyage (Lantern Bay -> Glow Reef -> ... -> Aurora Deep,
 // then faster loops), so the game gets harder in clear steps and each zone has
 // its own rules. Level runs 0 -> 1 across the first voyage (the music uses it).
 // During a big creature encounter the filler rocks and logs thin out
 // (FillerScale), so the creature is the challenge, not the crowd.
 //
-// Without a VoyageDirector (old scenes) it falls back to the Phase 3 ramp:
+// Without a VoyageDirector it falls back to a simple time-based ramp:
 // Level 0 -> 1 over "rampDuration" seconds, each setting a (start, max) pair.
 
 using UnityEngine;
@@ -39,7 +39,7 @@ namespace StarlitTides
             new Keyframe(0.7f, 0.7f),
             new Keyframe(1f, 1f, 0.6f, 0f));
 
-        [Header("Player speed control (Phase 9)")]
+        [Header("Player speed control")]
         [Tooltip("Extra sea speed while holding forward (0.35 = +35%).")]
         public float throttleBoost = 0.35f;
         [Tooltip("Less sea speed while holding back (0.2 = -20%).")]
@@ -53,7 +53,7 @@ namespace StarlitTides
         public float Level { get; private set; }
 
         static VoyageDirector Voyage { get { return VoyageDirector.Instance; } }
-        /// <summary>True when the voyage (Phase 9) sets the numbers.</summary>
+        /// <summary>True when the voyage sets the numbers.</summary>
         public static bool UsesVoyage { get { return VoyageDirector.Instance != null; } }
 
         /// <summary>1 normally; lower while a big creature encounter is on (fewer rocks and logs).</summary>
@@ -67,7 +67,7 @@ namespace StarlitTides
         public float OrbValue { get { return Voyage != null ? Voyage.OrbValue : 0.12f; } }
         /// <summary>Sideways spacing of chained orbs as a fraction of the boat's reach (voyage).</summary>
         public Vector2 OrbReach { get { return Voyage != null ? Voyage.OrbReach : new Vector2(0.45f, 0.85f); } }
-        /// <summary>Seconds between chained orbs (voyage); 0 = the old group patterns.</summary>
+        /// <summary>Seconds between chained orbs (voyage); 0 = group patterns.</summary>
         public float OrbGap { get { return Voyage != null ? Voyage.OrbGap : 0f; } }
         public Vector2Int OrbsPerGroup { get { return Voyage != null ? Voyage.Current.orbsPerGroup : new Vector2Int(4, 7); } }
         public float JellyfishChance { get { return Voyage != null ? Voyage.Current.jellyChance : Mathf.Lerp(jellyfishChance.x, jellyfishChance.y, Level); } }

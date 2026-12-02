@@ -6,7 +6,7 @@
 //   - sidewaysDrift: slide across the lane (logs)
 // Hitting one costs a lot of light. BoatController.TakeHit() calls OnBoatHit(),
 // which adds the splash, ripple, screen shake and flash.
-// It also remembers how close the boat came, for the near-miss bonus (Phase 4).
+// It also remembers how close the boat came, for the near-miss bonus.
 
 using UnityEngine;
 

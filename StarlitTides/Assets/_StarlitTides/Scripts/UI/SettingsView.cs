@@ -1,13 +1,13 @@
 // SettingsView: connects the Settings screen's sliders, toggles, dropdowns and
 // buttons to the SettingsManager / DisplayManager, and shows the current values.
 //
-// Phase 9: two columns. GENERAL (volumes, fullscreen, FPS counter, intro, battery
-// saver, 30 fps in menus, automatic resolution drop) and GRAPHICS (quality preset,
+// Two columns: General (volumes, fullscreen, FPS counter, intro, battery saver,
+// 30 fps in menus, automatic resolution drop) and Graphics (quality preset,
 // display resolution, 3D resolution, anti-aliasing, shadows, reflections, colour
-// depth, frame rate, auto-detect). Every choice is the player's.
+// depth, frame rate, auto-detect).
 //
-// Changes wait for the APPLY button: the screen edits a pending copy of the
-// settings, APPLY hands it to the managers, and BACK (or leaving the screen)
+// Changes wait for the Apply button: the screen edits a pending copy of the
+// settings, Apply hands it to the managers, and Back (or leaving the screen)
 // drops whatever wasn't applied. The volume sliders are the exception: they
 // change straight away, so you can hear the level while you drag.
 

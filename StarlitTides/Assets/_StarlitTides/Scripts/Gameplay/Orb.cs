@@ -20,7 +20,7 @@ namespace StarlitTides
         public Transform visual;
         public float pulseAmount = 0.08f;
 
-        // Hidden orbs (Bonus 8) stay invisible until the lighthouse beam finds them.
+        // Hidden orbs stay invisible until the lighthouse beam finds them.
         [HideInInspector] public bool isHidden;
         // True if this orb started hidden (it's worth a bonus even after it's revealed).
         public bool IsSecret { get; private set; }

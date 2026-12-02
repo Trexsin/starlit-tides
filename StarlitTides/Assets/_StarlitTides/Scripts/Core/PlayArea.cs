@@ -2,7 +2,6 @@
 //
 // The boat, the spawners, the camera, the lane markers and the ocean shader
 // all read these numbers, so widening the lane is a single change here.
-// (Before Phase 8 the same numbers were copied into five scripts.)
 //
 //   |<------------- obstacles (HalfWidth + obstacleOverhang) ------------->|
 //      |<---------------- boat (HalfWidth) ---------------->|
@@ -12,9 +11,9 @@
 // Obstacles spawn a little past the boat's reach, so the lane edges are not
 // a free safe zone. Orbs stay a little inside it, so every orb can be reached.
 //
-// Density: the difficulty numbers in DifficultyManager were tuned for the
-// Phase 7 lane. DensityScale says how much wider the lane is now, and the
-// spawners spawn that much more often, so the sea is just as busy per metre.
+// Density: the difficulty numbers in DifficultyManager were tuned for a
+// narrower reference lane. DensityScale says how much wider the lane is, and
+// the spawners spawn that much more often, so the sea is just as busy per metre.
 
 using UnityEngine;
 
@@ -40,10 +39,10 @@ namespace StarlitTides
         public Vector2 laneZ = new Vector2(-4f, 16f);
 
         [Header("Difficulty")]
-        [Tooltip("The obstacle half width the DifficultyManager numbers were tuned for (Phase 7).")]
+        [Tooltip("The obstacle half width the DifficultyManager numbers were tuned for.")]
         public float referenceObstacleHalfWidth = 14f;
 
-        // Defaults used when there is no PlayArea in the scene (old scenes, tests).
+        // Defaults used when there is no PlayArea in the scene.
         const float DefaultHalfWidth = 22f, DefaultOverhang = 2f, DefaultInset = 0.5f, DefaultMarker = 27f, DefaultReference = 14f;
 
         public static float HalfWidth { get { return Instance != null ? Instance.laneHalfWidth : DefaultHalfWidth; } }

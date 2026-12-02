@@ -1,17 +1,15 @@
-// =============================================================================
-//  ProcMesh - procedural low-poly geometry for Starlit Tides
-// -----------------------------------------------------------------------------
-//  A tiny mesh-building toolkit plus generators for everything the world needs
-//  when no downloaded model is assigned: houses, market stalls, lantern posts,
-//  pine / round / palm trees, rocks, the lighthouse, mountain ridges, the
-//  ocean grid and the light-beam cone.
+// ProcMesh: procedural geometry for Starlit Tides.
 //
-//  Style: FLAT SHADED (every triangle has its own vertices + face normal).
-//  Phase 8: every mesh also gets smoothed normals in UV3 (BakeSmoothNormals),
-//  used by the outline pass of StarlitStylized.shader.
+// A small mesh-building toolkit plus generators for everything the world needs
+// when no downloaded model is assigned: houses, market stalls, lantern posts,
+// pine / round / palm trees, rocks, the lighthouse, mountain ridges, the
+// ocean grid and the light-beam cone.
 //
-//  All generators are deterministic: same seed -> same mesh.
-// =============================================================================
+// Meshes are flat shaded by default (every triangle has its own vertices and
+// face normal). Every mesh also gets smoothed normals in UV3
+// (BakeSmoothNormals), used by the outline pass of StarlitStylized.shader.
+//
+// All generators are deterministic: same seed -> same mesh.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -25,7 +23,7 @@ namespace StarlitTides
         private readonly List<Vector3> _normals = new List<Vector3>();
         private readonly List<Vector2> _uvs = new List<Vector2>();
         private readonly List<List<int>> _subs = new List<List<int>>();
-        // Phase 8 per-vertex extras (see SmoothGroup, SphereCenter, Accent below)
+        // Per-vertex extras (see SmoothGroup, SphereCenter, Accent below)
         private readonly List<float> _areas = new List<float>();
         private readonly List<int> _groups = new List<int>();
         private readonly List<Vector4> _sphere = new List<Vector4>();
@@ -33,9 +31,9 @@ namespace StarlitTides
 
         public Matrix4x4 Transform = Matrix4x4.identity;   // applied to every point added
 
-        // ---- Phase 8: soft shapes ----
+        // ---- Soft shapes ----
         /// <summary>
-        /// 0 = flat shaded (the old look). Triangles added while this is > 0 are smoothed
+        /// 0 = flat shaded. Triangles added while this is > 0 are smoothed
         /// with every other triangle of the SAME group that shares a corner, as long as
         /// their faces meet at less than SmoothAngle degrees. So a cylinder's sides
         /// turn round while its caps stay crisp, and two parts in different groups
@@ -271,7 +269,7 @@ namespace StarlitTides
         }
 
         /// <summary>
-        /// Phase 8: stores a SMOOTHED normal in UV3 for the stylized outline pass.
+        /// Stores a smoothed normal in UV3 for the stylized outline pass.
         /// Flat shading gives every triangle its own vertices, so the vertices at one
         /// corner point in different directions. Pushing them out along those normals
         /// would tear the outline hull apart at every edge. Here all vertices at the
@@ -345,7 +343,7 @@ namespace StarlitTides
 
             // stone foundation (goes 1.5 m into the ground for uneven terrain)
             mb.ChamferBox(HouseStone, new Vector3(0, baseH * 0.5f - 0.75f, 0), new Vector3(w + 0.3f, baseH + 1.5f, d + 0.3f), 0.16f);
-            // walls (Phase 8: bevelled edges catch the moonlit rim light)
+            // walls (bevelled edges catch the moonlit rim light)
             mb.ChamferBox(HouseWall, new Vector3(0, baseH + h * 0.5f, 0), new Vector3(w, h, d), 0.1f);
 
             // timber frame: corner posts + floor beams (cheap detail that reads well)
@@ -369,7 +367,7 @@ namespace StarlitTides
             Vector3 rA = new Vector3(-hx, ridgeY, 0), rB = new Vector3(hx, ridgeY, 0);
             Vector3 fA = new Vector3(-hx, eaveY - 0.25f, -hz), fB = new Vector3(hx, eaveY - 0.25f, -hz);
             Vector3 bA = new Vector3(-hx, eaveY - 0.25f, hz), bB = new Vector3(hx, eaveY - 0.25f, hz);
-            // Phase 8: each slope is 5 strips that sag gently (like an old tiled roof);
+            // Each slope is 5 strips that sag gently (like an old tiled roof);
             // the facets between strips read as rows of tiles under the moon.
             Vector3 down = Vector3.down * thick;
             const int strips = 5;
@@ -522,7 +520,7 @@ namespace StarlitTides
         // Trees
         // ---------------------------------------------------------------------
         // ---------------------------------------------------------------------
-        // Trees (Phase 8): soft, painterly shapes instead of faceted cones.
+        // Trees: soft, painterly shapes rather than faceted cones.
         //  - 16-sided tiers with a frilly, drooping rim (alternating long/short
         //    "needle" points) and a closed underside
         //  - smoothing groups: the trunk and the leaves are each smooth, but never
@@ -796,7 +794,7 @@ namespace StarlitTides
                 Vector3 p = v * r;
                 if (p.y < 0f) p.y *= 0.7f;
                 displaced[i] = Vector3.Scale(p, scale);
-                // Vertex colour red = accent mask (Phase 8): moss / lichen on the
+                // Vertex colour red = accent mask: moss / lichen on the
                 // upward-facing tops, broken up by noise, never in the creases.
                 float moss = Mathf.InverseLerp(0.3f, 0.85f, v.y) * Mathf.Clamp01(0.55f + n * 1.6f) * (1f - ridge * 0.6f);
                 colors[i] = new Color(Mathf.Clamp01(moss), 0f, 0f, 1f);
@@ -818,7 +816,7 @@ namespace StarlitTides
         // ---------------------------------------------------------------------
         public static Mesh Lighthouse(out float lampHeight)
         {
-            // Phase 8: 32 segments and smoothing groups (round tower, crisp ledges).
+            // 32 segments and smoothing groups (round tower, crisp ledges).
             var mb = new MeshBuilder(4);
             int seg = 32;
             float towerH = 16f, r0 = 2.7f, r1 = 1.8f;
@@ -930,8 +928,7 @@ namespace StarlitTides
         // 'envelope' scales height along X (lets us keep the moon side open).
         // ---------------------------------------------------------------------
         // ---------------------------------------------------------------------
-        // Mountain ridge (Phase 8): a smooth heightfield strip instead of two rows
-        // of quads. 'points' columns along X, 32 rows front-to-back. Each column
+        // Mountain ridge: a smooth heightfield strip. 'points' columns along X, 32 rows front-to-back. Each column
         // has a ridge cross-section (rises to a crest, falls away behind); 2D ridged
         // noise adds spurs and gullies down the slopes. Shared vertices, so the
         // normals are smooth. Vertex colour red = snow mask (high + not too steep),

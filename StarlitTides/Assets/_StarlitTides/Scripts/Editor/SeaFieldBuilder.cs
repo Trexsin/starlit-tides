@@ -1,8 +1,6 @@
-// =============================================================================
-//  STARLIT TIDES - Phase 8, Step 4: the sea beyond the lane
-// -----------------------------------------------------------------------------
-//  Menu:  Starlit Tides > 11. Build Sea Field   (also part of Rebuild Everything)
-//  Run 5. Build Gameplay first (it makes the glow texture and halo quad).
+// SeaFieldBuilder: the sea beyond the lane.
+// Menu: Starlit Tides > Scene > Sea Field   (also part of Rebuild Everything)
+//  Run Scene > Gameplay first (it makes the glow texture and halo quad).
 //
 //  Makes scenery prefabs (all procedural, no imported models) and adds
 //  "== STARLIT SEA FIELD ==" to the scene:
@@ -14,7 +12,6 @@
 //    * static HORIZON ISLANDS (silhouettes 550-900 m out) with a far
 //      lighthouse light and two ship lights
 //  Running it again rebuilds everything inside "== STARLIT SEA FIELD ==".
-// =============================================================================
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using System.IO;
@@ -37,14 +34,14 @@ namespace StarlitTides.EditorTools
         static Texture2D _dot;
         static Material _rock, _leaves, _bark, _wood, _woodDark, _lanternPaper, _lanternCap, _whaleSkin, _island;
         static Material _glowMint, _glowCyan, _glowWarm, _glowViolet, _glowSpray, _glowWarmSmall;
-        static Material _ice, _coral, _coralGlow, _glowPink, _glowIce;   // Phase 9
+        static Material _ice, _coral, _coralGlow, _glowPink, _glowIce;   // zone scenery
 
-        [MenuItem("Starlit Tides/11. Build Sea Field", priority = 26)]
+        [MenuItem("Starlit Tides/Scene/Sea Field", priority = 37)]
         public static void BuildMenu()
         {
             if (Object.FindAnyObjectByType<ObstacleSpawner>() == null)
             {
-                EditorUtility.DisplayDialog("Starlit Tides", "Build the gameplay first (Starlit Tides > 5. Build Gameplay).", "OK");
+                EditorUtility.DisplayDialog("Starlit Tides", "Build the gameplay first (Starlit Tides > Scene > Gameplay).", "OK");
                 return;
             }
             Build();
@@ -100,7 +97,7 @@ namespace StarlitTides.EditorTools
             };
             field.setPieces = new[] { ring, glowArch };
 
-            // ---- Phase 9: a scenery set for each zone of the voyage ----
+            // ---- A scenery set for each zone of the voyage ----
             GameObject iceSmall = Save(BuildIceberg("Iceberg_Small", 101, 2.2f, 2.6f));
             GameObject iceMid = Save(BuildIceberg("Iceberg_Medium", 102, 5f, 7f));
             GameObject iceMid2 = Save(BuildIceberg("Iceberg_Medium_B", 103, 6.5f, 5f));
@@ -178,7 +175,7 @@ namespace StarlitTides.EditorTools
             _glowViolet = Glow("M_GlowCoral", new Color(1.1f, 0.5f, 2.0f));
             _glowSpray = Glow("M_GlowSpray", new Color(0.55f, 0.85f, 1.1f));
 
-            // Phase 9: ice and coral for the new zones
+            // Ice and coral for the later zones
             _ice = SaveMat(StylizedMaterials.Create("M_Iceberg", new Color(0.7f, 0.86f, 0.97f), 0.65f, StylizedMaterials.Kind.Natural));
             StylizedMaterials.SetAccent(_ice, new Color(0.92f, 0.97f, 1f));                          // snow on top
             _coral = SaveMat(StylizedMaterials.Create("M_CoralPink", new Color(0.95f, 0.38f, 0.52f), 0.35f, StylizedMaterials.Kind.Prop));
@@ -294,7 +291,7 @@ namespace StarlitTides.EditorTools
             return mb.ToMesh("PaperLantern");
         }
 
-        // Phase 9: an iceberg, a chunky, faceted block of ice with snow on top and a
+        // An iceberg: a chunky, faceted block of ice with snow on top and a
         // cold blue glow in the water around it. Most of it is under water.
         static GameObject BuildIceberg(string name, int seed, float radius, float height)
         {
@@ -332,7 +329,7 @@ namespace StarlitTides.EditorTools
             return root;
         }
 
-        // Phase 9: a reef of finger coral breaking the surface, with glowing algae around it.
+        // A reef of finger coral breaking the surface, with glowing algae around it.
         static GameObject BuildCoral(string name, int seed, Material coral, Material glow)
         {
             var rng = new System.Random(seed);
@@ -633,7 +630,7 @@ namespace StarlitTides.EditorTools
             var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.8f));
             var pr = psGo.GetComponent<ParticleSystemRenderer>();
             pr.sharedMaterial = _glowSpray; pr.shadowCastingMode = ShadowCastingMode.Off;
-            VfxKit.StyleSpout(ps);   // VFX polish pass: soft rising mist
+            VfxKit.StyleSpout(ps);   // soft rising mist
 
             var d = root.AddComponent<SeaDecor>();
             d.spout = ps; d.spoutInterval = new Vector2(4f, 9f);

@@ -1,15 +1,13 @@
-// PowerManager: keeps the laptop cool and the battery going (Phase 9).
+// PowerManager: keeps laptops cool and the battery going.
 //
-// Measured on a MacBook Air: during play the GPU was ~88% busy, even in menus,
-// which heats the machine and drains the battery. So (each one a player setting):
-//   - FRAME RATE: 30 fps, 60 fps, match the display (vSync, the default) or unlimited.
-//   - 30 FPS IN MENUS (default on): menus, the pause screen and game over run at
-//     30 fps: nothing there needs 60, and it halves the work.
-//   - BATTERY SAVER (off unless the player turns it on): while the laptop runs on
-//     battery (Mac or Windows) the game is capped at 30 fps, the god rays are
-//     switched off and the far-off scenery is sparser. It never lowers the
-//     resolution (that made the picture blurry behind the player's back: the
-//     Settings screen still showed their own choice). Back to normal when plugged in.
+// Left alone the GPU stays busy even in menus, which heats the machine and
+// drains the battery. Each of these is a player setting:
+//   - Frame rate: 30 fps, 60 fps, match the display (vSync, the default) or unlimited.
+//   - 30 fps in menus (default on): menus, the pause screen and game over run at
+//     30 fps. Nothing there needs 60, and it halves the work.
+//   - Battery saver (default off): on battery power (Mac or Windows) the game is
+//     capped at 30 fps, god rays are switched off and far-off scenery is sparser.
+//     It never touches the resolution. Back to normal when plugged in.
 // It never touches anything while the display auto-detect is measuring.
 
 using UnityEngine;

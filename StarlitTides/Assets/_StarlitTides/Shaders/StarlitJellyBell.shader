@@ -1,5 +1,5 @@
 // =============================================================================
-//  STARLIT TIDES - Jellyfish (Phase 9 redesign)
+//  STARLIT TIDES - Jellyfish bell
 // -----------------------------------------------------------------------------
 //  Players mixed the old jellyfish up with the light orbs: both were small
 //  points of pure glow. This one is modelled on a real moon jelly (Aurelia):
@@ -12,7 +12,7 @@
 //  The bell PULSES like a real jelly: a quick contraction (narrower, taller),
 //  then a slow relaxation. Every jelly gets its own phase.
 //
-//  Mesh layout (Phase9Builder.JellyBellMesh): uv.x = part (0 bell, 1 fringe
+//  Mesh layout (VoyageBuilder.JellyBellMesh): uv.x = part (0 bell, 1 fringe
 //  tentacle, 2 oral arm), uv.y = 0..1 (bell: distance from the centre over the
 //  rim radius; tentacles and arms: along their length).
 //  Output is premultiplied alpha: rgb = body * alpha + glow.

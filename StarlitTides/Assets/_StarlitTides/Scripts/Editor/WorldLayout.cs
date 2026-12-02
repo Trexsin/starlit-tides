@@ -10,9 +10,8 @@
 // Things tied to the gameplay lane (ocean grid, plankton motes, moon, the
 // gameplay camera) are NOT turned: they already live in world space.
 //
-// Phase 8 widened the play lane to +-22 m. With the turn alone the shoreline
-// crossed the boat's start line only ~25 m to the left, right at the new lane
-// edge. So the land is also slid sideways by Offset (after turning):
+// The play lane is +-22 m wide. With the turn alone the shoreline would cross
+// the boat's start line only ~25 m to the left, right at the lane edge. So the land is also slid sideways by Offset (after turning):
 //
 //     world = Rotation * layout + Offset
 //
@@ -26,7 +25,7 @@ namespace StarlitTides.EditorTools
     public static class WorldLayout
     {
         // Degrees the land is turned (anticlockwise seen from above).
-        // 0 = the old "sail along the beach" layout, 90 = land directly behind.
+        // 0 = sailing along the beach, 90 = land directly behind.
         public const float Yaw = 38f;
 
         public static Quaternion Rotation { get { return Quaternion.Euler(0f, -Yaw, 0f); } }

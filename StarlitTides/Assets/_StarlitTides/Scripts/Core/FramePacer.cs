@@ -1,8 +1,8 @@
-// FramePacer: even motion at the display's refresh rate (Phase 9).
+// FramePacer: even motion at the display's refresh rate.
 //
 // With vSync on, every frame reaches the screen exactly 1/60 s after the last
-// one, but the time Unity MEASURES between frames wobbles (15.5 ms, 17.9 ms,
-// 16.2 ms... measured on a MacBook Air). Everything in the game moves by that
+// one, but the time Unity measures between frames wobbles (15.5 ms, 17.9 ms,
+// 16.2 ms...). Everything in the game moves by that
 // measured time, so on screen fast things (rocks, orbs, creatures rushing past
 // at up to 18 m/s) jump a little too far one frame and too short the next:
 // jerky motion even though the frame rate reads a steady 60.

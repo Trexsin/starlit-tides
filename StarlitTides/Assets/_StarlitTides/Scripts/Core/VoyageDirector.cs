@@ -1,4 +1,4 @@
-// VoyageDirector: a run is a journey out to sea through six zones (Phase 9).
+// VoyageDirector: a run is a journey out to sea through six zones.
 //
 //   1 Lantern Bay     moonlit bay, rocks and logs, friendly bow-riding dolphins
 //   2 Glow Reef       emerald glowing sea, moon-jelly blooms, sea turtles
@@ -451,7 +451,7 @@ namespace StarlitTides
 
         static EncounterWeight E(EncounterKind k, float w) { return new EncounterWeight(k, w); }
 
-        /// <summary>The six zones. Numbers are explained in Phase9/Phase9_Plan_Voyage.md.</summary>
+        /// <summary>The six zones. Tuning notes are in docs/gameplay.md.</summary>
         public static Zone[] DefaultZones()
         {
             return new[]

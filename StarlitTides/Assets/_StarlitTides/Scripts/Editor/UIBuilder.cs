@@ -1,5 +1,5 @@
-// UIBuilder: builds the whole user interface and the final polish with one click.
-// Menu: Starlit Tides > 8. Build UI & Polish
+// UIBuilder: builds the whole user interface and quality settings.
+// Menu: Starlit Tides > Scene > UI
 //
 // Creates:
 //   - TextMeshPro font assets from Cinzel (titles) and Quicksand (HUD, text)
@@ -49,12 +49,12 @@ namespace StarlitTides.EditorTools
         static DefaultControls.Resources uiResources;
         static UIManager ui;
 
-        [MenuItem("Starlit Tides/8. Build UI & Polish", priority = 24)]
+        [MenuItem("Starlit Tides/Scene/UI", priority = 35)]
         public static void BuildMenu()
         {
             if (Object.FindAnyObjectByType<HighScoreManager>() == null)
             {
-                EditorUtility.DisplayDialog("Starlit Tides", "Build the bonus features first (Starlit Tides > 7. Build Bonus Features).", "OK");
+                EditorUtility.DisplayDialog("Starlit Tides", "Build the extras first (Starlit Tides > Scene > Extras).", "OK");
                 return;
             }
             if (!EnsureTextMeshPro()) return;
@@ -72,7 +72,7 @@ namespace StarlitTides.EditorTools
             AssetDatabase.Refresh();
             if (Resources.Load<TMP_Settings>("TMP Settings") != null) return true;
             if (!Application.isBatchMode)
-                EditorUtility.DisplayDialog("Starlit Tides", "TextMeshPro resources are being imported.\nWhen Unity finishes, run 8. Build UI & Polish again.", "OK");
+                EditorUtility.DisplayDialog("Starlit Tides", "TextMeshPro resources are being imported.\nWhen Unity finishes, run Scene > UI again.", "OK");
             Debug.LogWarning("[Starlit Tides] Importing TMP Essential Resources - run the UI builder again afterwards.");
             return false;
         }
@@ -323,11 +323,11 @@ namespace StarlitTides.EditorTools
             return button;
         }
 
-        // Phase 9: the URP template's SSAO costs GPU time and is invisible in this
-        // glow-lit night scene (measured on a MacBook Air), so it is REMOVED from the
-        // renderer. Only deactivating it broke the player: the build then strips SSAO's
-        // shaders, the inactive feature still tries to load them, and the whole render
-        // pipeline failed to start ("Blitter is already initialized" every frame).
+        // The URP template's SSAO costs GPU time and is invisible in this glow-lit night
+        // scene, so it is removed from the renderer. Only deactivating it is not enough:
+        // the build strips SSAO's shaders, the inactive feature still tries to load
+        // them, and the render pipeline fails to start ("Blitter is already
+        // initialized" every frame).
         public static void RemoveSsao(ScriptableRendererData data)
         {
             SerializedObject so = new SerializedObject(data);
@@ -572,7 +572,7 @@ namespace StarlitTides.EditorTools
             // Pop-ups, info line and FPS.
             hud.popupText = Label("Popup", canvas, "", titleFont, 50, TextColor, TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, 220), new Vector2(1400, 80));
             hud.popupText.fontSharedMaterial = titleGlow;
-            // Phase 9: the voyage zone banner ("ZONE 3 / SUNSET CHANNEL").
+            // The voyage zone banner ("ZONE 3 / SUNSET CHANNEL").
             hud.zoneTitle = Label("Zone Title", canvas, "", titleFont, 44, Gold, TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, 385), new Vector2(1600, 150));
             hud.zoneTitle.fontSharedMaterial = titleGlow;
             hud.zoneTitle.alpha = 0f;
@@ -650,7 +650,7 @@ namespace StarlitTides.EditorTools
 
         static CanvasGroup BuildSettings(Transform canvas)
         {
-            // Phase 9: two columns, every graphics and power choice is the player's.
+            // Two columns: General and Graphics.
             CanvasGroup screen = Screen("Settings", canvas);
             Transform t = screen.transform;
             Dim(t, 0.4f);
@@ -884,9 +884,8 @@ namespace StarlitTides.EditorTools
                 a.upscalingFilter = i == 0 ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
                 a.fsrOverrideSharpness = true;
                 a.fsrSharpness = 0.9f;
-                a.msaaSampleCount = 1;   // Phase 9: SMAA on the camera at every level (MSAA buffers cost ~50 MB and bandwidth on laptops)
-                // 64-bit HDR stops colour banding in the dark night gradients (sky, deep water).
-                // Phase 9 (heat and memory on laptops): 32-bit HDR everywhere (the camera dithers
+                a.msaaSampleCount = 1;   // SMAA on the camera by default (MSAA buffers cost ~50 MB and bandwidth on laptops)
+                // 32-bit HDR everywhere to save memory and heat on laptops (the camera dithers
                 // to hide banding), and lighter shadows (they barely show in this night scene).
                 a.hdrColorBufferPrecision = HDRColorBufferPrecision._32Bits;
                 a.mainLightShadowmapResolution = i == 0 ? 512 : i == 1 ? 1024 : 2048;

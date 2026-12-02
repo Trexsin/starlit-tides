@@ -1,9 +1,7 @@
-// =============================================================================
-//  StylizedMaterials - one way to make materials for the "Moonlit Storybook" look
-// -----------------------------------------------------------------------------
-//  Phase 8, Step 2. Every builder used to make its own "Universal Render
-//  Pipeline/Lit" materials. They now all come through here and use
-//  StarlitTides/Stylized (Shaders/StarlitStylized.shader) instead.
+// StylizedMaterials: the single place materials for the storybook look are made.
+//
+//  Every builder creates its solid materials here, using StarlitTides/Stylized
+//  (Shaders/StarlitStylized.shader) rather than URP Lit.
 //
 //  The property names are the same as URP Lit (_BaseColor, _BaseMap,
 //  _Smoothness, _EmissionColor), so the builders' colours carry over 1:1.
@@ -38,7 +36,7 @@ namespace StarlitTides.EditorTools
             Shader shader = Shader.Find(ShaderName);
             if (shader == null)
             {
-                Debug.LogWarning("[Starlit Tides] Shader '" + ShaderName + "' not found (copy Phase 8 Shaders). Falling back to URP Lit for " + name);
+                Debug.LogWarning("[Starlit Tides] Shader '" + ShaderName + "' not found . Falling back to URP Lit for " + name);
                 shader = Shader.Find("Universal Render Pipeline/Lit");
             }
 

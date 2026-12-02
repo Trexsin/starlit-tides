@@ -1,15 +1,9 @@
-// =============================================================================
-//  STARLIT TIDES - Phase 1 project setup helper (Editor only)
-// -----------------------------------------------------------------------------
-//  Put this file in:  Assets/_StarlitTides/Scripts/Editor/StarlitTidesSetup.cs
-//  (Any folder named "Editor" works. Unity keeps Editor scripts out of builds.)
+// StarlitTidesSetup: one-time project setup (Starlit Tides > Setup).
 //
-//  Adds a "Starlit Tides" menu to the Unity menu bar with three commands:
-//    1. Create Folder Structure   - makes every project folder in one click
-//    2. Install Packages          - Cinemachine 3, Input System, ProBuilder, ...
-//    3. Apply Player Settings     - names, resolution, Linear colour, etc.
-//  Every command is safe to run more than once.
-// =============================================================================
+//   Create Folder Structure   - makes every project folder
+//   Install Packages          - Cinemachine 3, Input System, ProBuilder, ...
+//   Apply Player Settings     - names, resolution, Linear colour, etc.
+// Every command is safe to run more than once.
 #if UNITY_EDITOR
 using System.IO;
 using UnityEditor;
@@ -29,15 +23,16 @@ namespace StarlitTides.EditorTools
         private static readonly string[] Folders =
         {
             "Scenes",
-            "Scripts/Core",          // GameManager, HighScoreManager, ObjectPool
-            "Scripts/Gameplay",      // BoatController, LightMeter, Orb, Obstacle, spawners
-            "Scripts/Features",      // Extra features 1-6 (Combo, Starburst, Weather, ...)
-            "Scripts/Bonus",         // Bonus features 7-11 (Whale, PhotoMode, ...)
-            "Scripts/Environment",   // Lanterns, lighthouse, village life
-            "Scripts/CameraFX",      // CameraShake, menu orbit, cinematic helpers
-            "Scripts/UI",
             "Scripts/Audio",
-            "Scripts/Editor",        // Editor-only tools like this file
+            "Scripts/Camera",
+            "Scripts/Core",
+            "Scripts/Creatures",
+            "Scripts/Effects",
+            "Scripts/Environment",
+            "Scripts/Gameplay",
+            "Scripts/Online",
+            "Scripts/UI",
+            "Scripts/Editor",
             "Materials/Environment",
             "Materials/Gameplay",
             "Materials/VFX",
@@ -85,7 +80,7 @@ namespace StarlitTides.EditorTools
         // ---------------------------------------------------------------------
         // 1. Folders
         // ---------------------------------------------------------------------
-        [MenuItem("Starlit Tides/1. Create Folder Structure", priority = 1)]
+        [MenuItem("Starlit Tides/Setup/Create Folder Structure", priority = 1)]
         public static void CreateFolders()
         {
             int created = 0;
@@ -129,7 +124,7 @@ namespace StarlitTides.EditorTools
         // ---------------------------------------------------------------------
         // 2. Packages
         // ---------------------------------------------------------------------
-        [MenuItem("Starlit Tides/2. Install Packages", priority = 2)]
+        [MenuItem("Starlit Tides/Setup/Install Packages", priority = 2)]
         public static void InstallPackages()
         {
             if (_request != null && !_request.IsCompleted)
@@ -157,7 +152,7 @@ namespace StarlitTides.EditorTools
             else
             {
                 Debug.LogError("[Starlit Tides] Package install failed: " + _request.Error?.message +
-                               "\nInstall the packages by hand in Window > Package Manager (see the Phase 1 guide).");
+                               "\nInstall the packages by hand in Window > Package Manager.");
             }
             _request = null;
         }
@@ -165,7 +160,7 @@ namespace StarlitTides.EditorTools
         // ---------------------------------------------------------------------
         // 3. Player settings
         // ---------------------------------------------------------------------
-        [MenuItem("Starlit Tides/3. Apply Player Settings", priority = 3)]
+        [MenuItem("Starlit Tides/Setup/Apply Player Settings", priority = 3)]
         public static void ApplyPlayerSettings()
         {
             PlayerSettings.companyName = "Starlit Tides Team";

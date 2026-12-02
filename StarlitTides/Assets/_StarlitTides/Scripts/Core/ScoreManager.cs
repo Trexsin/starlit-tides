@@ -2,9 +2,9 @@
 //
 //   score = distance points + orb points + bonus points
 //   - distance: 1 point per metre the tide carries you
-//   - orbs:     50 points each, times the combo multiplier (added in Phase 4)
-//   - bonuses:  near misses and events (Phase 4)
-// The Starburst power-up (Phase 4) doubles everything using powerUpMultiplier.
+//   - orbs:     50 points each, times the combo multiplier
+//   - bonuses:  near misses and events
+// The Starburst power-up doubles everything using powerUpMultiplier.
 
 using System;
 using UnityEngine;
@@ -23,7 +23,7 @@ namespace StarlitTides
         public int pointsPerOrb = 50;
         public float pointsPerMetre = 1f;
 
-        [Header("Multipliers (set by Phase 4 features)")]
+        [Header("Multipliers (set by ComboSystem and PowerUpManager)")]
         public float comboMultiplier = 1f;
         public float powerUpMultiplier = 1f;
 

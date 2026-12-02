@@ -1,10 +1,8 @@
-// =============================================================================
-//  EnvironmentAssetOverrides - use downloaded models instead of procedural ones
-// -----------------------------------------------------------------------------
-//  Create one via  Assets > Create > Starlit Tides > Environment Asset Overrides
-//  (anywhere in the project), drag prefabs into the lists, then run
-//  Starlit Tides > 4. Build Environment again. Empty lists = procedural models.
-// =============================================================================
+// EnvironmentAssetOverrides: use downloaded models instead of procedural ones.
+//
+// Create one via Assets > Create > Starlit Tides > Environment Asset Overrides
+// (anywhere in the project), drag prefabs into the lists, then run
+// Starlit Tides > Scene > Environment again. Empty lists = procedural models.
 #if UNITY_EDITOR
 using UnityEngine;
 

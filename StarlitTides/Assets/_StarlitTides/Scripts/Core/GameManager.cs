@@ -6,7 +6,6 @@
 //                   GameOver -> Retry (reloads the scene)
 //
 // Other scripts listen to the events below instead of checking every frame.
-// For now (Phase 3) the game skips the menu and starts playing straight away.
 
 using System;
 using System.Collections;

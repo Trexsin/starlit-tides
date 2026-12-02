@@ -3,7 +3,7 @@
 // The sea reflects the sky, moon and village lights using a reflection probe.
 // Rendering a probe is expensive (6 camera renders), so instead of every frame
 // we render it once at the start and again when the weather changes
-// (Phase 4 calls Refresh()).
+// (WeatherManager calls Refresh()).
 
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -53,7 +53,7 @@ namespace StarlitTides
         {
             if (probe == null || probe.mode != ReflectionProbeMode.Realtime) return;
             // During play, spread the six cube faces over several frames: rendering
-            // them all at once caused a visible hitch (Phase 9 frame-time diagnostics).
+            // them all at once causes a visible hitch.
             // The menu and loading still render them at once (nothing moves yet).
             GameManager game = GameManager.Instance;
             bool playing = Application.isPlaying && game != null && game.State == GameState.Playing;

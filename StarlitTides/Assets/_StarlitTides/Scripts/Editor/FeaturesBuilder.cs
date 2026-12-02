@@ -1,14 +1,13 @@
-// FeaturesBuilder: adds Extra Features 1-6 to the open scene with one click.
-// Menu: Starlit Tides > 6. Build Features
+// FeaturesBuilder: adds the core run features to the open scene.
+// Menu: Starlit Tides > Scene > Features   (after Environment and Gameplay)
 //
-// Run "4. Build Environment" and "5. Build Gameplay" first.
 // It creates (prefabs and assets are saved under Assets/_StarlitTides):
-//   - Darkness Volume              (Feature 1: darkness closes in as the light fades)
-//   - ComboSystem                  (Feature 2)
-//   - Shooting star + golden star  (Feature 3: Starburst)
-//   - Rain + WeatherManager        (Feature 4: calm -> storm -> aurora)
-//   - Near-miss sparkle            (Feature 5)
-//   - Intro Timeline + 5 cameras   (Feature 6: sunset -> night flythrough)
+//   - Darkness Volume              (darkness closes in as the light fades)
+//   - ComboSystem
+//   - Shooting star + golden star  (the Starburst power-up)
+//   - Rain + WeatherManager        (calm -> storm -> aurora)
+//   - Near-miss sparkle
+//   - Intro Timeline + 5 cameras   (sunset -> night flythrough)
 // Running it again rebuilds everything inside "== STARLIT FEATURES ==".
 
 #if UNITY_EDITOR
@@ -36,16 +35,16 @@ namespace StarlitTides.EditorTools
 
         static Texture2D glowDot;
 
-        [MenuItem("Starlit Tides/6. Build Features", priority = 22)]
+        [MenuItem("Starlit Tides/Scene/Features", priority = 33)]
         public static void BuildMenu()
         {
             if (Object.FindAnyObjectByType<GameManager>() == null)
             {
-                EditorUtility.DisplayDialog("Starlit Tides", "Build the gameplay first (Starlit Tides > 5. Build Gameplay).", "OK");
+                EditorUtility.DisplayDialog("Starlit Tides", "Build the gameplay first (Starlit Tides > Scene > Gameplay).", "OK");
                 return;
             }
             bool ok = Application.isBatchMode || EditorUtility.DisplayDialog("Build Starlit Tides Features",
-                "Adds Extra Features 1-6 (darkness, combo, Starburst, weather, near miss, intro cinematic).\n\n" +
+                "Adds darkness, combos, Starburst, weather, near misses and the intro cinematic.\n\n" +
                 "'" + RootName + "' will be rebuilt if it already exists.", "Build", "Cancel");
             if (ok) Build();
         }
@@ -58,7 +57,7 @@ namespace StarlitTides.EditorTools
             MakeFolder(TimelineFolder);
 
             glowDot = EditorAssetUtil.LoadTexture("Assets/_StarlitTides/Generated/Gameplay/T_GlowDot.png");
-            if (glowDot == null) throw new System.Exception("[Starlit Tides] Run '5. Build Gameplay' first (the glow texture is missing).");
+            if (glowDot == null) throw new System.Exception("[Starlit Tides] Run Scene > Gameplay first (the glow texture is missing).");
 
             // Remove anything from a previous build.
             GameObject old = GameObject.Find(RootName);
@@ -75,32 +74,32 @@ namespace StarlitTides.EditorTools
             BoatController boat = Object.FindAnyObjectByType<BoatController>();
             LightMeter meter = boat.GetComponent<LightMeter>();
 
-            // ---- Feature 1: darkness closing in ----
-            GameObject visionObject = Child("Light Vision (Feature 1)", root.transform);
+            // ---- Darkness closing in ----
+            GameObject visionObject = Child("Light Vision", root.transform);
             LightVision vision = visionObject.AddComponent<LightVision>();
             vision.lightMeter = meter;
             vision.darknessVolume = MakeDarknessVolume(visionObject.transform);
 
-            // ---- Feature 2: combo ----
-            ComboSystem combo = Child("Combo System (Feature 2)", root.transform).AddComponent<ComboSystem>();
+            // ---- Combo ----
+            ComboSystem combo = Child("Combo System", root.transform).AddComponent<ComboSystem>();
             combo.boatWake = boat.GetComponentInChildren<BoatWake>();
             combo.boatGlow = boat.GetComponent<WaterDisturber>();
 
-            // ---- Feature 3: shooting stars and Starburst ----
-            PowerUpManager power = Child("Power Ups (Feature 3)", root.transform).AddComponent<PowerUpManager>();
+            // ---- Shooting stars and Starburst ----
+            PowerUpManager power = Child("Power Ups", root.transform).AddComponent<PowerUpManager>();
             power.shootingStarPrefab = SavePrefab(MakeShootingStar(), PrefabFolder + "/ShootingStar.prefab");
             power.starPickupPrefab = SavePrefab(MakeStarPickup(), PrefabFolder + "/GoldenStarPickup.prefab");
-            power.starburstBurstVfx = SavePrefab(VfxKit.Starburst(), VfxFolder + "/VFX_Starburst.prefab");   // VFX polish pass
+            power.starburstBurstVfx = SavePrefab(VfxKit.Starburst(), VfxFolder + "/VFX_Starburst.prefab");
 
-            // ---- Feature 4: weather ----
-            WeatherManager weather = Child("Weather (Feature 4)", root.transform).AddComponent<WeatherManager>();
+            // ---- Weather ----
+            WeatherManager weather = Child("Weather", root.transform).AddComponent<WeatherManager>();
             if (mainCamera != null) { weather.rain = MakeRain(mainCamera.transform); VfxKit.StyleRain(weather.rain); }
 
-            // ---- Feature 5: near miss ----
-            NearMissDetector nearMiss = Child("Near Miss (Feature 5)", root.transform).AddComponent<NearMissDetector>();
+            // ---- Near miss ----
+            NearMissDetector nearMiss = Child("Near Miss", root.transform).AddComponent<NearMissDetector>();
             nearMiss.sparkleVfx = SavePrefab(VfxKit.NearMiss(), VfxFolder + "/VFX_NearMiss.prefab");
 
-            // ---- Feature 6: intro cinematic ----
+            // ---- Intro cinematic ----
             MakeIntro(root.transform, mainCamera);
             game.autoStartGameplay = false;   // the intro starts the run now
             EditorUtility.SetDirty(game);
@@ -160,7 +159,7 @@ namespace StarlitTides.EditorTools
         }
 
         // ==============================================================
-        // Feature 1: a Volume that darkens the screen edges and exposure
+        // A Volume that darkens the screen edges and exposure
         // ==============================================================
         static Volume MakeDarknessVolume(Transform parent)
         {
@@ -186,7 +185,7 @@ namespace StarlitTides.EditorTools
         }
 
         // ==============================================================
-        // Feature 3: shooting star, golden star pickup, bursts
+        // Shooting star, golden star pickup, bursts
         // ==============================================================
         static GameObject MakeShootingStar()
         {
@@ -230,7 +229,7 @@ namespace StarlitTides.EditorTools
             ProcMesh.Icosphere(mb, 0, Vector3.zero, 0.45f, 1, 77, 0.45f);
             Mesh mesh = SaveAsset(mb.ToMesh("GoldenStar"), GeneratedFolder + "/GoldenStar.asset");
 
-            // Use the Shader Graph from the Phase 4 lesson if it exists, otherwise a glowing Lit material.
+            // Use the SG_GoldenStar Shader Graph if it exists, otherwise a glowing Lit material.
             Material material;
             Shader graph = Shader.Find("Shader Graphs/SG_GoldenStar");
             if (graph != null)
@@ -323,7 +322,7 @@ namespace StarlitTides.EditorTools
         }
 
         // ==============================================================
-        // Feature 4: rain that follows the camera
+        // Rain that follows the camera
         // ==============================================================
         static ParticleSystem MakeRain(Transform cameraTransform)
         {
@@ -367,7 +366,7 @@ namespace StarlitTides.EditorTools
         }
 
         // ==============================================================
-        // Feature 6: the intro Timeline
+        // The intro Timeline
         // ==============================================================
         struct Shot
         {
@@ -391,7 +390,7 @@ namespace StarlitTides.EditorTools
             Animator animator = sky.GetComponent<Animator>();
             if (animator == null) animator = sky.gameObject.AddComponent<Animator>();
 
-            GameObject introObject = Child("Intro Cinematic (Feature 6)", root);
+            GameObject introObject = Child("Intro Cinematic", root);
             PlayableDirector director = introObject.AddComponent<PlayableDirector>();
             director.playOnAwake = false;
             director.extrapolationMode = DirectorWrapMode.None;

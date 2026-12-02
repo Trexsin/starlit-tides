@@ -1,9 +1,8 @@
-// ShaderWarmup: draws everything once while the menu is showing (Phase 9).
+// ShaderWarmup: draws everything once while the menu is showing.
 //
 // On a Mac (Metal) the graphics driver turns a shader into GPU code the first
 // time it is drawn with a given setup. That can take 50-100 ms: a visible hitch
-// in the middle of play when the first rock, orb, splash or creature appears
-// (measured: 100, 83 and 50 ms hitches early in a run on a MacBook Air).
+// in the middle of play when the first rock, orb, splash or creature appears.
 //
 // So, shortly after the scene loads (while the menu is up, and after the
 // first-launch auto-detect), this collects every prefab the scene's scripts

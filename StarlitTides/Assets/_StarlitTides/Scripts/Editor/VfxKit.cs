@@ -1,5 +1,5 @@
 // =============================================================================
-//  VfxKit - the Starlit Tides effects toolkit (VFX polish pass)
+//  VfxKit - the Starlit Tides effects toolkit
 // -----------------------------------------------------------------------------
 //  Every particle effect in the game is built here, so they share one look:
 //

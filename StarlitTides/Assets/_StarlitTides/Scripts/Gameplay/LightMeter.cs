@@ -5,8 +5,7 @@
 // - Each orb gives some light back: Add().
 // - Each crash takes a big chunk: Damage().
 //
-// Extra Feature 1 (Dynamic Light Meter): the meter isn't just a number on screen.
-// It controls the boat's point light (range and brightness), the paper's glow
+// The meter isn't just a number on screen. It controls the boat's point light (range and brightness), the paper's glow
 // and the plankton glow under the boat. When the light gets low you really
 // can see less of the sea. Below 25% it flickers as a warning.
 

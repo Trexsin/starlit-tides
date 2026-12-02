@@ -1,6 +1,6 @@
 // LighthouseBeam: slowly turns the lighthouse lamp so its beams sweep the sea.
 //
-// It also answers "is this point inside the beam?" (IsLit), which Phase 5
+// It also answers "is this point inside the beam?" (IsLit), which HiddenOrbs
 // uses to reveal hidden orbs when the light passes over them.
 
 using UnityEngine;

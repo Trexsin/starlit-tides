@@ -3,7 +3,7 @@
 // No Canvas or fonts needed. It shows the light meter, score, combo,
 // Starburst, weather, pop-ups (near miss, whale...), the intro title, pause,
 // and the Game Over screen with run stats, high score and the online
-// leaderboard (Bonus 11). Phase 6 replaces it with the real HUD.
+// leaderboard. The UI builder disables it once the real HUD exists.
 
 using System.Collections.Generic;
 using UnityEngine;
@@ -227,7 +227,7 @@ namespace StarlitTides
         }
 
         // ------------------------------------------------------------------
-        // Bonus 11: end-of-run stats + online leaderboard
+        // End-of-run stats + online leaderboard
         // ------------------------------------------------------------------
         void DrawGameOver()
         {

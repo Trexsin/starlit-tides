@@ -1,7 +1,5 @@
-// =============================================================================
-//  STARLIT TIDES - One-click gameplay setup (Phase 3)
-// -----------------------------------------------------------------------------
-//  Menu:  Starlit Tides > 5. Build Gameplay
+// GameplayBuilder: the boat, orbs, obstacles, spawners and gameplay camera.
+// Menu: Starlit Tides > Scene > Gameplay
 //
 //  Creates (and saves as prefabs in Assets/_StarlitTides/Prefabs):
 //    * the glowing PAPER BOAT (procedural folded-paper mesh, inner candle,
@@ -14,9 +12,8 @@
 //    the two spawners, the boat, a Cinemachine follow camera with impulse
 //    shake, and the hit-flash post-processing volume.
 //
-//  Run Phase 2's "4. Build Environment" first (the ocean is needed).
-//  Running this again rebuilds everything inside "== STARLIT GAMEPLAY ==".
-// =============================================================================
+//  Run Scene > Environment first (the ocean is needed).
+//  Running this again rebuilds everything inside "== STARLIT GAMEPLAY =="
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using System.IO;
@@ -43,12 +40,12 @@ namespace StarlitTides.EditorTools
         private static Mesh _haloQuad;
         private static Material _reefRock, _reefLichen, _reefGlow, _obstacleRock, _rockLichen;
 
-        [MenuItem("Starlit Tides/5. Build Gameplay", priority = 21)]
+        [MenuItem("Starlit Tides/Scene/Gameplay", priority = 32)]
         public static void BuildMenu()
         {
             if (Object.FindAnyObjectByType<OceanController>() == null)
             {
-                EditorUtility.DisplayDialog("Starlit Tides", "Build the environment first (Starlit Tides > 4. Build Environment).", "OK");
+                EditorUtility.DisplayDialog("Starlit Tides", "Build the environment first (Starlit Tides > Scene > Environment).", "OK");
                 return;
             }
             if (!Application.isBatchMode && !EditorUtility.DisplayDialog("Build Starlit Tides Gameplay",
@@ -127,7 +124,7 @@ namespace StarlitTides.EditorTools
             obstacleSpawner.logPrefabs = new[] { log };
             obstacleSpawner.jellyfishPrefabs = new[] { jelly };
 
-            // channel edge: glowing buoys and little reefs just outside the lane (Phase 8)
+            // channel edge: glowing buoys and little reefs just outside the lane
             var markers = spawners.gameObject.AddComponent<LaneMarkers>();
             markers.buoyPrefabs = new[] { SavePrefab(BuildBuoy(), PrefabDir + "/ChannelBuoy.prefab") };
             markers.reefPrefabs = new[]
@@ -170,7 +167,7 @@ namespace StarlitTides.EditorTools
             return prefab;
         }
 
-        // Phase 8: stylized shader for every solid material. Emissive ones glow,
+        // Stylized shader for every solid material. Emissive ones glow,
         // the rest are props with an outline (StylizedMaterials).
         private static Material Lit(string name, Color color, float smoothness, Color emission = default)
         {
@@ -184,7 +181,7 @@ namespace StarlitTides.EditorTools
         private static Material Custom(string name, string shader)
         {
             Shader s = Shader.Find(shader);
-            if (s == null) throw new System.Exception("[Starlit Tides] Shader '" + shader + "' not found - copy the Phase 3 Shaders folder first.");
+            if (s == null) throw new System.Exception("[Starlit Tides] Shader '" + shader + "' not found.");
             var m = new Material(s) { name = name };
             return SaveAsset(m, name + ".mat");
         }
@@ -459,7 +456,7 @@ namespace StarlitTides.EditorTools
             ProcMesh.Icosphere(mb, 0, Vector3.zero, 0.34f, 1, 11, 0.08f);
             Mesh mesh = SaveAsset(mb.ToMesh("OrbCrystal"), "OrbCrystal.asset");
 
-            // Use the Shader Graph from the Phase 3 lesson if it exists, otherwise a Lit fallback.
+            // Use the SG_OrbGlow Shader Graph if it exists, otherwise a Lit fallback.
             Shader sg = Shader.Find("Shader Graphs/SG_OrbGlow");
             Material orbMat = sg != null ? SaveAsset(new Material(sg) { name = "M_Orb" }, "M_Orb.mat")
                                          : Lit("M_Orb", new Color(0.2f, 0.7f, 0.8f), 0.9f, new Color(0.6f, 3.4f, 4.0f));
@@ -481,7 +478,7 @@ namespace StarlitTides.EditorTools
         }
 
         // ==================================================================
-        // CHANNEL MARKERS (Phase 8): decoration along the lane edges
+        // CHANNEL MARKERS: decoration along the lane edges
         // ==================================================================
         // A rounded channel buoy: a half-sunk float, a moon-white band, a thin
         // mast and a breathing cyan lamp with a soft halo. No collider.
@@ -493,7 +490,7 @@ namespace StarlitTides.EditorTools
             visual.localScale = Vector3.one * 1.3f;   // a touch bigger so it reads from the camera
 
             var mb = new MeshBuilder(2);
-            mb.SmoothGroup = 1;   // Phase 8: round, smooth float; crisp caps
+            mb.SmoothGroup = 1;   // round, smooth float; crisp caps
             mb.Cylinder(0, new Vector3(0f, -0.55f, 0f), 0.42f, 0.62f, 0.45f, 20, false, true);     // underwater skirt
             mb.Cylinder(1, new Vector3(0f, -0.10f, 0f), 0.62f, 0.62f, 0.22f, 20, false, false);    // white band
             mb.Cylinder(0, new Vector3(0f, 0.12f, 0f), 0.62f, 0.30f, 0.42f, 20, true, false);      // shoulder
@@ -605,7 +602,7 @@ namespace StarlitTides.EditorTools
             Material mat = _obstacleRock;
             MeshChild("Mesh", visual, mesh, mat);
 
-            // Phase 8: a few warm coral lichen dots on the upper half. In the art
+            // A few warm coral lichen dots on the upper half. In the art
             // direction warm coral/pink means "danger", cyan means "collect".
             {
                 var lichen = new MeshBuilder(1);
@@ -643,7 +640,7 @@ namespace StarlitTides.EditorTools
             visual.SetParent(root.transform, false);
 
             var mb = new MeshBuilder(2);    // 0 bark, 1 cut wood
-            // Phase 8: a lofted trunk (20 sides x 10 rings) with bark grooves, a gentle
+            // A lofted trunk (20 sides x 10 rings) with bark grooves, a gentle
             // bulge and smooth shading; crisp cut ends; smooth branch stubs.
             mb.Transform = Matrix4x4.TRS(new Vector3(-2.25f, 0f, 0f), Quaternion.Euler(0f, 0f, -90f), Vector3.one);
             const int sides = 20, rings = 10;
@@ -696,7 +693,7 @@ namespace StarlitTides.EditorTools
         {
             // Smooth bell (dome with a wavy rim) + ribbon tentacles hanging below y = 0.
             var verts = new List<Vector3>(); var norms = new List<Vector3>(); var tris = new List<int>();
-            int rings = 14, segs = 32;   // Phase 8: smoother bell silhouette (was 7 x 20)
+            int rings = 14, segs = 32;   // smooth bell silhouette
             float r = 0.6f, h = 0.8f;
             for (int i = 0; i <= rings; i++)
             {
@@ -818,7 +815,7 @@ namespace StarlitTides.EditorTools
             return g;
         }
 
-        // VFX polish pass: the effects are built by VfxKit (layered, shared textures + shader).
+        // The effects are built by VfxKit (layered, shared textures + shader).
         private static GameObject BuildOrbBurst() { return VfxKit.OrbBurst(); }
 
         private static GameObject BuildSplash() { return VfxKit.Splash(); }
@@ -862,7 +859,7 @@ namespace StarlitTides.EditorTools
             }
             if (cam.GetComponent<CinemachineBrain>() == null) cam.gameObject.AddComponent<CinemachineBrain>();
 
-            // Phase 8 framing. The camera follows an anchor that copies only about
+            // Framing. The camera follows an anchor that copies only about
             // half of the boat's sideways movement (CameraAnchor), so the boat moves
             // across the screen and the channel edges stay in view. It sits higher
             // and uses a narrower lens than before (48 deg instead of 58 deg), so the
@@ -872,7 +869,7 @@ namespace StarlitTides.EditorTools
             anchorGo.transform.position = new Vector3(boat.position.x * 0.55f, 0f, boat.position.z);
             var anchor = anchorGo.AddComponent<CameraAnchor>();
             anchor.boat = boat;
-            anchor.followX = 0.8f;   // the camera is close now: follow more, or the boat leaves the frame at the lane edge
+            anchor.followX = 0.8f;   // the camera is close: follow more, or the boat leaves the frame at the lane edge
 
             var look = new GameObject("Camera Look Target").transform;
             look.SetParent(anchorGo.transform, false);

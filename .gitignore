@@ -1,35 +1,32 @@
-# OS files
+# OS
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# compiled C++/OpenGL prototype (rebuild with `make` in opengl-prototype/)
-/opengl-prototype/starlit_tides
-/opengl-prototype/starlit_tides.exe
-*.o
+# Unity
+/StarlitTides/[Ll]ibrary/
+/StarlitTides/[Tt]emp/
+/StarlitTides/[Oo]bj/
+/StarlitTides/[Ll]ogs/
+/StarlitTides/[Uu]ser[Ss]ettings/
+/StarlitTides/[Bb]uilds/
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+*_BurstDebugInformation_DoNotShip/
 
-# Node / Vercel (leaderboard-api)
+# IDE
+.vs/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.user
+
+# Local only (removed from the repo)
+/opengl-prototype/
+
+# Leaderboard API
 node_modules/
 .vercel/
 .env
 .env.*
 !.env.example
-
-# Unity (in case a Unity project folder is ever added here)
-[Ll]ibrary/
-[Tt]emp/
-[Oo]bj/
-[Bb]uild/
-# The playable Mac and Windows builds in StarlitTides/Builds ARE kept in the repo
-# (only Unity's debug-symbol folders, which must not be shipped, stay out).
-*_BackUpThisFolder_ButDontShipItWithYourGame/
-*_BurstDebugInformation_DoNotShip/
-[Ll]ogs/
-[Uu]ser[Ss]ettings/
-*.csproj
-*.sln
-*.slnx
-
-# Visual Studio / Rider caches
-.vs/
-.idea/

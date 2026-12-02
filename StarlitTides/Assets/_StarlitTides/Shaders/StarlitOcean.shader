@@ -82,8 +82,8 @@ Shader "StarlitTides/Ocean"
         _SparkleDensity ("Plankton Sparkle Density", Range(0, 1)) = 0.35
         _SparkleIntensity ("Plankton Sparkle Intensity", Range(0, 20)) = 5
 
-        [Header(Stylized look  Phase 8)]
-        _StylizeAmount  ("Stylize Amount (0 = Phase 7 look)", Range(0, 1)) = 1
+        [Header(Stylized look)]
+        _StylizeAmount  ("Stylize Amount (0 = realistic)", Range(0, 1)) = 1
         _NearColor      ("Near Water Colour (looking down)", Color) = (0.035, 0.34, 0.42, 1)
         _ReflectionTint ("Reflection Tint (no grey wash)", Color) = (0.46, 0.56, 0.72, 1)
         _ColorBands     ("Colour Bands", Range(1, 8)) = 4
@@ -271,7 +271,7 @@ Shader "StarlitTides/Ocean"
             // The slope (finite differences) bends the normal.
             float3 RippleNormal(float2 flowXZ, float distanceFade)
             {
-                // Phase 8, Step 6: far water has the ripples faded to nothing anyway,
+                // Far water has the ripples faded to nothing anyway,
                 // so skip the ~21 noise lookups there (a big share of the ocean's cost).
                 if (distanceFade <= 0.001) return float3(0, 1, 0);
                 float2 p = flowXZ * _RippleScale;
@@ -287,7 +287,7 @@ Shader "StarlitTides/Ocean"
                 float2 slopeLow = float2(hlx - hl, hlz - hl) / e * _RippleStrength * distanceFade;
                 return normalize(float3(-slopeLow.x, 1, -slopeLow.y));
             #endif
-                // Phase 9 (performance): one 3-octave layer (15 noise lookups in all, was 21);
+                // One 3-octave layer (15 noise lookups in all);
                 // the second, finer layer this replaced is covered by the micro ripples below.
                 float h  = SN_Fbm2(p + o1, 3);
                 float hx = SN_Fbm2(p + float2(e, 0) + o1, 3);
@@ -300,7 +300,7 @@ Shader "StarlitTides/Ocean"
                 float f0 = SN_Fbm2(pf, 2);
                 float fx = SN_Fbm2(pf + float2(ef, 0), 2);
                 float fz = SN_Fbm2(pf + float2(0, ef), 2);
-                slope += float2(fx - f0, fz - f0) / ef * _MicroRipple * distanceFade;   // Phase 8: calmer (was 0.5)
+                slope += float2(fx - f0, fz - f0) / ef * _MicroRipple * distanceFade;
                 slope *= _RippleStrength * distanceFade;
                 return normalize(float3(-slope.x, 1, -slope.y));
             }
@@ -347,7 +347,7 @@ Shader "StarlitTides/Ocean"
             // blown-out blob. This curve grows linearly at first, then levels off.
             float SoftLimit(float x) { return x / (1.0 + x * 0.6); }
 
-            // ---------------- Phase 8 helpers ----------------
+            // ---------------- Stylized helpers ----------------
             // Soft posterize: n flat bands with a smooth step between them.
             float SoftBands(float x, float n, float softness)
             {
@@ -431,7 +431,7 @@ Shader "StarlitTides/Ocean"
                 float3 waterTint = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthFactor);
                 float3 body = lerp(sceneBelow * transmittance * _ShallowColor.rgb * 2.0, waterTint, saturate(depthFactor * 1.15));
 
-                // ---- Phase 8: stylized colour ramp ----
+                // ---- Stylized colour ramp ----
                 // Looking down at near water = teal, grazing / far water = deep indigo,
                 // softly posterized into a few bands (painted, not photographic).
                 // Shallow water still shows what is below it (rocks, sand).
@@ -452,7 +452,7 @@ Shader "StarlitTides/Ocean"
                 float3 reflection = GlossyEnvironmentReflection(R, posWS, _ReflectionRoughness, 1.0, screenUV) * _ReflectionStrength;
                 reflection = lerp(reflection, _HorizonColor.rgb, saturate(1.0 - nearFade) * 0.35);
 
-                // Phase 8: tint the reflection toward indigo-lilac instead of a grey wash,
+                // Tint the reflection toward indigo-lilac instead of a grey wash,
                 // and band the fresnel a little.
                 reflection = lerp(reflection, Luminance(reflection) * _ReflectionTint.rgb * 1.3, _StylizeAmount * 0.5);
                 fresnel = lerp(fresnel, SoftBands(fresnel, 3.0, 0.25), _StylizeAmount * 0.5);
@@ -462,11 +462,11 @@ Shader "StarlitTides/Ocean"
                 Light mainLight = GetMainLight();
                 float3 H = normalize(mainLight.direction + viewDirWS);
                 float NdotH = saturate(dot(N, H));
-                float glint = pow(NdotH, _SpecularPower) * _SpecularIntensity * lerp(1.0, 0.2, _StylizeAmount);   // Phase 8: fewer pixel speckles
+                float glint = pow(NdotH, _SpecularPower) * _SpecularIntensity * lerp(1.0, 0.2, _StylizeAmount);   // Fewer pixel speckles
                 float glitterCells = PlanktonSparkle(IN.flowXZ * 3.0 + _OceanTime * 0.5, 0.35, 0.6);
                 float moonPath = pow(NdotH, _SpecularPower * 0.08) * glitterCells * _MoonPathGlitter;
                 color += (glint + moonPath) * mainLight.color;
-                // Phase 8: star-shaped glints where the moon catches the waves
+                // Star-shaped glints where the moon catches the waves
                 #if !defined(STARLIT_QUALITY_LOW)
                     float starMask = pow(NdotH, _SpecularPower * 0.1);
                     color += StarGlint(IN.flowXZ, _StarGlintCell) * starMask * _StarGlint * _StylizeAmount * mainLight.color;
@@ -497,7 +497,7 @@ Shader "StarlitTides/Ocean"
                 float crest = saturate((IN.waveHeight - _CrestFoamThreshold * _WaveScale) / (0.3 * _WaveScale + 0.01));
                 crest *= crest;                                                          // thin, sharp crest lines
                 float crestFoam = crest * smoothstep(0.45, 0.85, foamNoise + crest * 0.3) * _CrestFoamAmount;
-                // Phase 8: crest foam as soft flowing lines (noise contours) instead of speckle
+                // Crest foam as soft flowing lines (noise contours) instead of speckle
                 float foamContour = 1.0 - abs(frac(foamNoise * 3.0 + _OceanTime * 0.04) * 2.0 - 1.0);
                 float crestLines = saturate(crest * 2.5) * smoothstep(0.8, 0.92, foamContour) * _FoamLines;
                 crestFoam = lerp(crestFoam, max(crestFoam * 0.4, crestLines), _StylizeAmount);
@@ -521,7 +521,7 @@ Shader "StarlitTides/Ocean"
                 float sparkleHash = SN_Hash12(floor(IN.flowXZ / _SparkleScale) + 3.7);
                 float3 sparkleCol = sparkleHash < 0.55 ? bioCol : (sparkleHash < 0.82 ? _BioColor2.rgb : _SparkleColor3.rgb);
                 float3 bioLight = (glow * bioCol + sparkle * _SparkleIntensity * sparkleCol) * _SeaNightGlow;
-                // Phase 8: the boat's glowing wake, with a slow swirl in it
+                // The boat's glowing wake, with a slow swirl in it
                 #if !defined(STARLIT_QUALITY_LOW)   // the wake loops over 28 segments per pixel near the boat
                     float wake = WakeGlow(IN.flowXZ) * (0.6 + 0.8 * SN_Noise2(IN.flowXZ * 1.3 + _OceanTime * 0.35));
                     bioLight += wake * _TrailStrength * _TrailColor.rgb * _SeaNightGlow;
@@ -533,7 +533,7 @@ Shader "StarlitTides/Ocean"
                 float boost = _SeaGlowBoost * (0.07 + 0.3 * bloomPatch + sparkle * 2.5 + crest * 0.7);
                 bioLight += boost * _SeaGlowColor.rgb;
 
-                // ---- channel edge (Phase 8) ----
+                // ---- channel edge ----
                 // Past the play lane the sea is a little darker and the plankton
                 // dimmer, so the lane reads as a glowing channel. The effect fades
                 // out far to the sides and behind the boat (the bay stays as it was).

@@ -1,11 +1,11 @@
 // DisplayManager: screen mode, resolution and the first-launch auto-detect.
 //
-// Two resolutions, both the player's choice (Phase 9):
+// Two resolutions, both the player's choice:
 //   DISPLAY RESOLUTION: the size of the whole picture (menus, HUD and 3D). The list
 //     is the display's native size (the sharpest) and common widths below it
 //     (2560, 1920, 1600...) at the display's own shape, so it's never stretched.
-//     The default is native: anything smaller is stretched by the OS and looks soft
-//     (players asked for a sharp picture). Smaller sizes run cooler; in a window,
+//     The default is native: anything smaller is stretched by the OS and looks soft.
+//     Smaller sizes run cooler; in a window,
 //     the window takes this size.
 //   3D RESOLUTION: the 3D world is drawn at 100% .. 50% of the display resolution
 //     and upscaled with AMD FSR 1 (the menus stay sharp).
@@ -82,7 +82,7 @@ namespace StarlitTides
         {
             Instance = this;
             BuildOptions();
-            // (The Phase 9 single-resolution keys are replaced; auto-detect runs again, DetectVersion 9.)
+            // Drop the keys from the old single-resolution setting.
             PlayerPrefs.DeleteKey("ST_ResolutionWidth");
             PlayerPrefs.DeleteKey("ST_RenderScaleIndex");
             int width = PlayerPrefs.GetInt(DisplayKey, -1);
@@ -166,11 +166,8 @@ namespace StarlitTides
 
         /// <summary>
         /// The size the game draws its whole picture at: the chosen display resolution.
-        /// (Nothing else ever lowers it: the battery saver used to cap it at 1440 px,
-        /// which made the picture blurry while Settings still showed the player's choice.)
-        /// (Measured on a MacBook Air: the panel's full 2940 x 1846 runs post-processing
-        /// and menus at 5.4 megapixels a frame, so 1920 px is much cooler. That trade is
-        /// the player's: the default is native, the 3D resolution keeps 60 fps.)
+        /// Nothing else lowers it (the battery saver included), so the picture always
+        /// matches what the Settings screen shows.
         /// </summary>
         public static Vector2Int OutputSize()
         {
@@ -195,7 +192,7 @@ namespace StarlitTides
         /// On a MacBook with a camera notch that is NOT the panel size: the panel is
         /// 2940 x 1912, but macOS gives fullscreen apps the area below the notch,
         /// 2940 x 1846. Asking for 1912 made Unity squeeze the taller picture into the
-        /// shorter space with black bars down both sides (Phase 9 diagnostics), so we
+        /// shorter space with black bars down both sides, so we
         /// use the largest size Unity lists (Screen.resolutions), which is the
         /// below-the-notch size on a Mac and the monitor's size on Windows.
         /// (Not Screen.currentResolution: in fullscreen it reports the game's own mode.)
@@ -370,13 +367,11 @@ namespace StarlitTides
             return hz > 1.0 ? (float)hz : 60f;
         }
 
-        // Phase 9 rewrite. Measured on a MacBook Air (M4): with vSync off, Metal frame
-        // times swing between ~9 ms and ~100 ms (the CPU runs ahead, then waits for a
-        // free drawable), so one short measurement is noisy. The old routine once
-        // measured a SMALLER size as slower and fell all the way to a blurry 57%.
-        // Now: start from the best quality, measure longer, re-measure before
-        // trusting a bad result, and prefer a sharp picture (>= ~70% of the width)
-        // over High quality.
+        // With vSync off, Metal frame times swing between ~9 ms and ~100 ms (the CPU
+        // runs ahead, then waits for a free drawable), so one short measurement is
+        // noisy. So: start from the best quality, measure for a while, re-measure
+        // before trusting a bad result, and prefer a sharp picture (>= ~70% of the
+        // width) over High quality.
         IEnumerator AutoDetectRoutine()
         {
             Detecting = true;

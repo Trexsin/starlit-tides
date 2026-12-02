@@ -7,7 +7,7 @@
 // (grass distance, rain amount, ocean shader detail, bloom, god rays).
 // Screen mode and the two resolutions live in DisplayManager (same object).
 //
-// Phase 9: every graphics and power choice is the player's (Settings screen):
+// Every graphics and power choice is exposed on the Settings screen:
 //   anti-aliasing, shadows, reflections, colour depth, frame rate, the battery
 //   saver, 30 fps in menus and the automatic resolution drop. The defaults are the
 //   balanced values; changing the quality preset resets shadows and reflections
@@ -31,7 +31,7 @@ namespace StarlitTides
         public bool ShowFps { get; private set; }
         public bool PlayIntro { get; private set; }
 
-        // ---- Phase 9: graphics and power options ----
+        // ---- Graphics and power options ----
         public static readonly string[] AntiAliasingNames = { "Off", "SMAA", "MSAA 2x", "MSAA 4x" };
         public static readonly string[] ShadowNames = { "Off", "Low", "Medium", "High", "Ultra" };
         public static readonly string[] ReflectionNames = { "Low", "High", "Ultra" };
@@ -279,7 +279,7 @@ namespace StarlitTides
 
             // Rain: fewer drops on lower settings.
             WeatherManager weather = WeatherManager.Instance;
-            if (weather != null) weather.maxRainRate = Mathf.Lerp(500f, 1000f, q);   // Phase 9: 1000 on High (was 1400)
+            if (weather != null) weather.maxRainRate = Mathf.Lerp(500f, 1000f, q);
 
             // Anti-aliasing (the player's choice). SMAA is a cheap post pass on the camera;
             // MSAA is set on the URP asset (ApplyPipelineOptions) and costs more memory.
@@ -307,14 +307,13 @@ namespace StarlitTides
             if (q < 0.25f) Shader.EnableKeyword("STARLIT_QUALITY_LOW");
             else Shader.DisableKeyword("STARLIT_QUALITY_LOW");
 
-            // Phase 9: bloom was the biggest post-processing cost at native resolution
-            // (~3 ms on a MacBook Air). High keeps the smooth high-quality filter; Medium
+            // Bloom is the most expensive post effect at native resolution (~3 ms on
+            // an M-series laptop). High keeps the smooth high-quality filter; Medium
             // drops it; Low also blurs at quarter size (soft glows hide the difference).
             ApplyBloomQuality(QualityLevel, maxLevel);
 
-            // Phase 8: moon god rays (a 28-step screen-space march) on High only.
+            // Moon god rays (a screen-space march): High only, and off in the battery saver.
             SkyController sky = FindAnyObjectByType<SkyController>();
-            // (Off in the battery saver: they are a 16-step screen-space march.)
             if (sky != null) sky.godRayQuality = q > 0.75f && !PowerManager.OnBattery ? 1f : 0f;
             if (PowerManager.Instance != null) PowerManager.Reapply();   // the level's vSync setting, then the frame rate
             // (The sea field reads the quality itself: AmbientSeaField, 45% .. 100% density.)

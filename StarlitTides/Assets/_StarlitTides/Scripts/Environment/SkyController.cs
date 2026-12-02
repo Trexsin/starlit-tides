@@ -94,7 +94,7 @@ namespace StarlitTides
             lightIntensity = 1.4f
         };
 
-        [Header("Voyage zone look (Phase 9, set by VoyageDirector)")]
+        [Header("Voyage zone look (set by VoyageDirector)")]
         [Tooltip("The current zone's fog, ambient and moonlight. Blended over the night look by zoneLookWeight.")]
         public AtmospherePreset zoneLook;
         [Range(0f, 1f)] public float zoneLookWeight = 0f;

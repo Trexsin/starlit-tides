@@ -7,7 +7,7 @@
 // - Copies the wave settings from the ocean material, so GetWaterHeight() uses
 //   exactly the same Gerstner wave maths as the shader. That's why the boat,
 //   orbs and rocks bob in sync with the waves you see.
-// Other phases change: tideSpeed (difficulty), waveScale (storms) and
+// Other systems change: tideSpeed (difficulty), waveScale (storms) and
 // seaGlowBoost (Starburst power-up).
 
 using System.Collections.Generic;
@@ -42,7 +42,7 @@ namespace StarlitTides
         [Tooltip("Overall plankton glow. The intro animates it 0 -> 1 as night falls.")]
         [Range(0f, 1f)] public float nightGlow = 1f;
 
-        [Header("Boat wake trail (Phase 8)")]
+        [Header("Boat wake trail")]
         [Tooltip("Seconds between recorded points of the boat's glowing wake.")]
         public float trailInterval = 0.1f;
         [Tooltip("How long the wake keeps glowing, in seconds.")]
@@ -216,7 +216,7 @@ namespace StarlitTides
             Shader.SetGlobalInt("_DisturbCount", count);
 
             // Bounding box of the wake (flow XZ), padded by its widest glow (~8 m):
-            // pixels outside it skip the shader's 28-segment loop (Phase 8, Step 6).
+            // pixels outside it skip the shader's 28-segment loop.
             Vector4 bounds = new Vector4(1e6f, 1e6f, -1e6f, -1e6f);
             for (int i = 0; i < MaxTrailPoints; i++)
             {

@@ -6,9 +6,9 @@
 //    - two layers of twinkling, coloured stars
 //    - Milky Way band with dust lanes and a warm core
 //    - large soft moon with craters, limb darkening and a halo
-//    - animated AURORA curtains            (Extra Feature 4: aurora night)
-//    - storm clouds lit by LIGHTNING        (Extra Feature 4: storm)
-//    - SUNSET colours for the intro          (Extra Feature 6: day-to-night)
+//    - animated AURORA curtains            (aurora nights)
+//    - storm clouds lit by LIGHTNING        (storms)
+//    - SUNSET colours for the intro          (day-to-night intro)
 //    - horizon blends into the scene fog so mountains melt into the sky
 //
 //  SkyController.cs sets the globals: _MoonDirection, _SunDirection,
@@ -149,7 +149,7 @@ Shader "Skybox/StarlitNight"
                 float dist = dot(dir, n);
                 float band = exp(-(dist * dist) / (_GalaxyWidth * _GalaxyWidth));
                 bandMask = band;
-                // Phase 9 (performance): outside the band the noise below is invisible.
+                // Outside the band the noise below is invisible.
                 if (band < 0.004) return 0;
                 float clouds = SN_Fbm3(dir * 4.0, 4);
                 float dust = SN_Fbm3(dir * 9.0 + 3.1, 3);
@@ -174,7 +174,7 @@ Shader "Skybox/StarlitNight"
                 // two-part halo: tight bright glow + wide soft scatter
                 float halo = pow(saturate(d), 3000.0) * 1.2 + pow(saturate(d), 120.0) * 0.35 + pow(saturate(d), 12.0) * 0.08;
                 float3 haloCol = _MoonHaloColor.rgb * halo * _MoonHalo * (1.0 - discMask);
-                // Phase 9 (performance): the crater noise only matters on the disc itself.
+                // The crater noise only matters on the disc itself.
                 if (discMask <= 0.0) return haloCol;
 
                 // local 2D coordinates on the moon disc (-1..1)
@@ -198,7 +198,7 @@ Shader "Skybox/StarlitNight"
             {
                 float3 acc = 0;
                 if (dir.y < 0.01) return acc;
-                // Phase 9 (performance): 12 slices (8 on Low) instead of 20.
+                // 12 slices (8 on Low).
             #if defined(STARLIT_QUALITY_LOW)
                 const int STEPS = 8;
             #else
@@ -235,7 +235,7 @@ Shader "Skybox/StarlitNight"
                 sky += _HorizonGlow.rgb * exp(-abs(y) * 14.0);           // thin glowing band at the horizon
                 if (y < 0) sky = lerp(_HorizonColor.rgb * 0.6, _GroundColor.rgb, smoothstep(0.0, 0.2, -y));
 
-                // Phase 9 (performance): the ocean is see-through (refraction), so the sky is
+                // The ocean is see-through (refraction), so the sky is
                 // drawn under the whole sea too, on most of the screen. Below the horizon
                 // every layer (stars, Milky Way, aurora, clouds) has faded to zero, so give
                 // the same result without computing them. (Measured: the sky cost ~12 ms a
@@ -257,11 +257,11 @@ Shader "Skybox/StarlitNight"
                 if (_StormAmount > 0.001)
                 {
                     float2 cuv = dir.xz / (max(y, 0.0) + 0.12);
-                    float cn = SN_Fbm2(cuv * 0.9 + float2(_SkyTime * 0.05, _SkyTime * 0.02), 4);   // Phase 9: 4 octaves (was 5)
+                    float cn = SN_Fbm2(cuv * 0.9 + float2(_SkyTime * 0.05, _SkyTime * 0.02), 4);   // 4 octaves
                     cloudCover = smoothstep(0.62 - _StormAmount * 0.45, 0.85 - _StormAmount * 0.25, cn) * _StormAmount;
                     cloudCover *= smoothstep(-0.05, 0.08, y);
                     cloudCol = _CloudColor.rgb * (0.6 + cn * 0.8);
-                    // Phase 9 (performance): the flash shape only matters during a flash.
+                    // The flash shape only matters during a flash.
                     if (_LightningFlash > 0.002)
                         cloudCol += _LightningColor.rgb * _LightningFlash * SN_Fbm2(cuv * 0.5 + 11.0, 3) * (0.4 + cn);
                     sky = lerp(sky, sky * 0.45, _StormAmount);            // darker, heavier sky
@@ -275,7 +275,7 @@ Shader "Skybox/StarlitNight"
                 {
                     float2 cuv = dir.xz / (max(y, 0.0) + 0.18);
                     float2 wind = float2(_SkyTime * 0.012, _SkyTime * 0.004);
-                    float n = SN_Fbm2(cuv * 0.45 + wind, 4);              // Phase 9: 4 + 2 octaves (was 5 + 3)
+                    float n = SN_Fbm2(cuv * 0.45 + wind, 4);              // 4 + 2 octaves
                     float detail = SN_Fbm2(cuv * 1.7 - wind * 2.0, 2);
                     float shape = n + (detail - 0.5) * 0.25;
                     float lo = 0.62 - _NightCloudCover * 0.35;
