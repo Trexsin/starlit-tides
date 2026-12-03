@@ -137,6 +137,7 @@ namespace StarlitTides
             // Back to how the game was: running, or still paused.
             GameManager game = GameManager.Instance;
             bool paused = game != null && game.State == GameState.Paused;
+            TimeEffects.ClearAll();
             Time.timeScale = paused ? 0f : 1f;
             if (StarlitInput.Instance != null) StarlitInput.Instance.gameplayEnabled = game != null && game.IsPlaying;
         }

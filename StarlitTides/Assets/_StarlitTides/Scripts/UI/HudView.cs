@@ -49,6 +49,8 @@ namespace StarlitTides
         static readonly Color LowColor = new Color(1f, 0.35f, 0.35f);
 
         float shownScore;
+        // Last values written to the texts, so a string is only built when the number changes.
+        int meterPercent = -1, scoreShown = -1, bestShown = -1;
         float popupTime = -10f;
         float fps;
         float bannerStart = -100f;
@@ -170,7 +172,12 @@ namespace StarlitTides
 
             meterFill.fillAmount = light;
             meterFill.color = color;
-            meterText.text = Mathf.RoundToInt(light * 100f) + "<size=60%>%</size>";
+            int percent = Mathf.RoundToInt(light * 100f);
+            if (percent != meterPercent)
+            {
+                meterPercent = percent;
+                meterText.text = percent + "<size=60%>%</size>";
+            }
 
             // The glow behind the ring breathes; faster and stronger when the light is low.
             float danger = 1f - Mathf.Clamp01(light / 0.3f);
@@ -188,10 +195,21 @@ namespace StarlitTides
             // Count up smoothly instead of jumping.
             shownScore = Mathf.Lerp(shownScore, score.Score, 1f - Mathf.Exp(-10f * Time.unscaledDeltaTime));
             if (Mathf.Abs(score.Score - shownScore) < 1f) shownScore = score.Score;
-            scoreText.text = Mathf.RoundToInt(shownScore).ToString("N0");
+            int shown = Mathf.RoundToInt(shownScore);
+            if (shown != scoreShown)
+            {
+                scoreShown = shown;
+                scoreText.text = shown.ToString("N0");
+            }
 
             HighScoreManager best = HighScoreManager.Instance;
-            if (best != null) bestText.text = "BEST  " + Mathf.Max(best.BestScore, score.Score).ToString("N0");
+            if (best == null) return;
+            int bestNow = Mathf.RoundToInt(Mathf.Max(best.BestScore, score.Score));
+            if (bestNow != bestShown)
+            {
+                bestShown = bestNow;
+                bestText.text = "BEST  " + bestNow.ToString("N0");
+            }
         }
 
         void UpdateComboAndStarburst()

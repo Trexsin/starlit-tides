@@ -51,9 +51,19 @@ namespace StarlitTides
         public float dashCooldown = 2.5f;
         [Tooltip("Seconds you can't be hit at the start of a dash.")]
         public float dashInvulnerability = 0.2f;
+        [Tooltip("A dash pressed this many real seconds before the cooldown ends still fires when it does.")]
+        public float dashBuffer = 0.12f;
 
         [Header("Getting hit")]
         public float hitInvulnerability = 1.0f;
+        [Tooltip("Share of the sea's speed lost right after a hit.")]
+        [Range(0f, 1f)] public float hitSlowdown = 0.55f;
+        [Tooltip("Share of the steering speed lost right after a hit.")]
+        [Range(0f, 1f)] public float hitSteerLoss = 0.3f;
+        [Tooltip("Seconds the boat stays slowed before it starts to pick up speed again.")]
+        public float hitSlowHold = 0.35f;
+        [Tooltip("Seconds it takes to get back to full speed after the hold.")]
+        public float hitRecovery = 1.6f;
         public Renderer[] blinkRenderers;
 
         [Header("Floating and leaning")]
@@ -88,6 +98,18 @@ namespace StarlitTides
         /// <summary>1 right after a forward dash, fading to 0: a short burst of extra speed.</summary>
         public float Surge { get; private set; }
         public bool IsInvulnerable { get { return Time.time < invulnerableUntil; } }
+        /// <summary>1 just after a hit, easing back to 0 as the boat picks up speed again.</summary>
+        public float HitSlow
+        {
+            get
+            {
+                float since = Time.time - lastHitTime;
+                if (since < 0.1f) return since / 0.1f;   // a quick drop, not a snap
+                if (since < 0.1f + hitSlowHold) return 1f;
+                float t = Mathf.Clamp01((since - 0.1f - hitSlowHold) / Mathf.Max(0.05f, hitRecovery));
+                return 1f - t * t * (3f - 2f * t);
+            }
+        }
         /// <summary>1 on a calm sea, down to ~0.75 in a storm: the share of the boat's sideways reach left.</summary>
         public float Handling { get; private set; } = 1f;
         /// <summary>The current sideways (and forward/back) push of wind and waves, m/s.</summary>
@@ -103,7 +125,9 @@ namespace StarlitTides
         Vector3 dashDirection;
         float dashEndTime = -10f;
         float lastDashTime = -10f;
+        float dashPressedAt = -10f;
         float invulnerableUntil;
+        float lastHitTime = -100f;
         Quaternion waveTilt = Quaternion.identity;
         bool sinking;
         float lastEdgeBump = -10f;
@@ -146,8 +170,12 @@ namespace StarlitTides
 
         void TryDash(Vector2 input)
         {
-            if (StarlitInput.Instance == null || !StarlitInput.Instance.DashPressed) return;
+            StarlitInput inputReader = StarlitInput.Instance;
+            if (inputReader == null || !inputReader.gameplayEnabled) { dashPressedAt = -10f; return; }
+            if (inputReader.DashPressed) dashPressedAt = Time.unscaledTime;
+            if (Time.unscaledTime - dashPressedAt > dashBuffer) return;
             if (Time.time - lastDashTime < DashCooldown) return;
+            dashPressedAt = -10f;
 
             // Dash the way the player is steering: left, right, forward, or diagonally.
             // With no input, dash sideways the way we're already moving (or right if still).
@@ -195,8 +223,9 @@ namespace StarlitTides
             if (ocean != null) { Vector3 n = ocean.GetWaterNormal(transform.position); slope = new Vector3(n.x, 0f, n.z); }
             float steep = Mathf.Clamp01(slope.magnitude / 0.3f);
             float grip = 1f - roughGripLoss * rough * (0.45f + 0.55f * steep);
-            float topSpeed = 1f - roughSpeedLoss * rough;
-            Handling = Mathf.Lerp(Handling, topSpeed - 0.1f * rough, 1f - Mathf.Exp(-dt));
+            float seaSpeed = 1f - roughSpeedLoss * rough;
+            Handling = Mathf.Lerp(Handling, seaSpeed - 0.1f * rough, 1f - Mathf.Exp(-dt));
+            float topSpeed = seaSpeed * (1f - hitSteerLoss * HitSlow);
 
             Vector3 wantDrift = Vector3.zero;
             if (canSteer)
@@ -325,6 +354,8 @@ namespace StarlitTides
 
             obstacle.OnBoatHit(this);
             invulnerableUntil = Time.time + hitInvulnerability;
+            lastHitTime = Time.time;
+            Surge = 0f;
 
             // Bounce away from the obstacle.
             Vector3 away = transform.position - obstacle.transform.position;

@@ -111,6 +111,7 @@ namespace StarlitTides
         public void StartRun()
         {
             RunTime = 0f;
+            TimeEffects.ClearAll();
             Time.timeScale = 1f;
             // Fresh random streams and neutral modifiers before anything reacts to the new run.
             DailyVoyage.BeginRun();
@@ -134,8 +135,8 @@ namespace StarlitTides
         public void Resume()
         {
             if (State != GameState.Paused) return;
-            // Always back to normal speed. (Slow motion and hit-stop are short, and
-            // they stop themselves when the game is paused.)
+            // Always back to normal speed; any slow motion or hit-stop from before the pause is dropped.
+            TimeEffects.ClearAll();
             Time.timeScale = 1f;
             SetState(GameState.Playing);
         }

@@ -103,14 +103,9 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             if (game != null && !game.IsPlaying) yield break;
 
-            float normalTimeScale = Time.timeScale;
-            Time.timeScale = hitStopTimeScale;
-
+            TimeEffects.Set(TimeEffect.HitStop, hitStopTimeScale);
             yield return new WaitForSecondsRealtime(hitStopDuration);
-
-            // Put time back, unless the game was paused or ended meanwhile.
-            if (game == null || game.IsPlaying)
-                Time.timeScale = normalTimeScale > hitStopTimeScale ? normalTimeScale : 1f;
+            TimeEffects.Clear(TimeEffect.HitStop);
         }
     }
 }

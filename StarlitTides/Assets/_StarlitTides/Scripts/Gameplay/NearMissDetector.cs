@@ -113,6 +113,7 @@ namespace StarlitTides
             yield return ChangeTimeScale(1f, slowTimeScale, rampTime);
             yield return new WaitForSecondsRealtime(slowDuration * 0.5f);
             yield return ChangeTimeScale(slowTimeScale, 1f, rampTime);
+            TimeEffects.Clear(TimeEffect.NearMiss);
         }
 
         IEnumerator ChangeTimeScale(float from, float to, float seconds)
@@ -121,10 +122,14 @@ namespace StarlitTides
             while (t < 1f)
             {
                 // Stop if the game got paused or ended meanwhile.
-                if (GameManager.Instance == null || !GameManager.Instance.IsPlaying) yield break;
+                if (GameManager.Instance == null || !GameManager.Instance.IsPlaying)
+                {
+                    TimeEffects.Clear(TimeEffect.NearMiss);
+                    yield break;
+                }
 
                 t += Time.unscaledDeltaTime / seconds;
-                Time.timeScale = Mathf.Lerp(from, to, t);
+                TimeEffects.Set(TimeEffect.NearMiss, Mathf.Lerp(from, to, t));
                 yield return null;
             }
         }

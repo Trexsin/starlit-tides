@@ -46,6 +46,10 @@ namespace StarlitTides
         TMP_FontAsset titleFont, bodyFont;
         Sprite rounded, glow;
 
+        // Last values written to the texts, so a string is only built when something changes.
+        string zoneShown;
+        int distanceShown = -1, lengthShown = -1, darkSecondsShown = -1, calmPercentShown = -1;
+
         string objective = "";
         Color objectiveColor = Color.white;
         float objectiveUntil = -1f;
@@ -119,18 +123,37 @@ namespace StarlitTides
 
             UpdateBoss(pulse);
 
-            zoneText.text = voyage.Current.name.ToUpper();
-            distanceText.text = (voyage.ZoneDistance / 1000f).ToString("0.0") + " / " + (voyage.ZoneLength / 1000f).ToString("0.0") + " km";
+            string zoneName = voyage.Current.name;
+            if (!ReferenceEquals(zoneName, zoneShown))
+            {
+                zoneShown = zoneName;
+                zoneText.text = zoneName.ToUpper();
+            }
+            // Tenths of a kilometre, the precision shown.
+            int distance = Mathf.RoundToInt(voyage.ZoneDistance / 100f);
+            int length = Mathf.RoundToInt(voyage.ZoneLength / 100f);
+            if (distance != distanceShown || length != lengthShown)
+            {
+                distanceShown = distance;
+                lengthShown = length;
+                distanceText.text = (distance / 10f).ToString("0.0") + " / " + (length / 10f).ToString("0.0") + " km";
+            }
 
             if (objectiveUntil > 0f && Time.unscaledTime > objectiveUntil) { objective = ""; objectiveUntil = -1f; }
             if (voyage.OverPar > 0f && string.IsNullOrEmpty(objective))
             {
-                objectiveText.text = "THE DARK IS RISING  +" + VoyageDirector.FormatTime(voyage.OverPar);
+                int darkSeconds = Mathf.Max(0, Mathf.FloorToInt(voyage.OverPar));
+                if (darkSeconds != darkSecondsShown)
+                {
+                    darkSecondsShown = darkSeconds;
+                    objectiveText.text = "THE DARK IS RISING  +" + VoyageDirector.FormatTime(voyage.OverPar);
+                }
                 Color oc = Dark; oc.a = 0.75f + 0.25f * pulse;
                 objectiveText.color = oc;
             }
             else
             {
+                darkSecondsShown = -1;
                 objectiveText.text = objective;
                 objectiveText.color = objectiveColor;
             }
@@ -147,7 +170,12 @@ namespace StarlitTides
             calmFill.color = Color.Lerp(c, Color.white, calmShown >= 1f ? pulse * 0.5f : 0f);
             bossText.text = bossTitle;
             bossText.color = Color.Lerp(c, Color.white, 0.35f);
-            calmText.text = "CALM " + Mathf.RoundToInt(calmShown * 100f) + "%";
+            int calmPercent = Mathf.RoundToInt(calmShown * 100f);
+            if (calmPercent != calmPercentShown)
+            {
+                calmPercentShown = calmPercent;
+                calmText.text = "CALM " + calmPercent + "%";
+            }
         }
 
         bool TryBuild()

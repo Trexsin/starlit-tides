@@ -140,7 +140,11 @@ namespace StarlitTides
             float mul = 1f;
             BoatController boat = BoatController.Instance;
             if (boat != null && game != null && game.State == GameState.Playing)
+            {
                 mul = 1f + Mathf.Max(0f, boat.Throttle) * throttleBoost - Mathf.Max(0f, -boat.Throttle) * throttleBrake + boat.Surge * dashSurge;
+                // A hit knocks the speed out of the boat; it picks up again over a second or two.
+                mul *= 1f - boat.hitSlowdown * boat.HitSlow;
+            }
             ocean.tideSpeed = baseTide * mul;
         }
     }

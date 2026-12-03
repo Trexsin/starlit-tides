@@ -4,7 +4,7 @@
 
 The boat's light (`LightMeter`, 0 to 1) drains every second. Orbs refill it, collisions take a chunk out of it, and the run ends when it reaches zero. Score is distance plus orbs (multiplied by the combo) plus bonuses such as near misses; the Starburst power-up doubles everything for a few seconds.
 
-Controls are in the [README](../README.md#controls). The boat steers at up to 12.5 m/s sideways and 6 m/s forward or back (`BoatController`), easing toward the stick over about a fifth of a second, so it feels light but not twitchy. The dash (24 m/s) moves left, right, forward or diagonally, has a 2.5 s cooldown and makes the boat untouchable for 0.2 s. Holding forward speeds the whole sea up by up to 35% (more distance for the same light); holding back slows it by up to 20%.
+Controls are in the [README](../README.md#controls). The boat steers at up to 12.5 m/s sideways and 6 m/s forward or back (`BoatController`), easing toward the stick over about a fifth of a second, so it feels light but not twitchy. The dash (24 m/s) moves left, right, forward or diagonally, has a 2.5 s cooldown and makes the boat untouchable for 0.2 s. A hit knocks the speed out of the boat: the sea drops to 45% of its speed (and steering to 70%) for about a third of a second, then picks up again over 1.6 s (`hitSlowdown`, `hitSlowHold`, `hitRecovery`). Holding forward speeds the whole sea up by up to 35% (more distance for the same light); holding back slows it by up to 20%.
 
 ## Levels and cards
 

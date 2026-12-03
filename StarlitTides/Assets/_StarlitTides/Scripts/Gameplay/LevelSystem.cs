@@ -170,12 +170,12 @@ namespace StarlitTides
             while (t < 1f)
             {
                 GameManager game = GameManager.Instance;
-                if (game == null || game.State != GameState.Playing) yield break;
+                if (game == null || game.State != GameState.Playing) break;
                 t += Time.unscaledDeltaTime / Mathf.Max(0.05f, resumeEase);
-                Time.timeScale = Mathf.Lerp(0.25f, 1f, t * t);
+                TimeEffects.Set(TimeEffect.LevelEase, Mathf.Lerp(0.25f, 1f, t * t));
                 yield return null;
             }
-            Time.timeScale = 1f;
+            TimeEffects.Clear(TimeEffect.LevelEase);
             ease = null;
         }
     }
