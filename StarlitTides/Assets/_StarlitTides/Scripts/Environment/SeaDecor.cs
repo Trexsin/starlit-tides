@@ -7,7 +7,9 @@
 // Extras, all optional:
 //   glow       - a child that breathes (scale pulse)
 //   rockAngle  - gentle rocking on the waves (boats, lanterns)
-//   spout      - a particle system that bursts every few seconds (whale spouts)
+//   spout      - a particle system that bursts every few seconds; with a "Back"
+//                mesh it is a whale, and SurfacingWhale makes it roll up to
+//                breathe and dive instead of lying on the water
 //   scaleRange - a random size each time it comes out of the pool
 // It also removes itself when the tide carries it over land or shallow water
 // (the coast lies off to the left of the lane).
@@ -42,11 +44,18 @@ namespace StarlitTides
         float yaw;
         float nextSpout;
         float nextLandCheck;
+        SurfacingWhale whale;
 
         void Awake()
         {
             if (glow != null) glowScale = glow.localScale;
             baseScale = transform.localScale;
+            Transform back = spout != null ? transform.Find("Back") : null;
+            if (back != null)
+            {
+                whale = gameObject.AddComponent<SurfacingWhale>();
+                whale.Setup(back, spout);
+            }
         }
 
         protected override void OnSpawned()
@@ -56,6 +65,7 @@ namespace StarlitTides
             transform.localScale = baseScale * Random.Range(scaleRange.x, scaleRange.y);
             nextSpout = Time.time + Random.Range(1f, spoutInterval.y);
             nextLandCheck = Time.time + Random.Range(0f, 0.5f);
+            if (whale != null) whale.Restart();
         }
 
         /// <summary>True if this spot is open water (no terrain above maxGroundHeight).</summary>
@@ -77,7 +87,7 @@ namespace StarlitTides
             if (rockAngle > 0f)
                 transform.rotation = Quaternion.Euler(Mathf.Sin(t * 0.8f) * rockAngle, yaw, Mathf.Cos(t * 0.63f) * rockAngle);
 
-            if (spout != null && Time.time >= nextSpout)
+            if (spout != null && whale == null && Time.time >= nextSpout)
             {
                 spout.Play(true);
                 nextSpout = Time.time + Random.Range(spoutInterval.x, spoutInterval.y);

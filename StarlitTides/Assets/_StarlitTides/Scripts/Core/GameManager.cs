@@ -114,6 +114,8 @@ namespace StarlitTides
             Time.timeScale = 1f;
             // Fresh random streams and neutral modifiers before anything reacts to the new run.
             GameRandom.BeginRun();
+            RouteChoice.Clear();
+            Pearls.BeginRun();
             RunModifiers.Reset();
             if (lightMeter != null) lightMeter.ResetMeter();
             SetState(GameState.Playing);

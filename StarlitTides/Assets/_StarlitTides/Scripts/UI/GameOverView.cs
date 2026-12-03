@@ -56,6 +56,10 @@ namespace StarlitTides
             s.AppendLine("<color=#7FE8FF>TIME</color><pos=55%>" + (run.seconds / 60) + ":" + (run.seconds % 60).ToString("00"));
             s.AppendLine("<color=#7FE8FF>BEST COMBO</color><pos=55%>" + run.bestCombo);
             s.AppendLine("<color=#7FE8FF>NEAR MISSES</color><pos=55%>" + run.nearMisses);
+            s.AppendLine("<color=#F2E6FF>PEARLS</color><pos=55%>+" + Pearls.RunEarned + "   <size=75%><color=#8FA3C7>" + Pearls.Total + " in the harbour</color></size>");
+            statsText.enableAutoSizing = true;
+            statsText.fontSizeMax = 34f;
+            statsText.fontSizeMin = 24f;
             statsText.text = s.ToString();
 
             submitted = false;

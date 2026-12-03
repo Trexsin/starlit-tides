@@ -99,6 +99,14 @@ namespace StarlitTides
         public AtmospherePreset zoneLook;
         [Range(0f, 1f)] public float zoneLookWeight = 0f;
 
+        [Header("Sea fog (set by the Sea Fog event)")]
+        [Tooltip("0 = none, 1 = a thick sea fog: dense fog and a low mist that starts close to the boat.")]
+        [Range(0f, 1f)] public float eventFog = 0f;
+        public float eventFogDensity = 0.02f;
+        public Color eventFogColor = new Color(0.16f, 0.19f, 0.24f);
+        [Tooltip("0 = normal, 1 = new moon: the moon sets below the horizon and the moonlight, ambient light and haze go dark (the New Moon event).")]
+        [Range(0f, 1f)] public float eventDim = 0f;
+
         float skyTime;
         Color lastAmbient = Color.clear;
         Quaternion nightRotation;   // the moonlight's direction at night
@@ -150,13 +158,14 @@ namespace StarlitTides
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = look.fogColor;
-            RenderSettings.fogDensity = look.fogDensity;
+            RenderSettings.fogColor = Color.Lerp(look.fogColor, eventFogColor, eventFog * 0.6f) * (1f - eventDim * 0.6f);
+            RenderSettings.fogDensity = Mathf.Lerp(look.fogDensity, eventFogDensity, eventFog);
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = look.ambientSky + Color.white * (lightning * 0.25f);
-            RenderSettings.ambientEquatorColor = look.ambientEquator;
-            RenderSettings.ambientGroundColor = look.ambientGround;
+            float dim = 1f - eventDim * 0.75f;
+            RenderSettings.ambientSkyColor = look.ambientSky * dim + Color.white * (lightning * 0.25f);
+            RenderSettings.ambientEquatorColor = look.ambientEquator * dim;
+            RenderSettings.ambientGroundColor = look.ambientGround * dim;
 
             // Unity only picks up new ambient colours after UpdateEnvironment().
             // It's cheap in Trilight mode, but we still only call it when something changed.
@@ -177,7 +186,7 @@ namespace StarlitTides
 
             RememberNightRotation();
             moonLight.color = look.lightColor;
-            moonLight.intensity = look.lightIntensity + lightning * 2.5f;
+            moonLight.intensity = look.lightIntensity * (1f - eventDim * 0.85f) + lightning * 2.5f;
 
             if (Application.isPlaying)
             {
@@ -195,11 +204,11 @@ namespace StarlitTides
         // through it, and god rays. Storms make the air thicker and darker.
         void SendToAtmosphere(AtmospherePreset look)
         {
-            Color haze = look.fogColor * 0.85f;
-            Color moonGlow = look.lightColor * Mathf.Min(look.lightIntensity, 1.6f) * 0.11f * (1f - storm * 0.7f);
+            Color haze = Color.Lerp(look.fogColor, eventFogColor, eventFog * 0.6f) * 0.85f;
+            Color moonGlow = look.lightColor * Mathf.Min(look.lightIntensity, 1.6f) * 0.11f * (1f - storm * 0.7f) * (1f - eventDim);
             Shader.SetGlobalColor("_AtmoColor", haze);
             Shader.SetGlobalColor("_AtmoMoonColor", moonGlow);
-            Shader.SetGlobalVector("_AtmoParams", new Vector4(mistDensity * (1f + storm * 1.5f), mistFalloff, mistStart, mistMax));
+            Shader.SetGlobalVector("_AtmoParams", new Vector4(mistDensity * (1f + storm * 1.5f) * (1f + eventFog * 4f), mistFalloff, Mathf.Lerp(mistStart, 8f, eventFog), Mathf.Lerp(mistMax, 0.92f, eventFog)));
             float rays = godRays * godRayQuality;
             Shader.SetGlobalVector("_AtmoRayParams", new Vector4(rays * (1f - storm) * (1f - sunset * 0.5f), godRayThreshold, 0.955f, rays > 0f ? 1f : 0f));
             Shader.SetGlobalFloat("_AtmoBaseHeight", 0f);
@@ -207,6 +216,12 @@ namespace StarlitTides
 
         void SendToSkyShader(Vector3 moonDirection)
         {
+            // A new moon: the disc sets below the horizon.
+            if (eventDim > 0f)
+            {
+                Vector3 set = new Vector3(moonDirection.x, -0.25f, moonDirection.z).normalized;
+                moonDirection = Vector3.Slerp(moonDirection, set, eventDim);
+            }
             Shader.SetGlobalVector("_MoonDirection", moonDirection);
             Shader.SetGlobalVector("_SunDirection", sunDirection.normalized);
             Shader.SetGlobalFloat("_SunsetBlend", sunset);

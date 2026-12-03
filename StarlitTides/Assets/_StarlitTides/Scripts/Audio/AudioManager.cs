@@ -255,7 +255,10 @@ namespace StarlitTides
         void UpdateMix()
         {
             float target = 0f;
-            if (DifficultyManager.Instance != null) target += DifficultyManager.Instance.Level * 0.45f;
+            // The voyage's progress sets the floor; the pacing beat (hunt, swarm, breather) moves it.
+            PacingDirector pacing = PacingDirector.Instance;
+            if (DifficultyManager.Instance != null) target += DifficultyManager.Instance.Level * (pacing != null ? 0.25f : 0.45f);
+            if (pacing != null) target += pacing.Intensity * 0.35f;
             if (ComboSystem.Instance != null) target += Mathf.Clamp01(ComboSystem.Instance.Combo / 20f) * 0.35f;
             float storm = SkyController.Instance != null ? SkyController.Instance.storm : 0f;
             target += storm * 0.3f;

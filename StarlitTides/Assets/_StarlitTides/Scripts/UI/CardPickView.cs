@@ -76,9 +76,15 @@ namespace StarlitTides
 
         public void Open(List<Card> cards, int level, Action<Card> done)
         {
+            Open(cards, "LEVEL " + level, null, done);
+        }
+
+        /// <summary>Opens with a custom heading; a null subheading is worked out from the cards.</summary>
+        public void Open(List<Card> cards, string title, string sub, Action<Card> done)
+        {
             if (canvas == null) Build();
             onChosen = done;
-            heading.text = "LEVEL " + level;
+            heading.text = title;
             bool anyBargain = false, anyEvolution = false;
             for (int i = 0; i < slots.Count; i++)
             {
@@ -90,7 +96,7 @@ namespace StarlitTides
                 if (cards[i].kind == CardKind.Bargain) anyBargain = true;
                 if (cards[i].kind == CardKind.Evolution) anyEvolution = true;
             }
-            subheading.text = anyEvolution ? "An ability is ready to evolve" : anyBargain ? "Choose a blessing, or strike a bargain" : "Choose a blessing";
+            subheading.text = sub != null ? sub : anyEvolution ? "An ability is ready to evolve" : anyBargain ? "Choose a blessing, or strike a bargain" : "Choose a blessing";
             Layout(cards.Count);
 
             canvas.enabled = true;
@@ -208,6 +214,10 @@ namespace StarlitTides
                 case CardKind.Gift:
                     s.tag.text = "GIFT";
                     s.tag.color = Muted;
+                    break;
+                case CardKind.Route:
+                    s.tag.text = "ROUTE";
+                    s.tag.color = card.color;
                     break;
                 case CardKind.Evolution:
                     s.tag.text = "EVOLUTION";
@@ -356,7 +366,7 @@ namespace StarlitTides
             return s;
         }
 
-        static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
+        internal static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
         {
             GameObject go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -367,7 +377,7 @@ namespace StarlitTides
             return rt;
         }
 
-        static RectTransform Stretch(string name, Transform parent)
+        internal static RectTransform Stretch(string name, Transform parent)
         {
             GameObject go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -378,7 +388,7 @@ namespace StarlitTides
             return rt;
         }
 
-        static TextMeshProUGUI Label(string name, Transform parent, string text, TMP_FontAsset font, float size, Color color,
+        internal static TextMeshProUGUI Label(string name, Transform parent, string text, TMP_FontAsset font, float size, Color color,
                                      TextAlignmentOptions align, Vector2 anchor, Vector2 position, Vector2 box)
         {
             RectTransform rt = Rect(name, parent, anchor, position, box);
@@ -393,7 +403,7 @@ namespace StarlitTides
             return t;
         }
 
-        static Image Picture(string name, Transform parent, Sprite sprite, Color color, Vector2 anchor, Vector2 position, Vector2 size)
+        internal static Image Picture(string name, Transform parent, Sprite sprite, Color color, Vector2 anchor, Vector2 position, Vector2 size)
         {
             RectTransform rt = Rect(name, parent, anchor, position, size);
             Image img = rt.gameObject.AddComponent<Image>();

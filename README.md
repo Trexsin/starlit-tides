@@ -2,7 +2,7 @@
 
 A 3D arcade game made in Unity 6 (URP) for my Computer Graphics course.
 
-You sail a small glowing paper boat out of a sleeping harbour and into the open sea at night. The boat's light slowly fades, so you keep it alive by collecting glowing plankton orbs, which also level you up and earn cards that change how your boat plays. The sea creatures are drawn to that light and hunt the boat, and every hit costs light. When it runs out the boat sinks into the dark. The voyage passes through six zones, each with its own sky, sea and animals, and each one lasts longer and gets harder than the last.
+You sail a small glowing paper boat out of a sleeping harbour and into the open sea at night. The boat's light slowly fades, so you keep it alive by collecting glowing plankton orbs, which also level you up and earn cards that change how your boat plays. The sea creatures are drawn to that light and hunt the boat, and every hit costs light. When it runs out the boat sinks into the dark. The voyage passes through six zones, each with its own sky, sea and animals, and each one longer and harder than the last.
 
 ![Main menu](docs/images/menu.jpg)
 
@@ -38,7 +38,7 @@ The dash makes you briefly untouchable but takes 2.5 seconds to recharge. Menus 
 | ![Sunset Channel](docs/images/zone-3-sunset-channel.jpg) **3. Sunset Channel**: dolphin pods racing across | ![Orca Strait](docs/images/zone-4-orca-strait.jpg) **4. Orca Strait**: orcas hunting the boat |
 | ![Storm Reach](docs/images/zone-5-storm-reach.jpg) **5. Storm Reach**: humpbacks feeding under the storm | ![Aurora Deep](docs/images/zone-6-aurora-deep.jpg) **6. Aurora Deep**: everything at once, under the aurora |
 
-The first zone lasts 90 seconds; after it, each zone lasts 25% longer than the one before. The light drains faster, orbs get sparser and obstacles get denser as you go. After the last zone the voyage starts again, a little harder each time.
+Zones are measured in distance (about 18 km a voyage, roughly 4 minutes a zone at normal speed), and each has a par time: sail too slowly and the dark starts rising, so the light drains faster and more hunters close in. Inside a zone the action comes in beats: the zone's signature creature first, then mixed hunts, a swarm, and a calm approach to the end. The light drains faster and the sea gets busier as you go. After the last zone the voyage starts again, a little harder each time.
 
 The animals are modelled on real ones, at roughly real size, and attack hit-and-run with moves based on how they really behave: orcas circle ahead like a hunting pod and ram in quick succession (and later tail-slap), dolphin pods porpoise across your path, turtles shadow you from below and burst up under the bow, mantas breach and belly-flop, humpbacks lunge up through volleys of bubble nets, light-drawn jellies dart at the lantern, and a lion's mane lashes its tentacles across the lane. Each creature makes one to three telegraphed attempts and leaves: the creature glows hot, rings mark where the attack lands, and an arrow at the screen edge points at anything you can't see.
 

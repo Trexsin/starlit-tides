@@ -24,7 +24,7 @@ using UnityEngine;
 
 namespace StarlitTides
 {
-    public enum CardKind { Blessing, Bargain, Gift, Ability, Evolution }
+    public enum CardKind { Blessing, Bargain, Gift, Ability, Evolution, Route }
 
     public sealed class Card
     {

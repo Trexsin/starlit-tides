@@ -4,11 +4,11 @@
 
 The boat's light (`LightMeter`, 0 to 1) drains every second. Orbs refill it, collisions take a chunk out of it, and the run ends when it reaches zero. Score is distance plus orbs (multiplied by the combo) plus bonuses such as near misses; the Starburst power-up doubles everything for a few seconds.
 
-Controls are in the [README](../README.md#controls). The dash moves left, right, forward or diagonally, has a 2.5 s cooldown and makes the boat untouchable for 0.2 s. Holding forward speeds the whole sea up by up to 35% (more distance for the same light); holding back slows it by up to 20%.
+Controls are in the [README](../README.md#controls). The boat steers at up to 12.5 m/s sideways and 6 m/s forward or back (`BoatController`), easing toward the stick over about a fifth of a second, so it feels light but not twitchy. The dash (24 m/s) moves left, right, forward or diagonally, has a 2.5 s cooldown and makes the boat untouchable for 0.2 s. Holding forward speeds the whole sea up by up to 35% (more distance for the same light); holding back slows it by up to 20%.
 
 ## Levels and cards
 
-Every orb also gives XP (`LevelSystem`): 1 per orb, +0.5 for each step of the combo multiplier, +2 for a secret orb, double during Starburst, times the XP bonus from cards. The next level needs 8, 13, 18, 23 ... XP (8 + 5 per level). In testing, a bot chasing orbs through Lantern Bay reached level 2 at 12 s and level 6 at 100 s.
+Every orb also gives XP (`LevelSystem`): 1 per orb, +0.5 for each step of the combo multiplier, +2 for a secret orb, double during Starburst, times the XP bonus from cards. The next level needs 6, 10, 14, 18 ... XP (6 + 4 per level), which keeps level-ups coming at about the old pace now that orbs are scarcer.
 
 On a level-up the sea flashes, the run freezes and three cards are offered (`CardPickView`): click one, press 1 / 2 / 3, or use the arrows (d-pad) and Enter (A). The cards stay locked for 0.55 s so a dash press can't pick one by accident. Several level-ups are picked one after another, then the game eases back in from slow motion over half a second. Each new zone after the first gives back 15% light.
 
@@ -65,20 +65,142 @@ Offers never repeat a card, hold at most one bargain, and favour cards you alrea
 
 ## The voyage
 
-A run is split into six zones by `VoyageDirector`. Lantern Bay lasts 90 s so a run has time to warm up; after it, each zone lasts 25% longer than the last, starting from 56 s (capped at 5 minutes). Every zone after the first opens with a 5 s rest with no new hazards and a banner naming it. After Aurora Deep the voyage loops back to Glow Reef, adding 2 m/s of tide speed per loop (up to 24 m/s) and a little more drain.
+A run is split into six zones by `VoyageDirector`. Zones are measured in **distance**, about 18 km a voyage: a zone ends where it ends, however fast you sail. At normal speed Lantern Bay takes about 3 minutes and every later zone about 4. After Aurora Deep the voyage loops back to Glow Reef, adding 2 m/s of tide speed per loop (up to 24 m/s) and a little more drain; the lengths stay the same, so later loops pass faster.
 
-| # | Zone | Tide | Drain/s | Orb value | Wind | Waves | Encounters |
-|---|---|---|---|---|---|---|---|
-| 1 | Lantern Bay | 8 m/s | 0.031 | 14% | none | calm | rocks and logs; bow-riding dolphins; a lone sea turtle; hidden orbs in the lighthouse beam |
-| 2 | Glow Reef | 10 | 0.035 | 12.5% | 0.1 | calm | moon-jelly blooms, sea turtles surfacing |
-| 3 | Sunset Channel | 12 | 0.039 | 11.5% | 0.3 | x1.15 | dolphin pods, manta rays |
-| 4 | Orca Strait | 14 | 0.042 | 10.5% | 0.45 | x1.3 | orca hunts, orca wave-wash |
-| 5 | Storm Reach | 16 | 0.045 | 9.8% | 0.8 + storm | x1.7 (storm) | humpback bubble-net lunges, lion's mane jellies, the giant whale |
-| 6 | Aurora Deep | 18 | 0.048 | 9.4% | 0.55 | x1.35 | everything, mixed |
+| # | Zone | Length | Par | Tide | Drain/s | Orb value | Wind | Waves | Encounters |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | Lantern Bay | 1.5 km | 3:17 | 8 m/s | 0.031 | 12.5% | none | calm | rocks and logs; bow-riding dolphins; a lone sea turtle; hidden orbs in the lighthouse beam |
+| 2 | Glow Reef | 2.4 km | 4:12 | 10 | 0.035 | 10.8% | 0.1 | calm | moon-jelly blooms, sea turtles surfacing |
+| 3 | Sunset Channel | 2.9 km | 4:14 | 12 | 0.039 | 10% | 0.3 | x1.15 | dolphin pods, manta rays |
+| 4 | Orca Strait | 3.4 km | 4:15 | 14 | 0.042 | 9.2% | 0.45 | x1.3 | orca hunts, orca wave-wash |
+| 5 | Storm Reach | 3.8 km | 4:09 | 16 | 0.045 | 8.5% | 0.8 + storm | x1.7 (storm) | humpback bubble-net lunges, lion's mane jellies, the giant whale |
+| 6 | Aurora Deep | 4.3 km | 4:11 | 18 | 0.048 | 8% | 0.55 | x1.35 | everything, mixed |
+
+The full voyage takes 18 to 29 minutes depending on how you sail: full throttle is x1.35 speed, the brake x0.8, and the boat can't stop.
+
+### Par time and the rising dark
+
+Each zone's **par time** is its length at the zone's normal speed plus 5% slack, so sailing at normal speed never sets off the dark (cards that change the speed change par too). Before par nothing happens. Past par the dark rises:
+
+- the light drains 10% faster for every 10 s over par (up to x2.5)
+- after 30 s over par, one more hunter may strike at once
+- the screen edges darken, through the same darkness volume that `LightVision` uses for a dying light (up to 55% of its strength)
+
+Finishing **under par** pays a score bonus of 500 points, up to 2,500 the further under you are, with an "UNDER PAR" popup. Speed is a real choice: going fast saves light per metre and keeps ahead of the dark, but leaves less time to react and makes chains harder to catch; going slow is safer to steer but costs light.
+
+A boss holds the zone with `HoldProgress`: the sea keeps moving, but the zone's distance and clock stop until it's over (see Bosses).
+
+### Beats (`PacingDirector`)
+
+Inside a zone, `PacingDirector` runs a short script of beats at distance marks, so something new happens every 30-45 s:
+
+| Beat | Starts at | What happens |
+|---|---|---|
+| Arrival | 0% | the zone banner and calm water, no new hazards (not in Lantern Bay, which has the intro and grace period) |
+| Teach | 6% | only the zone's signature creature (the first in its encounter list) |
+| Activity | 22% | an optional challenge; until activities exist, ordinary encounters |
+| Sea event | 40% | one of the zone's sea events (below); zones without events run ordinary encounters |
+| Hunt | 55% | mixed creatures, gaps between encounters x0.65 (Lantern Bay's beats change the gaps but show no banners) |
+| Swarm | 75% | gaps x0.4, and one more hunter may strike at once (from Glow Reef on) |
+| Approach | 92% | no new encounters, calm water before the end (the boss slot) |
+
+It also watches how the run is going:
+
+- **Struggling** (three hits within 20 s, or the light under 30%): a 9 s **breather** with no new encounters and a long, easy reward chain. At most one every 75 s, never mid-encounter, never in the arrival or approach.
+- **Cruising** (light over 75%, no hit for 40 s): encounter gaps x0.8.
+
+The music's intensity follows the beat (calm in arrival and breathers, loudest in the swarm). Other systems can listen to `PacingDirector.OnBeatStarted`.
+
+### Sea events (`SeaEventDirector`)
+
+When the sea-event beat starts, one of the zone's events is drawn from its deck (shuffled per run, so a zone visited again on a later voyage gets the other one) and runs for 20-30 s. If a creature encounter is still on, the event waits for it (up to 10 s). No new encounters start while an event runs, and no breathers interrupt one. A banner names it and the progress bar says what to do.
+
+| Zone | Event | What happens | Clean run |
+|---|---|---|---|
+| Lantern Bay | Lantern Festival | The village sets its sky lanterns free. They rise and drift over the lane, and most drop a spark of light (an orb worth 60%) onto the water. A gift. | |
+| Lantern Bay | Sea Fog | Fog rolls in over 5 s, holds 18 s and clears (`SkyController.eventFog`: dense fog, mist from 8 m). A few more rocks; each hazard lights a ring on the water as it comes out of the fog. | +12% light, 400 points |
+| Glow Reef | Coral Spawning | Spawn motes rise all over the sea. Clusters of hidden orbs (worth 110% plus the secret-orb bonus) drift down the lane; a spawning plume bursts through each cluster 40-62 m out and reveals it. The boat's light reveals hidden orbs within 4.5 m. | |
+| Glow Reef | Jelly Swarm | Three bands of moon jellies drift across the lane on their own currents, 7 s apart, each with one gap (an orb in it). A third of them sting. Rocks thin out. | +8% light, 400 points |
+| Sunset Channel | Rogue Wave | The sea heaves, then a wall of tall glowing water rolls in faster than the tide. Two lights mark a two-segment gap; three walls, each gap a reachable step from the last. A dash goes straight through. | +10% light, 500 points |
+| Sunset Channel | Bait Ball | Two balls of silver fish swirl down the lane, one on each side, each ringed by 8 orbs. As each nears, three dolphins dive through it and across your path (and a manta breaches on the second). | |
+| Orca Strait | Whirlpool | Two whirlpools open one after the other. Their spiral of foam pulls the boat in (up to ~5.5 m/s, strongest near the middle) and swings it round; the core hurts and throws you out. Ten orbs circle each rim. | +10% light, 500 points |
+| Orca Strait | Ice Floe Maze | Twelve rows of flat ice floes, 15 m apart, each with one 8.5 m channel that wanders up to 7 m from row to row. Orbs mark every other channel. Rocks almost stop. | +12% light, 500 points |
+| Storm Reach | Lightning | For 24 s the storm aims at you: a ring marks each bolt 1.5 s ahead (60% lead the boat). A bolt that misses leaves an orb where it hit. | +10% light, 500 points |
+| Storm Reach | Giant Swells | Four huge swells lift the sea (`OceanController.swell`), so the boat slides on the slopes and the helm goes light. A line of six orbs rides each crest. | +10% light, 500 points |
+| Aurora Deep | Meteor Shower | Stars fall into the sea every 1.1-1.7 s: a golden ring 2 s ahead (half lead the boat), the game's shooting star streaks down, and the burst leaves two rich orbs (150%). | +10% light, 600 points |
+| Aurora Deep | New Moon | The moon sets below the horizon; moonlight, ambient light and haze go dark (`SkyController.eventDim`) and the screen edges close in. For 21 s every orb gives double light. | |
+
+Lightning, meteors and whirlpool cores hit through `BoatController.TakeHit`, so the shield, dash and hit invulnerability all work against them. Ice floes are rocks reshaped at runtime into wide slabs with an icy material. Events spawn their visuals through the director's helpers (orbs, glowing props that drift with the sea, ripples) and restore anything they change in `Cleanup()`, which also runs if the run ends mid-event.
+
+### Activities (`ActivityDirector`)
+
+Once per zone, at the activity beat, a beacon (a pillar of light with a ring on the water, in the activity's colour) appears ahead and the progress bar names it. Sail into it to take the challenge on; sail past and it's gone. Lantern Bay always offers Lantern Gates (the tutorial); after that activities come from a deck shuffled per run. While one runs, its own line under the progress bar shows how it's going. The best reward is a free level (a card pick).
+
+| Activity | What happens | Reward |
+|---|---|---|
+| Lantern Gates | Seven gates of two glowing posts, 30 m apart, each up to 9 m sideways from the last. A gate you pass through lights gold (+2% light); a missed one goes dark red. | All 7: a free level, +10% light. 5-6: +6% light, 500 points. Less: 120 points a gate. |
+| Hold the Light | A ring of 16 lights (5 m radius) drifts from side to side at the boat's row. Inside, it charges over 20 s and lights up gold; outside, it drains slowly. Creatures come more often meanwhile. 45 s to fill it. | A free level, +15% light. |
+| Lost Lanterns | Five unlit lanterns drift down the lane, 28 m apart. Touch one to relight it and it follows in your wake; every hit puts the last one out. They pay at the zone's end. | Each: +3% light, 250 points. All 5: a free level. |
+| Marked Hunters | Three hunters marked in gold: a dolphin pod (zones 1-3) or orcas (from Orca Strait). Stun one with a burst of light, or survive its passes untouched, and it's taken; one that hits you escapes. No other encounters meanwhile. | All 3: a free level, +8% light. Otherwise +3% light and 300 points each. |
+
+### Bosses (`BossDirector`)
+
+When the boat reaches the end of a zone with a boss, the zone holds (`VoyageDirector.HoldProgress`): the sea keeps moving, but the distance and the par clock stop, and no new encounters, events or rocks crowd in (filler drops to 35%). The boss attacks in phases. Each phase you survive fills its share of the **Calm meter** (all of it without a hit, 60% after one hit, 30% after more), and stunning the boss itself with a burst of light adds 15% (once every 3 s). The phases repeat until the meter is full; then the boss leaves, the light refills, you score 1500 points (+25% per zone crossed, doubled for a flawless fight) and get a free card pick, and the next zone begins. On later voyages phases are worth 15% less.
+
+| Zone | Boss | Phases (calm share) |
+|---|---|---|
+| Lantern Bay | Old Bull and his pod | The pod crosses porpoising (30%). Bow riders leap across your path (25%). The Old Bull, a third bigger and marked in gold, makes three passes with two of his pod (45%); stun him and he yields (+25%). |
+| Glow Reef | The Jelly Queen | A giant lion's mane hovers 30 m ahead. She calls two bands of moon jellies, each with a gap (30%). Four tentacle sweeps: a row of violet lights drifts in to your row, with a gap between two golden posts (12 m, then 7.5 m); be in the gap when it arrives (40%). Her bell sinks to 9 m beside you for 6.5 s (stun her; she drops orbs), then she stings a 4 m ring under her as she rises (30%). |
+| Sunset Channel | The Manta Matriarch | A manta 2.4 times life size. Three breaches: her shadow and a 4.2 m ring follow your course for 60% of the warning, then hold; she leaps 7 m and belly-flops on the ring (40%). Two of her daughters join in while she breaches twice more (30%). She glides close alongside (stun her), then two fast breaches (30%). |
+
+The Old Bull and the daughters are real creatures (their own hunting behaviour). The Queen and the Matriarch are puppets: the creature's prefab scaled up with its behaviour and colliders off, moved by the boss's script, so the warning rings are the exact danger. An invisible `BossBody` follows each so the abilities can stun it. Zones 4-6 have no boss yet (milestone C).
+
+### Progress bar (`VoyageHud`)
+
+At the top centre of the screen, in one row: the zone's name, a bar with the boat on it, and the distance sailed out of the zone's length (the combo and Starburst readouts sit just below). A pale ghost sails the zone at normal speed: stay ahead of it and you finish under par. When the ghost reaches the end, the bar turns violet and "THE DARK IS RISING +0:12" appears under it. Events show their objective there with `VoyageHud.SetObjective()`; an activity has its own line below it (`SetActivity()`), since one can outlast several events. During a boss fight the Calm meter sits between them (`SetBoss()`, `SetCalm()`).
 
 The numbers live in `VoyageDirector.DefaultZones()`. They are applied over the scene's saved zones when the game starts (`codeTuning`), so changing the code is enough; the scene keeps each zone's look.
 
 After Lantern Bay the coast slides away behind the boat and sinks below the horizon. Each zone also brings its own sky, sea colours, weather and scenery set, blended in as the boat approaches the border.
+
+## Between runs
+
+### Pearls
+
+Pearls are kept between runs and banked the moment they are earned, so quitting mid-run keeps them. The Game Over screen shows how many this run gave.
+
+| Source | Pearls |
+| --- | --- |
+| Zone cleared | 1 (3 under par) |
+| Boss calmed | 3 (5 if flawless) |
+| Activity completed | 1 |
+
+Every amount is scaled by `RunModifiers.PearlMul` (Pearl Diver, risky routes); fractions carry over within the run.
+
+### Route choice (`RouteChoice`)
+
+When a zone is cleared the run freezes (after any level-up picks) and the card screen offers two routes for the next zone: one safe route that helps, and one risky route that pays more pearls. The route holds until the next zone is cleared.
+
+| Route | Effect | Pearls |
+| --- | --- | --- |
+| Calm Waters | light fades 15% slower | x1 |
+| Plankton Drift | orbs give 20% more light | x1 |
+| Moon Current | 30% more XP | x1 |
+| Storm Lane | one more creature may strike at once | x2 |
+| Dark Water | light fades 25% faster, 25% more score | x1.75 |
+| Hunting Grounds | encounters 30% sooner, creatures hit 20% harder | x2 |
+
+### The harbour (`Harbour`, `HarbourView`)
+
+The **Harbour** button at the top right of the main menu (or H) opens the upgrades panel. Upgrades last for every future run.
+
+| Upgrade | Per level | Costs |
+| --- | --- | --- |
+| Deeper Lantern | +10% max light | 4 / 8 / 14 |
+| Slow Wick | light fades 6% slower | 4 / 8 / 14 |
+| Keen Eye | +10% XP | 3 / 6 / 10 |
+| Keepsake | start every run with a random blessing | 12 |
+| Pearl Diver | +25% pearls | 6 / 12 |
 
 ## Light economy
 
@@ -86,22 +208,25 @@ Orbs arrive one at a time in chains, followed by a calm break. Each orb is place
 
 The old stream was the same 38 orbs a minute in every zone, so at 8 m/s the bay was crowded (about 11 orbs in view, plus hidden orbs) and at 18 m/s the deep sea looked empty (about 5) while the share you had to catch climbed from ~45% to ~76%. Now later zones bring **more** orbs, each worth a little less and placed further apart sideways. The sea looks about equally rich all voyage, the break-even catch rate rises gently, and the rest of the difficulty comes from steering: reach, hazards, wind and waves.
 
-| Zone | Chain | Gap | Break | Orbs/min | In view (measured) | Sideways spacing (of reach) | Break-even catch |
-|---|---|---|---|---|---|---|---|
-| 1 Lantern Bay | 4-5 | 1.25 s | 4.6-5.4 s | ~29 | 8.1 | 20-45% | ~46% |
-| 2 Glow Reef | 5-6 | 1.2 s | 3.4-4.0 s | ~36 | 8.5 | 22-50% | ~46% |
-| 3 Sunset Channel | 5-7 | 1.1 s | 3.0-3.6 s | ~41 | 8.2 | 25-54% | ~50% |
-| 4 Orca Strait | 6-8 | 1.0 s | 2.7-3.3 s | ~47 | 8.1 | 27-57% | ~51% |
-| 5 Storm Reach | 6-8 | 0.95 s | 2.1-2.7 s | ~52 | 7.7 | 29-60% | ~53% |
-| 6 Aurora Deep | 7-9 | 0.9 s | 1.9-2.5 s | ~57 | 7.3 | 30-62% | ~54% |
+Orbs are scarce on purpose. With a break-even around 50% a decent player sat at a full meter all through the first zones, so the light stopped mattering. Now perfect play gains only about a third more light than the drain takes, and you need to catch roughly 70-76% of the chain orbs to hold steady (a little less in Lantern Bay, where the hidden orbs and dodges add some back).
 
-Orbs per minute were checked in a batch play-test (within ~1 per minute of the table from Glow Reef on). Later loops add up to two orbs per chain and shorten the breaks by 6% per loop. Hidden orbs in Lantern Bay come every 15-22 s and give 12%.
+| Zone | Chain | Gap | Break | Orbs/min | Sideways spacing (of reach) | Break-even catch |
+|---|---|---|---|---|---|---|
+| 1 Lantern Bay | 3-4 | 1.25 s | 6.5-7.5 s | ~21 | 20-45% | ~72% |
+| 2 Glow Reef | 4-5 | 1.2 s | 5.0-5.8 s | ~28 | 22-50% | ~69% |
+| 3 Sunset Channel | 4-6 | 1.1 s | 4.4-5.0 s | ~33 | 25-54% | ~71% |
+| 4 Orca Strait | 5-6 | 1.0 s | 3.9-4.5 s | ~38 | 27-57% | ~72% |
+| 5 Storm Reach | 5-7 | 0.95 s | 3.3-3.9 s | ~43 | 29-60% | ~74% |
+| 6 Aurora Deep | 6-7 | 0.9 s | 3.0-3.6 s | ~47 | 30-62% | ~76% |
+
+Orbs per minute and break-even are worked out from the table (average chain over chain-plus-break time, at the zone's normal speed); they have not been re-measured in a play-test yet. Later loops add up to two orbs per chain and shorten the breaks by 6% per loop. Hidden orbs in Lantern Bay come every 15-22 s and give 12%.
 
 ### Pacing
 
 The orb stream follows the action instead of running flat (tension and release):
 
-- **Welcome chain:** the calm rest that opens a zone gets an easy chain (orbs closer together sideways).
+- **Welcome chain:** the arrival beat that opens a zone gets an easy chain (orbs closer together sideways).
+- **Breather:** when the pacing director sees you struggling, the next chain is a reward chain.
 - **During a hunt:** while a creature encounter is on, chains are one orb shorter and breaks 30% longer. The creature is the challenge.
 - **Reward chain:** when the encounter ends, the next chain has three extra orbs and easy spacing, so surviving pays out right away.
 - **Perfect chain:** catching every orb of a chain of 4 or more gives one more orb's worth of light, with a flash on the water.
@@ -152,6 +277,7 @@ Most attacks are *anchored in the sea*: the danger spot appears ahead, where you
 
 - **Orcas** swim in the water's frame: the sea flows past at the tide speed, so an orca pacing the boat is really swimming forward at that speed. The body always points along its velocity through the water (no sliding sideways or turning on the spot). It turns with a limited rate (about half a body length of radius), speeds up and slows down at realistic rates, and banks into turns. The flukes beat up and down at about 1.4 x speed / body length, so a sprinting orca beats faster (`SeaCreature.Hunting.cs`, "orca swimming"). While circling, an orca rolls up to breathe every 4.5-8 s: head and blowhole first, a blow of spray, then the back arches and the fin follows it down. It finishes a breath before it turns in. Before a ram it starts the turn while still pacing the boat, so the charge grows out of a curve, then snaps onto its line at the burst.
 - **Breaching whales** (the far-off humpback and the giant glowing whale) follow `BreachMotion`, based on tagged humpbacks (Segre et al. 2020): they leave the water steep (66-82 degrees), clear about two thirds of the body while the tail stays low, roll 95-170 degrees in the air, and slam down on their side. The centre of mass flies a ballistic arc under real gravity, so a 14 m humpback is out of the water for about 2.4 s and the 30 m giant hangs a little longer. They never fly level.
+- **Far-off whales breathing** (`SurfacingWhale`, on the whale-spout scenery) roll instead of lying on the water: the head comes up first and the whale blows, the back arches over a 10 m arc with only about 0.2 m and the dorsal hump showing, and it slips under nose-first. After 2-4 breaths it arches, lifts its flukes clear and dives (pitching to about 86 degrees around the tail stock), then stays down for 9-16 s.
 
 ### Fairness (`AttackDirector`)
 

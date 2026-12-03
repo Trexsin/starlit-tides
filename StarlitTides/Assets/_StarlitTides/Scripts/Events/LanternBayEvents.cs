@@ -1,0 +1,115 @@
+// Lantern Bay's sea events.
+//
+//   LanternFestival  the village sets its sky lanterns free; they rise and drift
+//                    over the lane, and now and then one drops a spark of light
+//                    onto the water (an orb). A gift: Lantern Bay teaches.
+//   FogRollIn        a sea fog rolls in from the bay. Rocks and logs only show
+//                    late, so each one lights a ring on the water as it nears.
+//                    Coming through without a hit pays light.
+
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace StarlitTides
+{
+    public class LanternFestival : SeaEvent
+    {
+        public override string Title { get { return "Lantern Festival"; } }
+        public override string Hint { get { return "The village sets its lanterns free. Catch the light they drop"; } }
+        public override Color Tint { get { return new Color(1f, 0.78f, 0.45f); } }
+
+        class Lantern { public EventProps.Prop prop; public float dropZ, phase; public bool drops; }
+
+        public override IEnumerator Run(SeaEventDirector d)
+        {
+            var lanterns = new List<Lantern>();
+            float launchUntil = Time.time + 16f, nextLaunch = 0f;
+            float end = Time.time + 30f;
+            Color warm = new Color(1.6f, 0.6f, 0.12f);
+            while (Time.time < end)
+            {
+                if (Time.time < launchUntil && Time.time >= nextLaunch)
+                {
+                    nextLaunch = Time.time + GameRandom.Encounter.Range(0.35f, 0.6f);
+                    // They rise from the water ahead and drift with the sea (and a breeze).
+                    Vector3 p = new Vector3(GameRandom.Encounter.Range(-SeaEventDirector.Lane - 4f, SeaEventDirector.Lane + 4f), GameRandom.Encounter.Range(1.5f, 3f),
+                                            GameRandom.Encounter.Range(55f, 100f));
+                    Vector3 v = new Vector3(GameRandom.Encounter.Range(-0.4f, 0.4f), GameRandom.Encounter.Range(0.5f, 1.1f), 0f);
+                    EventProps.Prop prop = d.Glow(p, warm, GameRandom.Encounter.Range(1.2f, 1.7f), 0f, v, 1.2f, 0.5f);
+                    if (prop != null)
+                        lanterns.Add(new Lantern { prop = prop, phase = GameRandom.Encounter.Range(0f, 6.28f), dropZ = SeaEventDirector.BoatZ + GameRandom.Encounter.Range(35f, 80f), drops = GameRandom.Encounter.Value < 0.7f });
+                }
+
+                bool any = false;
+                foreach (Lantern l in lanterns)
+                {
+                    if (!l.prop.Alive) continue;
+                    Transform t = l.prop.t;
+                    if (t.position.y > 32f) { d.Kill(l.prop); continue; }
+                    any = true;
+                    // A gentle sway, like a paper lantern in the air.
+                    t.position += new Vector3(Mathf.Sin(Time.time * 1.3f + l.phase) * 0.3f * Time.deltaTime, 0f, 0f);
+                    if (l.drops && t.position.z < l.dropZ)
+                    {
+                        l.drops = false;
+                        Vector3 at = new Vector3(t.position.x, 0f, t.position.z);
+                        d.SpawnOrb(at, 0.6f);
+                        SeaEventDirector.Burst(t.position);
+                        SeaEventDirector.Ripple(at, 2.5f, 1.8f, 1.2f);
+                    }
+                }
+                if (!any && Time.time > launchUntil) yield break;
+                yield return null;
+            }
+        }
+    }
+
+    public class FogRollIn : SeaEvent
+    {
+        public override string Title { get { return "Sea Fog"; } }
+        public override string Hint { get { return "Fog rolls in from the bay. Watch for the rocks' rings"; } }
+        public override Color Tint { get { return new Color(0.75f, 0.85f, 1f); } }
+
+        readonly HashSet<Obstacle> marked = new HashSet<Obstacle>();
+
+        public override IEnumerator Run(SeaEventDirector d)
+        {
+            SkyController sky = SkyController.Instance;
+            DifficultyManager difficulty = DifficultyManager.Instance;
+            if (difficulty != null) difficulty.FillerScale = 1.25f;   // a few more rocks in the murk
+            float start = Time.time, rollIn = 5f, hold = 18f, rollOut = 5f;
+            while (Time.time - start < rollIn + hold + rollOut)
+            {
+                float t = Time.time - start;
+                float fog = t < rollIn ? t / rollIn : t < rollIn + hold ? 1f : 1f - (t - rollIn - hold) / rollOut;
+                if (sky != null) sky.eventFog = Mathf.SmoothStep(0f, 1f, fog);
+                MarkHazards();
+                yield return null;
+            }
+            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.12f, 400f, "Through the fog  <color=#FFD27A>+12% light</color>");
+        }
+
+        // A ring lights up under each hazard as it comes out of the fog.
+        void MarkHazards()
+        {
+            float boatZ = SeaEventDirector.BoatZ;
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Obstacle o = thing as Obstacle;
+                if (o == null || marked.Contains(o)) continue;
+                float ahead = o.transform.position.z - boatZ;
+                if (ahead < 20f || ahead > 48f) continue;
+                marked.Add(o);
+                SeaEventDirector.Ripple(o.transform.position, o.radius + 1.6f, 2.2f, 1.6f);
+            }
+        }
+
+        public override void Cleanup(SeaEventDirector d)
+        {
+            if (SkyController.Instance != null) SkyController.Instance.eventFog = 0f;
+            if (DifficultyManager.Instance != null) DifficultyManager.Instance.FillerScale = 1f;
+            marked.Clear();
+        }
+    }
+}

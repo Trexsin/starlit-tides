@@ -25,8 +25,10 @@
 //                   lunges up through it as you arrive
 //   GiantWhale      the giant glowing whale event (WhaleEvent)
 //
-// The first encounter of a zone is always that zone's signature creature on its
-// own (teach), the rest are picked by weight (test). An encounter lasts until
+// The PacingDirector decides when encounters may start: none in the arrival
+// and approach beats or a breather, only the zone's signature creature (the
+// first in its list) in the teach beat, and shorter gaps in the hunt and swarm
+// beats. Otherwise they are picked by weight. An encounter lasts until
 // its hunters have used their strikes and left. Big encounters thin out the
 // filler rocks and logs (DifficultyManager.FillerScale).
 
@@ -137,16 +139,21 @@ namespace StarlitTides
                 lastStage = voyage.Stage;
                 encountersThisZone = 0;
                 giantWhaleUsed = false;
-                timer = (voyage.Stage == 0 ? game.gracePeriod + 6f : voyage.restDuration) + firstEncounterDelay;
+                PacingDirector beats = PacingDirector.Instance;
+                timer = (voyage.Stage == 0 ? game.gracePeriod + 6f : beats != null ? 0f : voyage.restDuration) + firstEncounterDelay;
             }
 
             if (running != null || game.InGracePeriod) return;
+            PacingDirector pacing = PacingDirector.Instance;
+            // Held between beats: the first encounter after a calm beat comes a moment after it ends.
+            if (pacing != null && !pacing.AllowEncounters) { timer = Mathf.Max(timer, firstEncounterDelay); return; }
             timer -= Time.deltaTime;
             if (timer > 0f) return;
 
             VoyageDirector.EncounterWeight[] list = voyage.Current.encounters;
             if (list == null || list.Length == 0) { timer = 5f; return; }
-            EncounterKind kind = encountersThisZone == 0 ? list[0].kind : Pick(list);
+            bool teach = pacing != null ? pacing.TeachOnly : encountersThisZone == 0;
+            EncounterKind kind = teach ? list[0].kind : Pick(list);
             encountersThisZone++;
             running = StartCoroutine(Run(kind, voyage));
         }
@@ -194,7 +201,8 @@ namespace StarlitTides
             if (routine != null) yield return routine;
             if (difficulty != null) difficulty.FillerScale = 1f;
             if (OnEncounterEnded != null) OnEncounterEnded(kind);
-            timer = voyage.EncounterGap * GameRandom.Encounter.Range(0.85f, 1.2f) * RunModifiers.EncounterGapMul;
+            float pace = PacingDirector.Instance != null ? PacingDirector.Instance.EncounterGapMul : 1f;
+            timer = voyage.EncounterGap * GameRandom.Encounter.Range(0.85f, 1.2f) * RunModifiers.EncounterGapMul * pace;
             CurrentEncounter = null;
             running = null;
         }

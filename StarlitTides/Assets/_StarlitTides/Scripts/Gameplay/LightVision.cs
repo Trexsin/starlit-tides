@@ -3,7 +3,8 @@
 // LightMeter shrinks the boat's own light as the meter drains; this adds the
 // screen-space half. A post-processing Volume with a heavy dark vignette and lower
 // exposure fades in below 50% light. Near empty it "breathes" like a dying
-// flame. Each orb you collect pushes the darkness back.
+// flame. Each orb you collect pushes the darkness back. Past a zone's par time
+// the rising dark (VoyageDirector.Dark01) closes the screen edges in too.
 
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -20,8 +21,16 @@ namespace StarlitTides
         [Range(0f, 1f)] public float startBelow = 0.5f;
         [Tooltip("How strong the darkness is when the light is empty.")]
         [Range(0f, 1f)] public float maxWeight = 1f;
+        [Tooltip("How much of the darkness the rising dark (past par) can bring on its own.")]
+        [Range(0f, 1f)] public float risingDarkWeight = 0.55f;
+
+        /// <summary>Extra darkness an event asks for (0..1), such as the New Moon.</summary>
+        public static float EventDarkness;
 
         float currentWeight;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { EventDarkness = 0f; }
 
         void Update()
         {
@@ -37,6 +46,9 @@ namespace StarlitTides
                 darkness *= 0.9f + 0.1f * Mathf.Sin(Time.unscaledTime * 5f);
 
             // Ease toward the target so orb pickups push the dark back smoothly.
+            VoyageDirector voyage = VoyageDirector.Instance;
+            if (voyage != null) darkness = Mathf.Max(darkness, voyage.Dark01 * risingDarkWeight);
+            darkness = Mathf.Max(darkness, EventDarkness);
             float target = darkness * maxWeight;
             currentWeight = Mathf.MoveTowards(currentWeight, target, Time.unscaledDeltaTime * 1.5f);
             darknessVolume.weight = currentWeight;

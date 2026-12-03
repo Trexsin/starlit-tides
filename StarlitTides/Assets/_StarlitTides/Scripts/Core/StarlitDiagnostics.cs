@@ -358,7 +358,7 @@ namespace StarlitTides
             {
                 string logDir = System.IO.Path.GetDirectoryName(Application.consoleLogPath);
                 yield return new WaitForSecondsRealtime(4f);
-                if (voyage != null) typeof(VoyageDirector).GetProperty("ZoneTime").SetValue(voyage, voyage.CurrentDuration - 10f);
+                if (voyage != null) voyage.DebugSkipToEnd(10f);
                 float waitStart = Time.realtimeSinceStartup;
                 while (Time.realtimeSinceStartup - waitStart < 40f && !(EncounterDirector.Instance != null && EncounterDirector.Instance.CurrentEncounter == EncounterKind.JellyBloom))
                 { KeepAlive(); yield return null; }
@@ -467,7 +467,7 @@ namespace StarlitTides
                 if (zonesOnly && voyage != null && z > 0)
                 {
                     // A real transition: skip to 8 s before the border and sail across it.
-                    typeof(VoyageDirector).GetProperty("ZoneTime").SetValue(voyage, voyage.CurrentDuration - 8f);
+                    voyage.DebugSkipToEnd(8f);
                     StartCoroutine(TraceTransition(16f, "zone " + (z + 1)));
                     yield return Measure(16f, "zone " + (z + 1) + " TRANSITION");
                 }

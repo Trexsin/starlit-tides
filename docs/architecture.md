@@ -55,10 +55,16 @@ Menu -> Intro -> Playing <-> Paused
 
 | System | Responsibility |
 |---|---|
-| `VoyageDirector` | Splits a run into six zones. Each zone sets gameplay numbers (tide speed, drain, orb value and spacing, filler density), which encounters can happen, and the look (fog, light, sky, sea colours, scenery set). |
+| `VoyageDirector` | Splits a run into six zones measured in distance, with a par time each (past par the dark rises). Each zone sets gameplay numbers (tide speed, drain, orb value and spacing, filler density), which encounters can happen, and the look (fog, light, sky, sea colours, scenery set). |
 | `DifficultyManager` | The single API spawners read from. With a `VoyageDirector` present it forwards the current zone's numbers; otherwise it falls back to a time-based ramp. |
 | `EncounterDirector` | Schedules sea creatures one encounter at a time from the zone's weighted list. |
-| `RunSystems` | Adds the code-only roguelite systems at runtime whenever a scene with a `GameManager` loads, so they need no scene rebuild: `AttackDirector`, `ThreatIndicators`, `LevelSystem`, `AbilitySystem`, `CardPickView`, `XpHud`. |
+| `PacingDirector` | Runs the beats inside a zone (arrival, teach, activity, sea event, hunt, swarm, approach) at distance marks, and slips in breathers when the player struggles. `EncounterDirector` asks it when encounters may start. |
+| `SeaEventDirector` | Draws and runs the zone's sea events (`Scripts/Events/`, one `SeaEvent` subclass each) in the sea-event beat, and gives them helpers for orbs, glowing props and rewards. |
+| `ActivityDirector` | Offers one activity per zone at the activity beat (a beacon to sail into) and runs it (`Scripts/Events/Activities.cs`, one `Activity` subclass each), with its own `EventProps`. |
+| `BossDirector` | Holds the zone at its end (`VoyageDirector.BossGate`) and runs the zone's boss (`Scripts/Events/Bosses.cs`, one `Boss` subclass each) in phases, filling the Calm meter; puppets and `BossBody` for the big ones. |
+| `RunSystems` | Adds the code-only roguelite systems at runtime whenever a scene with a `GameManager` loads, so they need no scene rebuild: `AttackDirector`, `ThreatIndicators`, `LevelSystem`, `AbilitySystem`, `CardPickView`, `XpHud`, `PacingDirector`, `VoyageHud`, `SeaEventDirector`, `ActivityDirector`, `BossDirector`, `RouteChoice`, `HarbourView`. |
+| `Pearls`, `Harbour`, `HarbourView` | Pearls are the currency kept between runs (PlayerPrefs, banked as soon as they are earned). `Harbour` holds the lasting upgrades and applies them on every `RunModifiers.Reset`; `HarbourView` is the button and panel on the main menu, built in code. |
+| `RouteChoice` | After each zone clear, offers a safe and a risky route on the card screen; the route's modifiers (and pearl multiplier) hold until the next zone is cleared. Also hands out the Keepsake blessing at run start. |
 | `AttackDirector` | How hard the creatures hunt right now: how many may strike at once (attack tokens), the warning time, strike spacing, and where the boat will be. `ThreatIndicators` draws off-screen warning arrows. |
 | `LevelSystem` | XP from orbs, levels, and the level-up flow (freeze, card pick, ease back in). |
 | `Cards`, `RunCards` | The card list (blessings, bargains, a fallback gift), the ranks held this run, and offers drawn from `GameRandom.Offers`. `RunCards.Rebuild()` recomputes `RunModifiers` from the cards after every pick. |

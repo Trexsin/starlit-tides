@@ -123,7 +123,18 @@ namespace StarlitTides
         }
 
         /// <summary>How many creatures may be striking at once.</summary>
-        public int MaxStrikers { get { return Mathf.Max(1, PerZone(strikersPerZone, 1) + Loop + RunModifiers.StrikersAdd); } }
+        public int MaxStrikers { get { return Mathf.Max(1, PerZone(strikersPerZone, 1) + Loop + RunModifiers.StrikersAdd + PressureStrikers); } }
+
+        // The rising dark (past par) and the swarm beat each let one more hunter in.
+        static int PressureStrikers
+        {
+            get
+            {
+                VoyageDirector v = VoyageDirector.Instance;
+                PacingDirector p = PacingDirector.Instance;
+                return (v != null ? v.DarkStrikers : 0) + (p != null ? p.ExtraStrikers : 0);
+            }
+        }
 
         /// <summary>How many times one hunter attacks before it gives up.</summary>
         public int StrikesPerHunter { get { return Mathf.Clamp(PerZone(strikesPerHunter, 2) + (Loop > 0 ? 1 : 0), 1, 3); } }

@@ -15,8 +15,10 @@
 //   XpMul                            LevelSystem
 //   MagnetRadius                     Orb (orbs drift to the boat from this far away)
 //   NearMissLight                    NearMissDetector (light given back for a near miss)
+//   PearlMul                         Pearls.Earn
 //
-// Everything goes back to neutral when a run starts (GameManager.StartRun).
+// Everything goes back to neutral when a run starts (GameManager.StartRun);
+// harbour upgrades and the chosen route are added back on every reset.
 
 namespace StarlitTides
 {
@@ -40,6 +42,7 @@ namespace StarlitTides
         public static float XpMul = 1f;
         public static float MagnetRadius = 0f;
         public static float NearMissLight = 0f;
+        public static float PearlMul = 1f;
 
         public static void Reset()
         {
@@ -61,6 +64,9 @@ namespace StarlitTides
             XpMul = 1f;
             MagnetRadius = 0f;
             NearMissLight = 0f;
+            PearlMul = 1f;
+            Harbour.Apply();
+            RouteChoice.ApplyCurrent();
         }
     }
 }

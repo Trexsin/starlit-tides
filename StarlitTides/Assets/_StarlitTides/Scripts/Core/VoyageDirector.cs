@@ -16,14 +16,22 @@
 // Light economy: later zones bring MORE orbs (shorter gaps, longer chains,
 // shorter breaks), each worth a little less and placed further apart, so the
 // sea looks about as rich at 18 m/s as at 8 m/s while the share you must
-// catch to break even rises gently (~45% -> ~60%). The rest of the difficulty
+// catch to break even rises gently (~70% -> ~76%). Orbs are scarce on purpose:
+// a clean run keeps the light up, a sloppy one doesn't. The rest of the difficulty
 // comes from steering skill: reach, hazards, wind and waves. The gameplay
 // numbers always come from DefaultZones() (code is the tuning source), the
 // look stays as saved in the scene.
 //   - which creature encounters may happen (EncounterDirector)
 //   - the look: fog, ambient light, moonlight, sunset/aurora/storm, the sea's
 //     colours, and the scenery set (AmbientSeaField)
-// A short REST opens every zone (no new hazards) with a banner naming it.
+// Zones are measured in distance (about 18 km a voyage): the zone ends where it
+// ends, however fast you sail. Each zone also has a PAR TIME (its length at the
+// zone's normal speed, plus 5%). Past par the dark rises: the light drains faster (+10%
+// per 10 s), after 30 s one more hunter may strike at once, and the screen
+// edges darken. Finishing under par earns a bonus. Inside a zone the
+// PacingDirector runs the beats (arrival, teach, activity, sea event, hunt,
+// swarm, approach) at distance marks; the arrival beat opens every zone after
+// the first (no new hazards) with a banner naming it.
 // After Lantern Bay the coast drifts away behind the boat and sinks below the
 // horizon, so the bay really is left behind. Everything resets on the menu.
 
@@ -62,7 +70,8 @@ namespace StarlitTides
             public string name = "Zone";
             [Tooltip("Shown under the zone name on the banner.")]
             public string subtitle = "";
-            public float duration = 50f;
+            [Tooltip("Metres from the start of the zone to its end.")]
+            public float length = 2400f;
 
             [Header("Gameplay")]
             public float tideSpeed = 8f;
@@ -112,16 +121,8 @@ namespace StarlitTides
         [Tooltip("Take the gameplay numbers from the code (DefaultZones) instead of the values saved in the scene.")]
         public bool codeTuning = true;
 
-        [Header("Zone length (grows exponentially)")]
-        [Tooltip("Seconds Lantern Bay (the opening zone) lasts: longer, so a run has time to warm up.")]
-        public float entryZoneDuration = 90f;
-        [Tooltip("Seconds the zone after Lantern Bay would last at stage 0 (each later zone grows from this).")]
-        public float firstZoneDuration = 45f;
-        [Tooltip("Each zone lasts this much longer than the one before (1.25 = +25%).")]
-        public float durationGrowth = 1.25f;
-        [Tooltip("No zone lasts longer than this (seconds).")]
-        public float maxZoneDuration = 300f;
-        [Tooltip("Calm seconds at the start of each zone (after the first).")]
+        [Header("Zone flow")]
+        [Tooltip("Calm seconds at the start of each zone after the first, when no PacingDirector runs the beats.")]
         public float restDuration = 5f;
         [Tooltip("Zone the voyage loops back to after the last one.")]
         public int loopToZone = 1;
@@ -129,8 +130,22 @@ namespace StarlitTides
         public float maxTide = 24f;
         [Tooltip("Seconds the look takes to blend into the next zone.")]
         public float lookBlendTime = 14f;
-        [Tooltip("Seconds before the zone border that the sky, sea and weather start turning into the next zone's, so you sail INTO it.")]
+        [Tooltip("Seconds (at the current speed) before the zone border that the sky, sea and weather start turning into the next zone's, so you sail INTO it.")]
         public float transitionLead = 6f;
+
+        [Header("Par time and the rising dark")]
+        [Tooltip("Par = the zone's length at normal speed, times this (a little slack, so sailing at normal speed is never punished).")]
+        public float parSlack = 1.05f;
+        [Tooltip("Past par, the light drains this much faster per second over (0.01 = +10% per 10 s).")]
+        public float darkDrainPerSecond = 0.01f;
+        [Tooltip("The drain never rises above this multiple.")]
+        public float maxDarkDrain = 2.5f;
+        [Tooltip("Seconds past par before one more hunter may strike at once.")]
+        public float darkStrikerDelay = 30f;
+        [Tooltip("Seconds past par for the screen edges to darken fully.")]
+        public float darkVisualTime = 60f;
+        [Tooltip("Points for finishing a zone under par (more the further under).")]
+        public float underParBonus = 500f;
 
         [Header("Coast departure")]
         [Tooltip("Land objects (children of the environment root) that fall behind after the first zone.")]
@@ -142,19 +157,54 @@ namespace StarlitTides
         public int Stage { get; private set; }            // zones crossed this run (0 = Lantern Bay)
         public int ZoneIndex { get; private set; }        // index into zones
         public int Voyage { get { return Stage < zones.Length ? 1 : 2 + (Stage - zones.Length) / Mathf.Max(1, zones.Length - loopToZone); } }
+        /// <summary>Seconds sailed in this zone (stops while a boss holds the zone).</summary>
         public float ZoneTime { get; private set; }
+        /// <summary>Metres sailed in this zone (throttle and dash included).</summary>
+        public float ZoneDistance { get; private set; }
         public Zone Current { get { return zones[ZoneIndex]; } }
-        public bool InRest { get { return Stage > 0 && ZoneTime < restDuration; } }
+        public float ZoneLength { get { return Mathf.Max(100f, Current.length); } }
+        /// <summary>0 at the zone's start, 1 at its end.</summary>
+        public float ZoneProgress { get { return Mathf.Clamp01(ZoneDistance / ZoneLength); } }
+        /// <summary>True while something (a boss) stops the zone's distance and clock.</summary>
+        public bool HoldProgress { get; set; }
+        /// <summary>Set by BossDirector: called at the end of a zone; true holds the zone (a boss fight).</summary>
+        public static Func<bool> BossGate;
+        /// <summary>Set by BossDirector: is a boss still waiting at the end of this zone? (the next zone's look waits for it)</summary>
+        public static Func<bool> BossAhead;
+        /// <summary>Zones finished under par this run.</summary>
+        public int ZonesUnderPar { get; private set; }
+        public bool InRest
+        {
+            get
+            {
+                if (Stage == 0) return false;
+                PacingDirector pacing = PacingDirector.Instance;
+                return pacing != null ? pacing.Beat == Beat.Arrival : ZoneTime < restDuration;
+            }
+        }
         public bool Active { get { GameManager g = GameManager.Instance; return g != null && g.State == GameState.Playing; } }
         /// <summary>0 at the start of a run, 1 at Aurora Deep, above 1 in later voyages.</summary>
-        public float Progress { get { return (Stage + Mathf.Clamp01(ZoneTime / Mathf.Max(1f, CurrentDuration))) / Mathf.Max(1f, zones.Length - 1f); } }
-        /// <summary>How long the current zone lasts: Lantern Bay 90 s, then 56, 70, 88, 110, 137 ... (x1.25 each time), up to 5 minutes.</summary>
-        public float CurrentDuration { get { return Stage == 0 ? entryZoneDuration : Mathf.Min(maxZoneDuration, firstZoneDuration * Mathf.Pow(durationGrowth, Stage)); } }
+        public float Progress { get { return (Stage + ZoneProgress) / Mathf.Max(1f, zones.Length - 1f); } }
+
+        /// <summary>The zone's normal sea speed (no throttle or dash; cards included).</summary>
+        public float NormalSpeed { get { return Mathf.Max(3f, TideSpeed * RunModifiers.TideMul); } }
+        /// <summary>Seconds the zone takes at its normal speed, plus a little slack.</summary>
+        public float ParTime { get { return ZoneLength / NormalSpeed * parSlack; } }
+        public float OverPar { get { return Mathf.Max(0f, ZoneTime - ParTime); } }
+        /// <summary>The rising dark's drain multiplier (1 until par).</summary>
+        public float DarkDrainMul { get { return Mathf.Min(maxDarkDrain, 1f + OverPar * darkDrainPerSecond); } }
+        /// <summary>Extra hunters the rising dark allows at once.</summary>
+        public int DarkStrikers { get { return OverPar >= darkStrikerDelay ? 1 : 0; } }
+        /// <summary>How far the dark has risen, for the screen edges (0..1).</summary>
+        public float Dark01 { get { return Active ? Mathf.Clamp01(OverPar / Mathf.Max(1f, darkVisualTime)) : 0f; } }
+
+        /// <summary>Raised when a zone is finished (the zone, seconds taken, par seconds).</summary>
+        public static event Action<Zone, float, float> OnZoneCleared;
 
         // Loop bonus: each voyage after the first is faster and denser.
         int Loop { get { return Mathf.Max(0, Voyage - 1); } }
         public float TideSpeed { get { return Mathf.Min(maxTide, Current.tideSpeed + Loop * loopTideBonus); } }
-        public float DrainPerSecond { get { return Current.drainPerSecond + Loop * 0.004f; } }
+        public float DrainPerSecond { get { return (Current.drainPerSecond + Loop * 0.004f) * DarkDrainMul; } }
         public float OrbGap { get { return Mathf.Max(0.85f, Current.orbGap - Loop * 0.03f); } }
         public Vector2 OrbReach { get { return new Vector2(Mathf.Min(0.6f, Current.orbReach.x + Loop * 0.03f), Mathf.Min(0.92f, Current.orbReach.y + Loop * 0.03f)); } }
         public float OrbValue { get { return Mathf.Max(0.06f, Current.orbValue - Loop * 0.004f); } }
@@ -203,6 +253,7 @@ namespace StarlitTides
             {
                 Zone t = System.Array.Find(tuned, x => x.name == z.name);
                 if (t == null) continue;
+                z.length = t.length;
                 z.tideSpeed = t.tideSpeed; z.drainPerSecond = t.drainPerSecond; z.orbValue = t.orbValue;
                 z.orbGap = t.orbGap; z.orbReach = t.orbReach; z.orbChain = t.orbChain; z.orbBreak = t.orbBreak;
                 z.fillerInterval = t.fillerInterval; z.logChance = t.logChance; z.jellyChance = t.jellyChance;
@@ -268,7 +319,8 @@ namespace StarlitTides
 
         void HandleRunStarted()
         {
-            Stage = 0; ZoneIndex = 0; ZoneTime = 0f;
+            Stage = 0; ZoneIndex = 0; ZoneTime = 0f; ZoneDistance = 0f;
+            ZonesUnderPar = 0; HoldProgress = false;
             lookFrom = lookTo = zones[0]; lookT = 1f;
             ResetCoast();
             AnnounceZone();
@@ -279,7 +331,8 @@ namespace StarlitTides
             // Back on the menu (or the intro): the bay again, as it was.
             if (state == GameState.Menu || state == GameState.Intro)
             {
-                Stage = 0; ZoneIndex = 0; ZoneTime = 0f;
+                Stage = 0; ZoneIndex = 0; ZoneTime = 0f; ZoneDistance = 0f;
+                HoldProgress = false;
                 lookFrom = lookTo = zones[0]; lookT = 1f;
                 ResetCoast();
             }
@@ -290,13 +343,16 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             bool playing = game != null && game.State == GameState.Playing;
 
-            if (playing)
+            if (playing && !HoldProgress)
             {
                 ZoneTime += Time.deltaTime;
+                ZoneDistance += DifficultyManager.MetresThisFrame;
                 // Start turning the look toward the next zone a little before the border.
                 Zone upcoming = zones[NextIndex()];
-                if (ZoneTime >= CurrentDuration - transitionLead && lookTo != upcoming) BeginLook(upcoming);
-                if (ZoneTime >= CurrentDuration) NextZone();
+                float tide = OceanController.Instance != null ? Mathf.Max(3f, OceanController.Instance.tideSpeed) : NormalSpeed;
+                bool boss = BossAhead != null && BossAhead();
+                if (!boss && ZoneDistance >= ZoneLength - transitionLead * tide && lookTo != upcoming) BeginLook(upcoming);
+                if (ZoneDistance >= ZoneLength && (BossGate == null || !BossGate())) NextZone();
             }
 
             UpdateLook(game, playing);
@@ -322,13 +378,35 @@ namespace StarlitTides
 
         void NextZone()
         {
+            ClearZone();
             Stage++;
             int next = NextIndex();
             ZoneIndex = next;
             if (lookTo != zones[ZoneIndex]) BeginLook(zones[ZoneIndex]);   // (normally already blending since transitionLead)
-            ZoneTime = 0f;
+            ZoneTime = 0f; ZoneDistance = 0f;
             if (Stage == 1) coastLeaving = true;   // leaving the bay
             AnnounceZone();
+        }
+
+        // The zone is behind us: under par earns a bonus, scaled by how far under.
+        void ClearZone()
+        {
+            float par = ParTime, time = ZoneTime;
+            if (OnZoneCleared != null) OnZoneCleared(Current, time, par);
+            if (time > par) { Pearls.Earn(1); return; }
+            ZonesUnderPar++;
+            float points = underParBonus * (1f + Mathf.Clamp01((par - time) / par) * 4f);
+            if (ScoreManager.Instance != null) ScoreManager.Instance.AddBonus(points);
+            if (HudView.Instance != null)
+                HudView.Instance.Popup("UNDER PAR  " + FormatTime(par - time) + "  <color=#FFD27A>+" + Mathf.RoundToInt(points) + "</color>");
+            Pearls.Earn(3);
+        }
+
+        /// <summary>"0:12" style.</summary>
+        public static string FormatTime(float seconds)
+        {
+            int s = Mathf.Max(0, Mathf.FloorToInt(seconds));
+            return (s / 60) + ":" + (s % 60).ToString("00");
         }
 
         void AnnounceZone()
@@ -342,10 +420,19 @@ namespace StarlitTides
         public void DebugJumpToZone(int index)
         {
             index = Mathf.Clamp(index, 0, zones.Length - 1);
-            Stage = index; ZoneIndex = index; ZoneTime = restDuration;
+            Stage = index; ZoneIndex = index; HoldProgress = false;
+            ZoneDistance = ZoneLength * 0.08f;   // past the arrival beat
+            ZoneTime = ZoneDistance / NormalSpeed;
             lookFrom = lookTo = zones[index]; lookT = 1f;
             if (index > 0) { coastLeaving = true; coastBehind = Mathf.Max(coastBehind, 2000f); }
             AnnounceZone();
+        }
+
+        /// <summary>Moves to a few seconds (at normal speed) before the zone's end (testing).</summary>
+        public void DebugSkipToEnd(float secondsBefore)
+        {
+            ZoneDistance = Mathf.Max(0f, ZoneLength - secondsBefore * NormalSpeed);
+            ZoneTime = ZoneDistance / NormalSpeed;
         }
 
         // ------------------------------------------------------------------ look
@@ -505,18 +592,18 @@ namespace StarlitTides
             {
                 new Zone
                 {
-                    name = "Lantern Bay", subtitle = "Find your way out of the harbour", duration = 45f,
-                    tideSpeed = 8f, drainPerSecond = 0.031f, orbValue = 0.14f, orbGap = 1.25f, orbReach = new Vector2(0.2f, 0.45f),
-                    orbChain = new Vector2Int(4, 5), orbBreak = new Vector2(4.6f, 5.4f), wind = 0f, seaState = 1f,
+                    name = "Lantern Bay", subtitle = "Find your way out of the harbour", length = 1500f,
+                    tideSpeed = 8f, drainPerSecond = 0.031f, orbValue = 0.125f, orbGap = 1.25f, orbReach = new Vector2(0.2f, 0.45f),
+                    orbChain = new Vector2Int(3, 4), orbBreak = new Vector2(6.5f, 7.5f), wind = 0f, seaState = 1f,
                     fillerInterval = 1.25f, logChance = 0.3f, jellyChance = 0f,
                     encounters = new[] { E(EncounterKind.BowRiders, 1f), E(EncounterKind.TurtleSurfacing, 0.8f) }, encounterGap = 9f, hiddenOrbs = true,
                     customLook = false, weather = Weather.Calm, sunset = 0f, ambientAurora = 0.15f, scenerySet = 0,
                 },
                 new Zone
                 {
-                    name = "Glow Reef", subtitle = "Jellyfish blooms drift with the current", duration = 50f,
-                    tideSpeed = 10f, drainPerSecond = 0.035f, orbValue = 0.125f, orbGap = 1.2f, orbReach = new Vector2(0.22f, 0.5f),
-                    orbChain = new Vector2Int(5, 6), orbBreak = new Vector2(3.4f, 4.0f), wind = 0.1f, seaState = 1f,
+                    name = "Glow Reef", subtitle = "Jellyfish blooms drift with the current", length = 2400f,
+                    tideSpeed = 10f, drainPerSecond = 0.035f, orbValue = 0.108f, orbGap = 1.2f, orbReach = new Vector2(0.22f, 0.5f),
+                    orbChain = new Vector2Int(4, 5), orbBreak = new Vector2(5.0f, 5.8f), wind = 0.1f, seaState = 1f,
                     fillerInterval = 1.05f, logChance = 0.15f, jellyChance = 0.12f,
                     encounters = new[] { E(EncounterKind.JellyBloom, 3f), E(EncounterKind.TurtleSurfacing, 2f) }, encounterGap = 7f,
                     customLook = true, weather = Weather.Calm, sunset = 0f, ambientAurora = 0.55f, scenerySet = 1,
@@ -528,9 +615,9 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Sunset Channel", subtitle = "Dolphin pods race across the channel", duration = 50f,
-                    tideSpeed = 12f, drainPerSecond = 0.039f, orbValue = 0.115f, orbGap = 1.1f, orbReach = new Vector2(0.25f, 0.54f),
-                    orbChain = new Vector2Int(5, 7), orbBreak = new Vector2(3.0f, 3.6f), wind = 0.3f, seaState = 1.15f,
+                    name = "Sunset Channel", subtitle = "Dolphin pods race across the channel", length = 2900f,
+                    tideSpeed = 12f, drainPerSecond = 0.039f, orbValue = 0.1f, orbGap = 1.1f, orbReach = new Vector2(0.25f, 0.54f),
+                    orbChain = new Vector2Int(4, 6), orbBreak = new Vector2(4.4f, 5.0f), wind = 0.3f, seaState = 1.15f,
                     fillerInterval = 0.9f, logChance = 0.3f, jellyChance = 0.05f,
                     encounters = new[] { E(EncounterKind.DolphinPod, 3f), E(EncounterKind.MantaGlide, 2f), E(EncounterKind.BowRiders, 0.7f), E(EncounterKind.JellyBloom, 0.8f) },
                     encounterGap = 6f,
@@ -543,9 +630,9 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Orca Strait", subtitle = "A pod of orcas is hunting", duration = 55f,
-                    tideSpeed = 14f, drainPerSecond = 0.042f, orbValue = 0.105f, orbGap = 1.0f, orbReach = new Vector2(0.27f, 0.57f),
-                    orbChain = new Vector2Int(6, 8), orbBreak = new Vector2(2.7f, 3.3f), wind = 0.45f, seaState = 1.3f,
+                    name = "Orca Strait", subtitle = "A pod of orcas is hunting", length = 3400f,
+                    tideSpeed = 14f, drainPerSecond = 0.042f, orbValue = 0.092f, orbGap = 1.0f, orbReach = new Vector2(0.27f, 0.57f),
+                    orbChain = new Vector2Int(5, 6), orbBreak = new Vector2(3.9f, 4.5f), wind = 0.45f, seaState = 1.3f,
                     fillerInterval = 0.85f, logChance = 0.1f, jellyChance = 0.04f,
                     encounters = new[] { E(EncounterKind.OrcaHunt, 3f), E(EncounterKind.OrcaWaveWash, 2f), E(EncounterKind.DolphinPod, 1f) },
                     encounterGap = 6f,
@@ -558,9 +645,9 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Storm Reach", subtitle = "Humpbacks feed beneath the storm", duration = 55f,
-                    tideSpeed = 16f, drainPerSecond = 0.045f, orbValue = 0.098f, orbGap = 0.95f, orbReach = new Vector2(0.29f, 0.6f),
-                    orbChain = new Vector2Int(6, 8), orbBreak = new Vector2(2.1f, 2.7f), wind = 0.8f, seaState = 1f,
+                    name = "Storm Reach", subtitle = "Humpbacks feed beneath the storm", length = 3800f,
+                    tideSpeed = 16f, drainPerSecond = 0.045f, orbValue = 0.085f, orbGap = 0.95f, orbReach = new Vector2(0.29f, 0.6f),
+                    orbChain = new Vector2Int(5, 7), orbBreak = new Vector2(3.3f, 3.9f), wind = 0.8f, seaState = 1f,
                     fillerInterval = 0.75f, logChance = 0.25f, jellyChance = 0.06f,
                     encounters = new[] { E(EncounterKind.HumpbackLunge, 3f), E(EncounterKind.LionsMane, 2f), E(EncounterKind.GiantWhale, 1f), E(EncounterKind.OrcaHunt, 0.8f) },
                     encounterGap = 5f,
@@ -573,9 +660,9 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Aurora Deep", subtitle = "Everything that lives in the sea, under the lights", duration = 60f,
-                    tideSpeed = 18f, drainPerSecond = 0.048f, orbValue = 0.094f, orbGap = 0.9f, orbReach = new Vector2(0.3f, 0.62f),
-                    orbChain = new Vector2Int(7, 9), orbBreak = new Vector2(1.9f, 2.5f), wind = 0.55f, seaState = 1.35f,
+                    name = "Aurora Deep", subtitle = "Everything that lives in the sea, under the lights", length = 4300f,
+                    tideSpeed = 18f, drainPerSecond = 0.048f, orbValue = 0.08f, orbGap = 0.9f, orbReach = new Vector2(0.3f, 0.62f),
+                    orbChain = new Vector2Int(6, 7), orbBreak = new Vector2(3.0f, 3.6f), wind = 0.55f, seaState = 1.35f,
                     fillerInterval = 0.7f, logChance = 0.2f, jellyChance = 0.06f,
                     encounters = new[]
                     {

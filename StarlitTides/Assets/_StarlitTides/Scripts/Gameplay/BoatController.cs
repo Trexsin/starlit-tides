@@ -37,15 +37,15 @@ namespace StarlitTides
         public static Func<Obstacle, bool> BlockHit;
 
         [Header("Steering")]
-        public float lateralSpeed = 15f;     // left/right
+        public float lateralSpeed = 12.5f;   // left/right
         public float forwardSpeed = 7f;      // forward/back
-        public float acceleration = 7f;      // how quickly we reach the input speed
+        public float acceleration = 5.5f;    // how quickly we reach the input speed
         public float edgeSoftness = 1.2f;    // slow down this close to the lane edge
         [Tooltip("Bumping the lane edge faster than this (m/s) makes a ripple.")]
         public float edgeBumpSpeed = 6f;
 
         [Header("Dash")]
-        public float dashSpeed = 27f;
+        public float dashSpeed = 24f;
         public float dashDuration = 0.18f;
         [Tooltip("Seconds between dashes. Too short and players can dash through everything.")]
         public float dashCooldown = 2.5f;

@@ -1,0 +1,206 @@
+// Sunset Channel's sea events.
+//
+//   RogueWave  the sea heaves (a big swell) and a wall of glowing water rolls
+//              down the lane, faster than the tide, with one gap marked by two
+//              lights. Three walls, each gap a reachable step from the last. A
+//              dash goes straight through (it makes the boat untouchable).
+//   BaitBall   a ball of silver fish swirls down one side of the lane, ringed
+//              by orbs (XP). Dolphins (and later a manta) dive through it on
+//              their way across your path: grab the orbs, dodge the hunters.
+
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace StarlitTides
+{
+    public class RogueWave : SeaEvent
+    {
+        public override string Title { get { return "Rogue Wave"; } }
+        public override string Hint { get { return "A wall of water is coming. Steer for the lights, or dash through"; } }
+        public override Color Tint { get { return new Color(1f, 0.72f, 0.5f); } }
+
+        const float Surge = 6f;
+        static readonly Color GapLight = new Color(3f, 1.7f, 0.6f);
+
+        public override IEnumerator Run(SeaEventDirector d)
+        {
+            EncounterDirector enc = EncounterDirector.Instance;
+            WhaleEvent whale = enc != null ? enc.giantWhale : null;
+            if (whale == null || whale.waveSegmentPrefab == null) yield break;
+            DifficultyManager difficulty = DifficultyManager.Instance;
+            if (difficulty != null) difficulty.FillerScale = 0.5f;
+
+            float width = whale.segmentWidth;
+            float lane = SeaEventDirector.Lane * 2f;
+            int segments = Mathf.RoundToInt(lane / width);
+            int gap = GameRandom.Encounter.Range(segments / 4, segments - segments / 4 - 1);
+            for (int wall = 0; wall < 3; wall++)
+            {
+                // The sea heaves before each wall.
+                yield return Heave(2.5f, 0.55f);
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.PlayCue(AudioManager.SeaCue.WaveSweep, new Vector3(0f, 0f, SeaEventDirector.BoatZ + 60f), 1f);
+
+                if (wall > 0) gap = Mathf.Clamp(gap + GameRandom.Encounter.Range(-3, 4), 0, segments - 2);
+                float z = SeaEventDirector.SpawnZ - 10f;
+                for (int i = 0; i < segments; i++)
+                {
+                    if (i == gap || i == gap + 1) continue;   // a two-segment gap
+                    float x = -lane * 0.5f + width * (i + 0.5f);
+                    GameObject go = PoolManager.Spawn(whale.waveSegmentPrefab, new Vector3(x, 0f, z), Quaternion.identity);
+                    WhaleWave w = go != null ? go.GetComponent<WhaleWave>() : null;
+                    if (w != null) { w.extraDrift = new Vector3(0f, 0f, -Surge); w.heightScale = 2.2f; }
+                }
+                // Two lights mark the gap and roll in with the wall.
+                float left = -lane * 0.5f + width * gap, right = left + width * 2f;
+                d.Glow(new Vector3(left, 1.4f, z), GapLight, 0.7f, 10f, new Vector3(0f, 0f, -Surge), 1.6f, 0.8f);
+                d.Glow(new Vector3(right, 1.4f, z), GapLight, 0.7f, 10f, new Vector3(0f, 0f, -Surge), 1.6f, 0.8f);
+                SeaEventDirector.Ripple(new Vector3((left + right) * 0.5f, 0f, z), 4f, 2.5f, 2f);
+                yield return SeaEventDirector.Wait(4.5f);
+            }
+            yield return Heave(3f, 0f);
+            yield return SeaEventDirector.Wait(3f);
+            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.1f, 500f, "Rode out the wave  <color=#FFD27A>+10% light</color>");
+        }
+
+        static IEnumerator Heave(float seconds, float to)
+        {
+            OceanController ocean = OceanController.Instance;
+            if (ocean == null) yield break;
+            float from = ocean.swell, t = 0f;
+            while (t < 1f)
+            {
+                t += Time.deltaTime / seconds;
+                ocean.swell = Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t));
+                yield return null;
+            }
+        }
+
+        public override void Cleanup(SeaEventDirector d)
+        {
+            if (OceanController.Instance != null) OceanController.Instance.swell = 0f;
+            if (DifficultyManager.Instance != null) DifficultyManager.Instance.FillerScale = 1f;
+        }
+    }
+
+    public class BaitBall : SeaEvent
+    {
+        public override string Title { get { return "Bait Ball"; } }
+        public override string Hint { get { return "Dolphins are feeding. Grab the orbs around the fish, dodge the hunters"; } }
+        public override Color Tint { get { return new Color(0.7f, 0.92f, 1f); } }
+
+        static readonly Color Fish = new Color(1.3f, 1.7f, 2.3f), FishGlint = new Color(2.4f, 2.2f, 1.6f);
+
+        class Ball
+        {
+            public Vector3 centre;
+            public EventProps.Prop glow;
+            public readonly List<EventProps.Prop> fish = new List<EventProps.Prop>();
+            public readonly List<Vector4> orbit = new List<Vector4>();   // radius, speed, phase, height
+            public bool hunted;
+            public float side;
+        }
+
+        float lastSide = 1f;
+
+        public override IEnumerator Run(SeaEventDirector d)
+        {
+            EncounterDirector enc = EncounterDirector.Instance;
+            if (enc == null) yield break;
+            var balls = new List<Ball>();
+            var hunters = new List<SeaCreature>();
+            float start = Time.time;
+            int made = 0;
+            while (Time.time - start < 32f)
+            {
+                if (made < 2 && Time.time - start >= made * 11f) { balls.Add(MakeBall(d, made)); made++; }
+
+                bool anyBall = false;
+                foreach (Ball b in balls)
+                {
+                    b.centre += Vector3.back * SeaEventDirector.Tide * Time.deltaTime;
+                    if (b.centre.z < SeaEventDirector.BoatZ - 25f) { foreach (var f in b.fish) d.Kill(f); d.Kill(b.glow); continue; }
+                    anyBall = true;
+                    Swirl(b);
+                    if (!b.hunted && b.centre.z - SeaEventDirector.BoatZ < 62f)
+                    {
+                        b.hunted = true;
+                        SendHunters(enc, b, balls.IndexOf(b), hunters);
+                    }
+                }
+
+                bool anyHunter = false;
+                foreach (SeaCreature c in hunters) if (c != null && c.gameObject.activeInHierarchy) { anyHunter = true; break; }
+                if (made >= 2 && !anyBall && !anyHunter) break;
+                yield return null;
+            }
+        }
+
+        Ball MakeBall(SeaEventDirector d, int index)
+        {
+            // The second ball comes down the other side.
+            float side = index == 0 ? (GameRandom.Encounter.Value < 0.5f ? -1f : 1f) : -lastSide;
+            lastSide = side;
+            var b = new Ball { side = side, centre = new Vector3(side * GameRandom.Encounter.Range(SeaEventDirector.Lane * 0.25f, SeaEventDirector.Lane * 0.5f), 0.4f, SeaEventDirector.SpawnZ) };
+            // A soft glow inside the ball, then the fish churning around it.
+            b.glow = d.Glow(b.centre, new Color(0.22f, 0.42f, 0.7f), 3.6f, 0f, Vector3.zero, 0.35f, 1.1f);
+            if (b.glow != null) b.glow.withTide = false;
+            for (int i = 0; i < 36; i++)
+            {
+                EventProps.Prop p = d.Glow(b.centre, i % 5 == 0 ? FishGlint : Fish, GameRandom.Encounter.Range(0.3f, 0.5f), 0f, Vector3.zero, 1.3f, 1f);
+                if (p == null) continue;
+                p.withTide = false;   // moved by the swirl
+                b.fish.Add(p);
+                b.orbit.Add(new Vector4(GameRandom.Encounter.Range(1.2f, 2.8f), GameRandom.Encounter.Range(1.6f, 3.2f) * (GameRandom.Encounter.Value < 0.5f ? -1f : 1f),
+                                        GameRandom.Encounter.Range(0f, 6.28f), GameRandom.Encounter.Range(-0.5f, 0.6f)));
+            }
+            // A ring of orbs around the ball.
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i / 8f * Mathf.PI * 2f;
+                d.SpawnOrb(new Vector3(b.centre.x + Mathf.Cos(a) * 4.5f, 0f, b.centre.z + Mathf.Sin(a) * 4.5f), 0.9f);
+            }
+            SeaEventDirector.Ripple(b.centre, 4f, 2f, 2f);
+            return b;
+        }
+
+        static void Swirl(Ball b)
+        {
+            float t = Time.time;
+            if (b.glow != null && b.glow.Alive) b.glow.t.position = b.centre + Vector3.up * 0.2f;
+            for (int i = 0; i < b.fish.Count; i++)
+            {
+                EventProps.Prop f = b.fish[i];
+                if (!f.Alive) continue;
+                Vector4 o = b.orbit[i];
+                float a = o.z + t * o.y;
+                // A tilted orbit per fish: the ball churns rather than spins flat.
+                Vector3 offset = new Vector3(Mathf.Cos(a) * o.x, o.w + Mathf.Sin(a * 0.7f + o.z) * 0.4f, Mathf.Sin(a) * o.x * 0.8f);
+                f.t.position = b.centre + offset;
+            }
+            if (Random.value < 0.08f) SeaEventDirector.Ripple(b.centre + new Vector3(Random.Range(-1.5f, 1.5f), 0f, Random.Range(-1.5f, 1.5f)), 1.6f, 1.2f, 0.8f);
+        }
+
+        // The hunters come from the ball's side and dive through it on their way across your path.
+        static void SendHunters(EncounterDirector enc, Ball b, int index, List<SeaCreature> hunters)
+        {
+            float side = Mathf.Sign(b.centre.x == 0f ? 1f : b.centre.x);
+            int count = 3;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 p = new Vector3(side * (SeaEventDirector.Lane + 8f + i * 1.8f), 0f, SeaEventDirector.BoatZ + 26f + i * 4f);
+                SeaCreature dlp = SeaEventDirector.Spawn<SeaCreature>(enc.dolphin, p);
+                if (dlp == null) continue;
+                dlp.BeginPodPass(side, i, 1);
+                hunters.Add(dlp);
+            }
+            if (index > 0 && enc.manta != null)
+            {
+                SeaCreature m = SeaEventDirector.Spawn<SeaCreature>(enc.manta, new Vector3(side * (SeaEventDirector.Lane + 4f), 0f, SeaEventDirector.BoatZ + 40f));
+                if (m != null) { m.BeginBreacher(side, 1); hunters.Add(m); }
+            }
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.DolphinCall, b.centre, 0.9f);
+        }
+    }
+}

@@ -114,6 +114,8 @@ namespace StarlitTides
 
         public bool IsHunting { get { return hunt != HuntStyle.None; } }
         public override bool Stunnable { get { return true; } }
+        /// <summary>Hunting and stunned by light right now.</summary>
+        public bool IsStunned { get { return hunt != HuntStyle.None && step == HuntStep.Stunned; } }
         public override bool IsThreatening
         {
             get { return hunt != HuntStyle.None ? step == HuntStep.Windup || step == HuntStep.Strike : phase == Phase.Ring || phase == Phase.Lunge; }

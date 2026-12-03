@@ -4,7 +4,7 @@
 //   1 XP per orb, more on a big combo (+0.5 per step of the combo multiplier),
 //   +2 for a secret orb found in the lighthouse beam, double during Starburst,
 //   times RunModifiers.XpMul (Plankton Sense).
-// XP needed for the next level: 8, 13, 18, 23 ... (8 + 5 per level), so the
+// XP needed for the next level: 6, 10, 14, 18 ... (6 + 4 per level), so the
 // first level comes about fifteen seconds in and later ones further apart.
 //
 // On a level-up the sea flashes, the run freezes (GameState.LevelUp) and
@@ -27,8 +27,8 @@ namespace StarlitTides
         public static event Action<int> OnLevelUp;
 
         [Header("XP curve")]
-        public float firstLevelXp = 8f;
-        public float extraXpPerLevel = 5f;
+        public float firstLevelXp = 6f;
+        public float extraXpPerLevel = 4f;
 
         [Header("XP from orbs")]
         public float xpPerOrb = 1f;

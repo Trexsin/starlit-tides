@@ -123,6 +123,17 @@ namespace StarlitTides
             popupTime = Time.unscaledTime;
         }
 
+        /// <summary>Adds to the popup on screen if it went up a moment ago, otherwise shows a new one.</summary>
+        public void PopupAppend(string message, float within = 1f)
+        {
+            if (popupText != null && Time.unscaledTime - popupTime < within && !string.IsNullOrEmpty(popupText.text))
+            {
+                popupText.text += "  " + message;
+                popupTime = Time.unscaledTime;
+            }
+            else Popup(message);
+        }
+
         /// <summary>A minor popup: shown only if no other message went up in the last 'quiet' seconds.</summary>
         public void PopupIfQuiet(string message, float quiet = 3f)
         {

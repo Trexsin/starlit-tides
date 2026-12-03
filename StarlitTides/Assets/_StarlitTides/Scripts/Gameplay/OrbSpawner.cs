@@ -136,6 +136,9 @@ namespace StarlitTides
             chains[slot].collected = -999;   // only once
         }
 
+        /// <summary>Makes the next chain a long, easy reward chain (a breather in the pacing).</summary>
+        public void RequestRewardChain() { rewardNext = true; }
+
         /// <summary>Orbs a stunned creature leaves behind: scattered a little ahead of it so the
         /// boat can sail through them, each worth half a normal orb's light.</summary>
         public void SpawnDrop(Vector3 at, int count)
@@ -279,7 +282,7 @@ namespace StarlitTides
             // chains at full throttle is harder: part of the speed trade-off.
             BoatController boat = BoatController.Instance;
             float tide = Reference();
-            float steer = (boat != null ? boat.lateralSpeed * boat.Handling : 15f) * (1f + Mathf.Clamp01((tide - 8f) / 14f) * 0.3f);
+            float steer = (boat != null ? boat.lateralSpeed * boat.Handling : 12.5f) * (1f + Mathf.Clamp01((tide - 8f) / 14f) * 0.3f);
             float reach = steer * Mathf.Max(0.2f, gap - 0.3f);
             // Mostly zig-zag (it forces a full reversal each time), sometimes a long run one way.
             if (GameRandom.Spawn.Value < 0.7f) lastDir = -lastDir;

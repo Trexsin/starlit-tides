@@ -9,6 +9,12 @@
 //   AbilitySystem                       the light abilities (cards)
 //   CardPickView                        the "choose a card" screen
 //   XpHud                               level and XP bar under the light meter, cards held
+//   PacingDirector + VoyageHud          the beats inside a zone, zone progress and par
+//   SeaEventDirector                    the zone's sea events
+//   ActivityDirector                    optional challenges (gates, hold the light...)
+//   BossDirector                        the boss at the end of a zone (Calm meter)
+//   RouteChoice                         the route card after each zone, keepsake blessing
+//   HarbourView                         the harbour button and upgrades panel on the menu
 
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -47,6 +53,23 @@ namespace StarlitTides
                 go.AddComponent<AbilitySystem>();
                 go.AddComponent<CardPickView>();
                 go.AddComponent<XpHud>();
+            }
+
+            if (PacingDirector.Instance == null && VoyageDirector.Instance != null)
+            {
+                GameObject go = new GameObject("Voyage Pacing");
+                go.AddComponent<PacingDirector>();
+                go.AddComponent<VoyageHud>();
+                go.AddComponent<SeaEventDirector>();
+                go.AddComponent<ActivityDirector>();
+                go.AddComponent<BossDirector>();
+                go.AddComponent<RouteChoice>();
+            }
+
+            if (HarbourView.Instance == null)
+            {
+                GameObject go = new GameObject("Harbour");
+                go.AddComponent<HarbourView>();
             }
         }
     }

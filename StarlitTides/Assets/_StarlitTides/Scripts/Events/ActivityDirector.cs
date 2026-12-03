@@ -1,0 +1,222 @@
+// Activity: an optional challenge with a reward.
+// ActivityDirector: offers one per zone.
+//
+// When PacingDirector reaches the zone's activity beat, a beacon (a pillar of
+// light with a ring on the water) appears ahead, coloured by the activity, and
+// the progress bar names it. Sail into the beacon to take the challenge on;
+// sail past and it's gone. Lantern Bay always offers Lantern Gates (the
+// tutorial); after that activities come from a shuffled deck, so a run sees
+// each before any repeats.
+//
+//   Lantern Gates   sail through 7 floating gates
+//   Hold the Light  stay inside a drifting moon ring while it charges
+//   Lost Lanterns   relight paper lanterns; they follow you; bring them home
+//   Marked Hunter   three gold-marked hunters: stun them or outlast them
+//
+// The best reward is a free level (a card pick). Activities use the same tools
+// as sea events (SeaEventDirector's helpers, their own EventProps).
+//
+// Added at runtime by RunSystems.
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace StarlitTides
+{
+    public abstract class Activity
+    {
+        public abstract string Title { get; }
+        /// <summary>What the beacon promises.</summary>
+        public abstract string Offer { get; }
+        public abstract Color Tint { get; }
+        /// <summary>No creature encounters start while it runs.</summary>
+        public virtual bool HoldsEncounters { get { return false; } }
+        /// <summary>Encounter gaps multiplier while it runs (below 1 = more creatures).</summary>
+        public virtual float EncounterGapMul { get { return 1f; } }
+
+        public abstract IEnumerator Run(ActivityDirector d);
+        public virtual void Cleanup(ActivityDirector d) { }
+    }
+
+    public class ActivityDirector : MonoBehaviour
+    {
+        public static ActivityDirector Instance { get; private set; }
+        public static event Action<Activity> OnActivityStarted;
+        public static event Action<Activity, bool> OnActivityEnded;
+
+        [Tooltip("How close (metres) the boat must come to the beacon to start the activity.")]
+        public float beaconRadius = 4.5f;
+
+        public Activity Current { get; private set; }
+        public Activity Offered { get; private set; }
+        public bool Busy { get { return Current != null; } }
+        public bool HoldsEncounters { get { return Current != null && Current.HoldsEncounters; } }
+        public float EncounterGapMul { get { return Current != null ? Current.EncounterGapMul : 1f; } }
+        /// <summary>Set by the activity before it ends: did the player succeed?</summary>
+        public bool Succeeded { get; set; }
+
+        static readonly Func<Activity>[] Deck =
+        {
+            () => new LanternGates(), () => new HoldTheLight(), () => new LostLanterns(), () => new MarkedHunter(),
+        };
+
+        readonly List<int> order = new List<int>();
+        int drawn;
+        int lastStage = -1;
+        Coroutine running;
+        EventProps props;
+
+        // the beacon on offer
+        Vector3 beaconPos;
+        EventProps.Prop beaconColumn;
+        List<EventProps.Prop> beaconRing;
+
+        void Awake() { Instance = this; props = gameObject.AddComponent<EventProps>(); }
+        void OnDestroy() { if (Instance == this) Instance = null; }
+
+        void OnEnable()
+        {
+            PacingDirector.OnBeatStarted += HandleBeat;
+            GameManager.OnRunStarted += ResetDirector;
+            GameManager.OnStateChanged += HandleState;
+        }
+
+        void OnDisable()
+        {
+            PacingDirector.OnBeatStarted -= HandleBeat;
+            GameManager.OnRunStarted -= ResetDirector;
+            GameManager.OnStateChanged -= HandleState;
+        }
+
+        void ResetDirector()
+        {
+            StopActivity();
+            ClearOffer();
+            order.Clear(); drawn = 0; lastStage = -1;
+        }
+
+        void HandleState(GameState state)
+        {
+            if (state != GameState.Playing && state != GameState.Paused && state != GameState.LevelUp) { StopActivity(); ClearOffer(); }
+        }
+
+        void HandleBeat(Beat beat)
+        {
+            VoyageDirector v = VoyageDirector.Instance;
+            if (beat != Beat.Activity || v == null || v.Stage == lastStage || Busy || Offered != null) return;
+            lastStage = v.Stage;
+            MakeOffer(Draw(v.Stage));
+        }
+
+        Activity Draw(int stage)
+        {
+            if (stage == 0) return new LanternGates();   // the tutorial
+            if (order.Count == 0)
+                for (int i = 0; i < Deck.Length; i++) order.Insert(GameRandom.Encounter.Range(0, order.Count + 1), i);
+            Activity a = Deck[order[drawn % order.Count]]();
+            drawn++;
+            return a;
+        }
+
+        void MakeOffer(Activity a)
+        {
+            Offered = a;
+            beaconPos = new Vector3(GameRandom.Encounter.Range(-SeaEventDirector.Lane * 0.5f, SeaEventDirector.Lane * 0.5f), 0f, SeaEventDirector.SpawnZ);
+            Color c = a.Tint;
+            beaconColumn = props.Column(beaconPos, new Color(c.r * 1.6f, c.g * 1.6f, c.b * 1.6f), 0.55f, 16f, 0f);
+            beaconRing = props.Ring(beaconPos, beaconRadius - 0.5f, new Color(c.r * 2f, c.g * 2f, c.b * 2f), 0f, 14);
+            if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity(a.Title.ToUpper() + " AHEAD  •  sail into the beacon", c);
+        }
+
+        void ClearOffer()
+        {
+            if (beaconColumn != null) props.Kill(beaconColumn);
+            if (beaconRing != null) foreach (var p in beaconRing) props.Kill(p);
+            beaconColumn = null; beaconRing = null;
+            if (Offered != null && !Busy && VoyageHud.Instance != null) VoyageHud.Instance.SetActivity("", Color.white);
+            Offered = null;
+        }
+
+        void Update()
+        {
+            GameManager game = GameManager.Instance;
+            if (Offered == null || game == null || !game.IsPlaying) return;
+            beaconPos += Vector3.back * SeaEventDirector.Tide * Time.deltaTime;   // (the props drift the same way)
+            Vector3 off = beaconPos - new Vector3(SeaEventDirector.BoatX, 0f, SeaEventDirector.BoatZ);
+            if (off.magnitude < beaconRadius) { Activity a = Offered; ClearOffer(); Begin(a); return; }
+            if (off.z < -6f) ClearOffer();   // sailed past: maybe next zone
+        }
+
+        void Begin(Activity a)
+        {
+            Current = a;
+            Succeeded = false;
+            SeaEventDirector.Burst(new Vector3(SeaEventDirector.BoatX, 0.5f, SeaEventDirector.BoatZ));
+            if (HudView.Instance != null) HudView.Instance.Popup("<color=#" + ColorUtility.ToHtmlStringRGB(a.Tint) + ">" + a.Title.ToUpper() + "</color>");
+            if (OnActivityStarted != null) OnActivityStarted(a);
+            running = StartCoroutine(Wrap(a));
+        }
+
+        IEnumerator Wrap(Activity a)
+        {
+            yield return a.Run(this);
+            running = null;
+            Finish();
+        }
+
+        void Finish()
+        {
+            Activity a = Current;
+            if (a == null) return;
+            a.Cleanup(this);
+            props.Clear();
+            Current = null;
+            if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity("", Color.white);
+            if (Succeeded) Pearls.Earn(1);
+            if (OnActivityEnded != null) OnActivityEnded(a, Succeeded);
+        }
+
+        void StopActivity()
+        {
+            if (running != null) StopCoroutine(running);
+            running = null;
+            Finish();
+        }
+
+        /// <summary>Starts an activity now (testing): 0 gates, 1 hold, 2 lanterns, 3 hunter.</summary>
+        public void DebugStart(int index)
+        {
+            StopActivity();
+            ClearOffer();
+            Begin(Deck[Mathf.Clamp(index, 0, Deck.Length - 1)]());
+        }
+
+        /// <summary>Puts a beacon ahead now (testing).</summary>
+        public void DebugOffer(int index)
+        {
+            StopActivity();
+            ClearOffer();
+            MakeOffer(Deck[Mathf.Clamp(index, 0, Deck.Length - 1)]());
+        }
+
+        public Vector3 BeaconPosition { get { return beaconPos; } }
+
+        // ------------------------------------------------------------------ tools
+
+        public EventProps Props { get { return props; } }
+
+        public void Status(string text, Color color)
+        {
+            if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity(text, color);
+        }
+
+        /// <summary>The best reward: a free level, so the card screen opens.</summary>
+        public static void FreeLevel()
+        {
+            LevelSystem levels = LevelSystem.Instance;
+            if (levels != null) levels.AddXp(levels.XpToNext - levels.Xp + 0.01f);
+        }
+    }
+}
