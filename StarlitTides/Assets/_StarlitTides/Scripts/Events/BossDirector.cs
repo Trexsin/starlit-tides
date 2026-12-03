@@ -12,7 +12,7 @@
 //   Glow Reef       The Jelly Queen        (a giant lion's mane)
 //   Sunset Channel  The Manta Matriarch    (huge breaches out of her shadow)
 //
-// Zones 4-6 get theirs in milestone C. The big bosses are puppets: a creature
+// Zones 4-6 have no boss yet. The big bosses are puppets: a creature
 // prefab, scaled up, with its own behaviour switched off and moved by the
 // boss's script, so every warning ring matches the real danger. A BossBody (an
 // invisible stunnable Obstacle) follows the puppet so the abilities can target
@@ -134,7 +134,7 @@ namespace StarlitTides
                 case 1: return new JellyQueen();
                 case 2: return new MantaMatriarch();
             }
-            return null;   // zones 4-6: milestone C
+            return null;   // zones 4-6: no boss yet
         }
 
         static bool HasBoss(int zoneIndex) { return zoneIndex >= 0 && zoneIndex <= 2; }

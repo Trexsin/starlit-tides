@@ -3,8 +3,8 @@
 //
 // Built in code at runtime on its own overlay canvas, with the HUD's fonts and
 // sprites (like CardPickView). Mouse: click. Keyboard: H opens, 1-5 buy,
-// 6-8 toggle vows, D toggles the Daily Voyage, Esc closes. Gamepad: d-pad + A,
-// B to close. The menu screen underneath stops taking input while it is open.
+// 6-8 toggle vows, D toggles the Daily Voyage, Esc closes. Gamepad: X / Square
+// opens, d-pad + A, B to close. The menu screen underneath stops taking input while it is open.
 
 using TMPro;
 using UnityEngine;
@@ -67,7 +67,7 @@ namespace StarlitTides
             Gamepad g = Gamepad.current;
             if (!open)
             {
-                if (k != null && k.hKey.wasPressedThisFrame) Open();
+                if ((k != null && k.hKey.wasPressedThisFrame) || (g != null && g.buttonWest.wasPressedThisFrame)) Open();
                 return;
             }
 
@@ -146,7 +146,7 @@ namespace StarlitTides
         {
             int total = Pearls.Total, pact = TidePact.Level;
             string setup = (DailyVoyage.Enabled ? "DAILY" : "") + (DailyVoyage.Enabled && pact > 0 ? "  " : "") + (pact > 0 ? "<color=#FF8C73>PACT " + pact + "</color>" : "");
-            cornerText.text = "HARBOUR  <size=70%><color=#8FA3C7>(H)</color></size>\n<size=70%><color=#F2E6FF>" + total + (total == 1 ? " pearl" : " pearls") + "</color>"
+            cornerText.text = "HARBOUR  <size=70%><color=#8FA3C7>" + (Gamepad.current != null ? "(H / X)" : "(H)") + "</color></size>\n<size=70%><color=#F2E6FF>" + total + (total == 1 ? " pearl" : " pearls") + "</color>"
                               + (setup.Length > 0 ? "\n<color=#FFD27A>" + setup + "</color>" : "") + "</size>";
             for (int i = 0; i < vows.Length; i++)
             {

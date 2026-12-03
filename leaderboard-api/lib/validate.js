@@ -4,8 +4,10 @@
 //  A game client can never keep a secret, so anyone could POST a fake score.
 //  We can't stop a determined cheater, but these checks reject garbage and
 //  obviously impossible runs using the game's own rules:
-//    * max world speed is 16 m/s  -> distance <= duration * 17
-//    * score = distance points + orb points (x multipliers) + bonuses
+//    * the sea tops out at 24 m/s, x1.15 (Reckless Current) x1.35 (forward held)
+//      -> distance <= duration * 40
+//    * score = distance points + orb points (x multipliers) + bonuses, then
+//      x card/route score bonuses and the Tide Pact
 //      -> score must fit under a generous ceiling derived from those
 // =============================================================================
 
@@ -16,13 +18,14 @@ export const LIMITS = {
   maxOrbs: 20_000,
   maxDistance: 200_000,     // metres
   maxDuration: 3 * 60 * 60, // seconds (3 hours)
-  maxSpeed: 17,             // m/s, a little above the game's 16 m/s cap
+  maxSpeed: 40,             // m/s, a little above 24 m/s sea x1.15 card x1.35 throttle (~37)
   pointsPerOrb: 50,
   maxMultiplier: 12,        // combo (up to x6) x Starburst (x2)
   bonusAllowance: 100_000,  // near misses, events
   maxZone: 99,
   maxPact: 3,
   pactScoreBonus: 0.25,     // each Tide Pact vow adds 25% score
+  cardScoreMul: 1.75,       // Moonlit Gamble (x1.4) x Dark Water route (x1.25)
 };
 
 const NAME_ALLOWED = /^[A-Za-z0-9 _.\-]+$/;
@@ -98,7 +101,8 @@ export function validateSubmission(body, now = new Date()) {
 
   // plausibility checks based on the game's rules
   if (distance > duration * LIMITS.maxSpeed) return { ok: false, error: 'Run is faster than the game allows.' };
-  const ceiling = (distance * 2 + orbs * LIMITS.pointsPerOrb * LIMITS.maxMultiplier + LIMITS.bonusAllowance) * (1 + LIMITS.pactScoreBonus * pact);
+  const ceiling = (distance * 2 + orbs * LIMITS.pointsPerOrb * LIMITS.maxMultiplier + LIMITS.bonusAllowance)
+    * LIMITS.cardScoreMul * (1 + LIMITS.pactScoreBonus * pact);
   if (score > ceiling) return { ok: false, error: 'Score is higher than this run allows.' };
 
   return { ok: true, value: { name, score, orbs, distance, duration, version, zone, pact, daily } };

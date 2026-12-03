@@ -384,7 +384,7 @@ namespace StarlitTides
                 {
                     Vector3 hold = new Vector3(Mathf.Sin(Time.time * 0.3f) * BossKit.Lane * 0.6f, 0f, SeaEventDirector.BoatZ + 32f);
                     Vector3 to = hold - pos; to.y = 0f;
-                    if (to.sqrMagnitude > 0.5f) yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 2f * dt);
+                    if (to.sqrMagnitude > 0.5f) yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-2f * dt));
                     pos = Vector3.MoveTowards(new Vector3(pos.x, 0f, pos.z), hold, (BossKit.Tide * 0.3f + 6f) * dt);
                     depth = Mathf.MoveTowards(depth, -1.4f, dt);
                     pitch = Mathf.MoveTowards(pitch, 0f, 60f * dt);
@@ -458,7 +458,7 @@ namespace StarlitTides
                 }
                 // The shadow: she swims in under the ring and rises toward the surface.
                 Vector3 to = aim - new Vector3(pos.x, 0f, pos.z);
-                if (to.sqrMagnitude > 1f) yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 4f * dt);
+                if (to.sqrMagnitude > 1f) yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-4f * dt));
                 pos = Vector3.MoveTowards(new Vector3(pos.x, 0f, pos.z), aim, (BossKit.Tide + 25f) * dt);
                 depth = Mathf.Lerp(-1.6f, -0.6f, t);
                 pitch = 0f; roll = 0f;
@@ -505,7 +505,7 @@ namespace StarlitTides
                 float dt = Time.deltaTime, t = Time.time - start;
                 Vector3 want = new Vector3(Mathf.Clamp(SeaEventDirector.BoatX + side * 6.5f, -BossKit.Lane, BossKit.Lane), 0f, SeaEventDirector.BoatZ + 3f + Mathf.Sin(t * 0.8f) * 2f);
                 pos = Vector3.MoveTowards(new Vector3(pos.x, 0f, pos.z), want, (BossKit.Tide + 12f) * dt);
-                yaw = Mathf.LerpAngle(yaw, 0f, 3f * dt);
+                yaw = Mathf.LerpAngle(yaw, 0f, 1f - Mathf.Exp(-3f * dt));
                 depth = Mathf.MoveTowards(depth, -0.45f, dt);
                 pitch = 0f; roll = Mathf.Sin(t * 2f) * 15f;
                 for (int k = 0; k < halo.Count; k++)

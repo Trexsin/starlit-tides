@@ -37,9 +37,23 @@ test('rejects bad zone and pact', () => {
 });
 
 test('pact raises the score ceiling', () => {
-  const run = { ...good, score: 120_000, orbs: 10, distance: 1000, duration: 600 };
+  const run = { ...good, score: 200_000, orbs: 10, distance: 1000, duration: 600 };
   assert.equal(validateSubmission(run).ok, false);
   assert.equal(validateSubmission({ ...run, pact: 3 }).ok, true);
+});
+
+test('accepts a fast full voyage with forward held', () => {
+  // ~18 km in ~17 min: about 18 m/s on average, well within the game's rules
+  assert.equal(validateSubmission({ ...good, score: 60_000, orbs: 400, distance: 18_300, duration: 1030 }).ok, true);
+  // a late loop at the sea's top speed with Reckless Current and forward held (~37 m/s)
+  assert.equal(validateSubmission({ ...good, score: 60_000, orbs: 400, distance: 22_000, duration: 600 }).ok, true);
+});
+
+test('card and route bonuses raise the score ceiling', () => {
+  // x6 combo, Starburst, Moonlit Gamble and Dark Water on every orb
+  const orbs = 100, distance = 1000;
+  const score = Math.floor(orbs * 50 * 12 * 1.75 + distance * 2 * 1.75);
+  assert.equal(validateSubmission({ ...good, score, orbs, distance, duration: 300 }).ok, true);
 });
 
 test('accepts numeric strings', () => {

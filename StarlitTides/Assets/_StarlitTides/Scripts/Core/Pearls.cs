@@ -39,6 +39,7 @@ namespace StarlitTides
             if (n <= 0) return 0;
             RunEarned += n;
             PlayerPrefs.SetInt(Key, Total + n);
+            PlayerPrefs.Save();   // a few times a run at most, so a crash never loses them
             if (HudView.Instance != null) HudView.Instance.PopupAppend("<color=#F2E6FF>+" + n + (n == 1 ? " PEARL" : " PEARLS") + "</color>");
             if (OnChanged != null) OnChanged();
             return n;

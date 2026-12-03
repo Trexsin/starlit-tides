@@ -91,7 +91,7 @@ namespace StarlitTides
                 float t = Mathf.Clamp01(burstT);
                 burst.transform.position = new Vector3(p.x, AbilitySystem.WaterHeight(p), p.z);
                 burst.transform.localScale = Vector3.one * Mathf.Lerp(1f, Radius * 2f, EaseOut(t));
-                mat.SetFloat("_Fade", Mathf.Pow(1f - t, 1.5f));
+                mat.SetFloat(AbilitySystem.FadeId, Mathf.Pow(1f - t, 1.5f));
                 light.intensity = 7f * (1f - t);
                 if (burstT >= 1f) { burstT = -1f; burst.SetActive(false); }
             }
@@ -151,6 +151,7 @@ namespace StarlitTides
         readonly List<Wisp> wisps = new List<Wisp>();
         readonly List<LineRenderer> threads = new List<LineRenderer>();
         readonly Dictionary<Obstacle, float> threadHits = new Dictionary<Obstacle, float>();
+        readonly List<Obstacle> targets = new List<Obstacle>();
         Material threadMat;
         float angle;
 
@@ -201,7 +202,7 @@ namespace StarlitTides
                 bool ready = w.recharge <= 0f;
                 float charge = ready ? 1f : 1f - Mathf.Clamp01(w.recharge / cooldown);
                 w.go.transform.localScale = Vector3.one * Mathf.Lerp(0.26f, 0.5f, ready ? 1f : charge * 0.6f);
-                w.mat.SetFloat("_Fade", ready ? 1f : 0.3f);
+                w.mat.SetFloat(AbilitySystem.FadeId, ready ? 1f : 0.3f);
                 w.light.intensity = ready ? 1.6f : 0.35f;
 
                 if (playing && ready && AbilitySystem.StunAround(p, 1.1f, stun) > 0)
@@ -246,7 +247,7 @@ namespace StarlitTides
                 line.widthMultiplier = live ? 0.09f : 0.03f;
                 if (!playing || !live) continue;
 
-                var targets = new List<Obstacle>();
+                targets.Clear();
                 foreach (DriftingObject thing in DriftingObject.Active)
                 {
                     Obstacle o = thing as Obstacle;
@@ -302,6 +303,7 @@ namespace StarlitTides
         float dir = 1f;
         float rippleTimer;
         readonly HashSet<Obstacle> hit = new HashSet<Obstacle>();
+        readonly List<Obstacle> targets = new List<Obstacle>();
 
         float Width { get { return R(2.2f, 2.5f, 2.8f, 3.1f, 3.5f) * (Evolved ? 1.3f : 1f); } }
 
@@ -331,14 +333,14 @@ namespace StarlitTides
                 beam2.transform.localScale = new Vector3(Width, Height, Depth);
             }
             float fade = Mathf.Sqrt(Mathf.Sin(t * Mathf.PI));
-            mat.SetFloat("_Fade", fade);
+            mat.SetFloat(AbilitySystem.FadeId, fade);
             light.intensity = 4f * fade;
             light.transform.position = c + Vector3.up * 3f;
 
             if (playing)
             {
                 float stun = R(2f, 2.2f, 2.5f, 2.8f, 3f);
-                var targets = new List<Obstacle>();
+                targets.Clear();
                 foreach (DriftingObject thing in DriftingObject.Active)
                 {
                     Obstacle o = thing as Obstacle;
@@ -556,7 +558,7 @@ namespace StarlitTides
                 m.go.transform.position = new Vector3(m.pos.x, AbilitySystem.WaterHeight(m.pos) + 0.25f, m.pos.z);
                 m.go.transform.localScale = Vector3.one * (Evolved ? 0.65f : 0.45f) * pulse;
                 float fade = 1f - Mathf.Clamp01((m.age - (life - 0.6f)) / 0.6f);
-                m.mat.SetFloat("_Fade", fade * Mathf.Clamp01(m.age / 0.1f));
+                m.mat.SetFloat(AbilitySystem.FadeId, fade * Mathf.Clamp01(m.age / 0.1f));
                 if (playing && m.age < life) AbilitySystem.StunAround(m.pos, radius, stun, m.hit);
             }
         }
@@ -674,7 +676,7 @@ namespace StarlitTides
             go.SetActive(true);
             go.transform.position = at;
             go.transform.localScale = Vector3.one * Mathf.Max(0.01f, scale);
-            m.SetFloat("_Fade", fade);
+            m.SetFloat(AbilitySystem.FadeId, fade);
         }
 
         public override bool TryBlock(Obstacle obstacle)

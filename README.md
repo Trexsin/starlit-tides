@@ -27,6 +27,7 @@ On first launch the game measures your machine and picks a 3D resolution and qua
 | Photo mode | P | Select |
 | Pick a level-up card | Click, 1 / 2 / 3, or arrows + Enter | D-pad + A / Cross |
 | Skip the intro | Space, Enter or Esc | A or Start |
+| Open the harbour (main menu) | H | X / Square |
 
 The dash makes you briefly untouchable but takes 2.5 seconds to recharge. Menus work with the mouse, keyboard or a gamepad.
 

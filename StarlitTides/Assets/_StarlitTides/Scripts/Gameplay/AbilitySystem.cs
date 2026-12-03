@@ -160,8 +160,22 @@ namespace StarlitTides
         /// 'already' (optional) skips creatures this effect has hit before. Returns how many were stunned.</summary>
         public static int StunAround(Vector3 centre, float radius, float seconds, HashSet<Obstacle> already = null)
         {
+            // Reuse one list (Glow Trail calls this for every plankton spot, every frame);
+            // a stun that sets off another StunAround gets a list of its own.
+            bool owned = !stunListBusy;
+            List<Obstacle> hits = owned ? stunList : new List<Obstacle>();
+            if (owned) { hits.Clear(); stunListBusy = true; }
+            try { return StunAll(hits, centre, radius, seconds, already); }
+            finally { if (owned) { hits.Clear(); stunListBusy = false; } }
+        }
+
+        public static readonly int FadeId = Shader.PropertyToID("_Fade");
+        static readonly List<Obstacle> stunList = new List<Obstacle>();
+        static bool stunListBusy;
+
+        static int StunAll(List<Obstacle> hits, Vector3 centre, float radius, float seconds, HashSet<Obstacle> already)
+        {
             int count = 0;
-            var hits = new List<Obstacle>();
             foreach (DriftingObject thing in DriftingObject.Active)
             {
                 Obstacle o = thing as Obstacle;

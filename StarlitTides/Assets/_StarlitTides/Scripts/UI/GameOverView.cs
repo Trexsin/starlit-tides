@@ -25,6 +25,22 @@ namespace StarlitTides
         void Awake()
         {
             submitButton.onClick.AddListener(Submit);
+            // Only the characters the leaderboard accepts (letters, numbers, space, _ . -).
+            nameInput.onValidateInput = (text, index, c) => NameChar(c) ? c : '\0';
+        }
+
+        static bool NameChar(char c)
+        {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '.' || c == '-';
+        }
+
+        // A saved name from before the filter may hold other characters: drop them.
+        static string CleanName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            StringBuilder s = new StringBuilder(name.Length);
+            foreach (char c in name) if (NameChar(c)) s.Append(c);
+            return s.ToString();
         }
 
         void Update()
@@ -66,7 +82,7 @@ namespace StarlitTides
 
             submitted = false;
             submitting = false;
-            nameInput.text = scores.PlayerName;
+            nameInput.text = CleanName(scores.PlayerName);
             statusText.text = "";
             topScoresText.text = "Loading...";
             RefreshTopScores();
