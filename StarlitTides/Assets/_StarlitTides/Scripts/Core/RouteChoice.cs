@@ -73,7 +73,7 @@ namespace StarlitTides
         void HandleRunStarted()
         {
             pending = false;
-            keepsakePending = Harbour.Level(Harbour.KeepsakeId) > 0;
+            keepsakePending = Harbour.Level(Harbour.KeepsakeId) > 0 && !DailyVoyage.IsDailyRun;
         }
 
         void Update()

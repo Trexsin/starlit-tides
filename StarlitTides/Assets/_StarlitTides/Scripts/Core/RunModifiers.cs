@@ -18,7 +18,7 @@
 //   PearlMul                         Pearls.Earn
 //
 // Everything goes back to neutral when a run starts (GameManager.StartRun);
-// harbour upgrades and the chosen route are added back on every reset.
+// harbour upgrades, the Tide Pact and the chosen route are added back on every reset.
 
 namespace StarlitTides
 {
@@ -66,6 +66,7 @@ namespace StarlitTides
             NearMissLight = 0f;
             PearlMul = 1f;
             Harbour.Apply();
+            TidePact.Apply();
             RouteChoice.ApplyCurrent();
         }
     }

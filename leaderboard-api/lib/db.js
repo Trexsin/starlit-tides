@@ -32,7 +32,12 @@ export function ensureSchema() {
           client_hash CHAR(16)     NOT NULL DEFAULT '',
           created_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
         )`;
+      // Columns added later: zone reached, Tide Pact level, daily seed (0 = normal run).
+      await sql`ALTER TABLE scores ADD COLUMN IF NOT EXISTS zone  SMALLINT NOT NULL DEFAULT 0`;
+      await sql`ALTER TABLE scores ADD COLUMN IF NOT EXISTS pact  SMALLINT NOT NULL DEFAULT 0`;
+      await sql`ALTER TABLE scores ADD COLUMN IF NOT EXISTS daily INTEGER  NOT NULL DEFAULT 0`;
       await sql`CREATE INDEX IF NOT EXISTS scores_score_idx ON scores (score DESC, created_at ASC)`;
+      await sql`CREATE INDEX IF NOT EXISTS scores_daily_idx ON scores (daily, score DESC, created_at ASC)`;
       await sql`CREATE INDEX IF NOT EXISTS scores_client_time_idx ON scores (client_hash, created_at)`;
     })().catch((err) => {
       schemaReady = null; // retry on the next request

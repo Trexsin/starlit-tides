@@ -14,14 +14,15 @@ The game never connects to the database directly. A database password inside a g
 
 | Method | Path | Body / query | Response |
 |---|---|---|---|
-| `GET` | `/api/scores?limit=10` | `limit` 1–50 | `{ "scores": [ { "rank", "name", "score", "orbs", "distance", "created_at" } ] }` |
-| `POST` | `/api/scores` | `{ "name", "score", "orbs", "distance", "duration", "version" }` | `201 { "id", "rank", "score" }` |
+| `GET` | `/api/scores?limit=10&daily=20261204` | `limit` 1–50; `daily` (optional) a daily voyage's UTC date, otherwise the main board | `{ "scores": [ { "rank", "name", "score", "orbs", "distance", "zone", "pact", "created_at" } ] }` |
+| `POST` | `/api/scores` | `{ "name", "score", "orbs", "distance", "duration", "version", "zone", "pact", "daily" }` (`zone` reached, Tide `pact` level 0–3, `daily` seed or 0) | `201 { "id", "rank", "score" }` (rank on that board) |
 | `GET` | `/api/health` | | `{ "ok": true, "database": true, "scores": 42 }` |
 
 **Validation** (`lib/validate.js`, unit-tested):
 - Names are 1–16 letters, numbers, spaces, `_` `.` or `-`.
 - Runs faster than the game's top speed are rejected.
-- Scores above what the run's distance and orbs could earn are rejected.
+- Scores above what the run's distance and orbs could earn (raised 25% per pact level) are rejected.
+- A daily score must be for yesterday, today or tomorrow (UTC).
 
 **Rate limit:** 10 submissions per 10 minutes per client. Clients are identified by a salted hash of their IP, and the raw IP is never stored.
 

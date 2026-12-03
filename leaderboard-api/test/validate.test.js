@@ -1,13 +1,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanName, validateSubmission, parseLimit } from '../lib/validate.js';
+import { cleanName, validateSubmission, parseLimit, parseDaily, parseDailyBoard } from '../lib/validate.js';
 
 const good = { name: 'Mira', score: 4210, orbs: 37, distance: 1650, duration: 142, version: '1.0' };
 
 test('accepts a normal run', () => {
   const r = validateSubmission(good);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.value, good);
+  assert.deepEqual(r.value, { ...good, zone: 0, pact: 0, daily: 0 });
+});
+
+const now = new Date(Date.UTC(2026, 11, 4, 12));
+
+test('accepts zone, pact and a current daily seed', () => {
+  const r = validateSubmission({ ...good, zone: 3, pact: 2, daily: 20261204 }, now);
+  assert.equal(r.ok, true);
+  assert.equal(r.value.zone, 3);
+  assert.equal(r.value.pact, 2);
+  assert.equal(r.value.daily, 20261204);
+});
+
+test('daily seeds', () => {
+  assert.equal(parseDaily(20261203, now), 20261203);   // yesterday (crossed midnight)
+  assert.equal(parseDaily(20261205, now), 20261205);   // tomorrow (clock ahead)
+  assert.ok(Number.isNaN(parseDaily(20261201, now)));  // too old
+  assert.ok(Number.isNaN(parseDaily(20261340, now)));  // not a date
+  assert.equal(parseDaily(undefined, now), 0);
+  assert.equal(parseDailyBoard('20250101'), 20250101); // old boards stay readable
+  assert.equal(parseDailyBoard('junk'), 0);
+});
+
+test('rejects bad zone and pact', () => {
+  assert.equal(validateSubmission({ ...good, pact: 4 }).ok, false);
+  assert.equal(validateSubmission({ ...good, zone: -1 }).ok, false);
+  assert.equal(validateSubmission({ ...good, daily: 20200101 }).ok, false);
+});
+
+test('pact raises the score ceiling', () => {
+  const run = { ...good, score: 120_000, orbs: 10, distance: 1000, duration: 600 };
+  assert.equal(validateSubmission(run).ok, false);
+  assert.equal(validateSubmission({ ...run, pact: 3 }).ok, true);
 });
 
 test('accepts numeric strings', () => {

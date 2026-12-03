@@ -8,7 +8,7 @@
 //
 // Usage (for example on the Game Over screen):
 //   LeaderboardClient.Instance.SubmitScore("Mira", OnSubmitted);
-//   LeaderboardClient.Instance.FetchTop(10, OnTopScores);
+//   LeaderboardClient.Instance.FetchTop(10, 0, OnTopScores);   // 0 = main board, else a daily seed
 //
 // Requests run in the background (coroutines). If there's no internet the
 // game keeps working and only the online board is skipped.
@@ -40,12 +40,14 @@ namespace StarlitTides
             public int score;
             public int orbs;
             public int distance;
+            public int zone;
+            public int pact;
             public string created_at;
         }
 
         // JsonUtility can't read a bare list, so the API wraps it: { "scores": [ ... ] }
         [Serializable] class EntryList { public Entry[] scores; }
-        [Serializable] class SubmitBody { public string name; public int score; public int orbs; public int distance; public int duration; public string version; }
+        [Serializable] class SubmitBody { public string name; public int score; public int orbs; public int distance; public int duration; public string version; public int zone; public int pact; public int daily; }
         [Serializable] class SubmitReply { public int rank; public int score; }
         [Serializable] class ErrorReply { public string error; }
 
@@ -99,24 +101,28 @@ namespace StarlitTides
             body.distance = distance;
             body.duration = durationSeconds;
             body.version = gameVersion;
+            // The run that just ended: zone reached (1-based), pact level, daily seed (0 = normal run).
+            body.zone = VoyageDirector.Instance != null ? VoyageDirector.Instance.Stage + 1 : 0;
+            body.pact = TidePact.RunLevel;
+            body.daily = DailyVoyage.RunSeed;
 
             StartCoroutine(PostScore(JsonUtility.ToJson(body), onDone));
         }
 
         // Downloads the best scores. onDone gets: success, list of entries, error message.
-        public void FetchTop(int limit, Action<bool, List<Entry>, string> onDone)
+        public void FetchTop(int limit, int daily, Action<bool, List<Entry>, string> onDone)
         {
             if (!IsConfigured)
             {
                 if (onDone != null) onDone(false, new List<Entry>(), "Leaderboard address not set.");
                 return;
             }
-            StartCoroutine(GetTopScores(Mathf.Clamp(limit, 1, 50), onDone));
+            StartCoroutine(GetTopScores(Mathf.Clamp(limit, 1, 50), daily, onDone));
         }
 
-        IEnumerator GetTopScores(int limit, Action<bool, List<Entry>, string> onDone)
+        IEnumerator GetTopScores(int limit, int daily, Action<bool, List<Entry>, string> onDone)
         {
-            using (UnityWebRequest request = UnityWebRequest.Get(baseUrl + "/api/scores?limit=" + limit))
+            using (UnityWebRequest request = UnityWebRequest.Get(baseUrl + "/api/scores?limit=" + limit + (daily != 0 ? "&daily=" + daily : "")))
             {
                 request.timeout = timeoutSeconds;
                 yield return request.SendWebRequest();

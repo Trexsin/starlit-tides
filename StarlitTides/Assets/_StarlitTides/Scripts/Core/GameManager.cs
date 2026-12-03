@@ -113,6 +113,8 @@ namespace StarlitTides
             RunTime = 0f;
             Time.timeScale = 1f;
             // Fresh random streams and neutral modifiers before anything reacts to the new run.
+            DailyVoyage.BeginRun();
+            TidePact.BeginRun();
             GameRandom.BeginRun();
             RouteChoice.Clear();
             Pearls.BeginRun();

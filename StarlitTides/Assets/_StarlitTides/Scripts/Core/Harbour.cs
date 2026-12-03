@@ -2,7 +2,7 @@
 //
 // Levels are stored in PlayerPrefs ("ST_Harbour_<id>"). Apply() runs at the end
 // of every RunModifiers.Reset, before cards and the route add theirs, so the
-// upgrades hold for the whole run. Keepsake is applied by RouteChoice when a
+// upgrades hold for the whole run (not on a Daily Voyage). Keepsake is applied by RouteChoice when a
 // run starts (it needs the run's cards to be cleared first).
 
 using System;
@@ -86,6 +86,7 @@ namespace StarlitTides
 
         public static void Apply()
         {
+            if (DailyVoyage.IsDailyRun) return;   // daily runs are comparable
             foreach (Upgrade u in All)
             {
                 int l = Level(u);

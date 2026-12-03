@@ -202,6 +202,20 @@ The **Harbour** button at the top right of the main menu (or H) opens the upgrad
 | Keepsake | start every run with a random blessing | 12 |
 | Pearl Diver | +25% pearls | 6 / 12 |
 
+### Tide Pact (`TidePact`)
+
+Three vows in the harbour panel (keys 6–8). Each one makes the sea harder and adds 25% score and 25% pearls; the number of vows is the pact level shown on the Game Over screen and the leaderboard. Vows stay on until turned off.
+
+| Vow | Effect |
+| --- | --- |
+| Hungry Sea | one more creature may strike at once |
+| Thin Wick | light fades 25% faster |
+| Short Warning | 30% less warning before attacks |
+
+### Daily Voyage (`DailyVoyage`)
+
+Switched on in the harbour panel (D). Every run that day uses the UTC date as its seed, so spawns, encounters, power-ups, card offers and routes are the same for everyone. Harbour upgrades (and Keepsake) are left out so runs compare fairly; vows still count. The Game Over board shows that day's scores.
+
 ## Light economy
 
 Orbs arrive one at a time in chains, followed by a calm break. Each orb is placed sideways from the previous one at a fraction of the distance the boat can actually steer in the gap (`orbReach`), so every orb is reachable but later zones demand committed steering.

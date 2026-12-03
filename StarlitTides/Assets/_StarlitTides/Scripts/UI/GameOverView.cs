@@ -56,6 +56,8 @@ namespace StarlitTides
             s.AppendLine("<color=#7FE8FF>TIME</color><pos=55%>" + (run.seconds / 60) + ":" + (run.seconds % 60).ToString("00"));
             s.AppendLine("<color=#7FE8FF>BEST COMBO</color><pos=55%>" + run.bestCombo);
             s.AppendLine("<color=#7FE8FF>NEAR MISSES</color><pos=55%>" + run.nearMisses);
+            if (DailyVoyage.IsDailyRun || TidePact.RunLevel > 0)
+                s.AppendLine("<color=#7FE8FF>VOYAGE</color><pos=55%>" + (DailyVoyage.IsDailyRun ? "Daily " + DailyVoyage.Label(DailyVoyage.RunSeed) : "Open sea") + (TidePact.RunLevel > 0 ? "  <color=#FF8C73>Pact " + TidePact.RunLevel + "</color>" : ""));
             s.AppendLine("<color=#F2E6FF>PEARLS</color><pos=55%>+" + Pearls.RunEarned + "   <size=75%><color=#8FA3C7>" + Pearls.Total + " in the harbour</color></size>");
             statsText.enableAutoSizing = true;
             statsText.fontSizeMax = 34f;
@@ -78,7 +80,7 @@ namespace StarlitTides
                 topScoresText.text = "(leaderboard not set up)";
                 return;
             }
-            client.FetchTop(10, ShowTopScores);
+            client.FetchTop(10, DailyVoyage.RunSeed, ShowTopScores);
         }
 
         void ShowTopScores(bool ok, List<LeaderboardClient.Entry> entries, string error)
@@ -94,8 +96,9 @@ namespace StarlitTides
                 return;
             }
             StringBuilder s = new StringBuilder();
+            if (DailyVoyage.IsDailyRun) s.AppendLine("<color=#FFD27A>DAILY VOYAGE " + DailyVoyage.Label(DailyVoyage.RunSeed) + "</color>");
             foreach (LeaderboardClient.Entry e in entries)
-                s.AppendLine("<color=#8FA3C7>" + e.rank + ".</color>  " + e.name + "<pos=75%>" + e.score.ToString("N0"));
+                s.AppendLine("<color=#8FA3C7>" + e.rank + ".</color>  " + e.name + (e.pact > 0 ? "  <size=70%><color=#FF8C73>PACT " + e.pact + "</color></size>" : "") + "<pos=75%>" + e.score.ToString("N0"));
             topScoresText.text = s.ToString();
         }
 

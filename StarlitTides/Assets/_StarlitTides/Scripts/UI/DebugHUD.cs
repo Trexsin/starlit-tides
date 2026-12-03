@@ -77,7 +77,7 @@ namespace StarlitTides
         {
             LeaderboardClient client = LeaderboardClient.Instance;
             if (client == null) return;
-            client.FetchTop(10, (ok, entries, error) =>
+            client.FetchTop(10, 0, (ok, entries, error) =>
             {
                 if (ok) topScores = entries;
                 else leaderboardStatus = error;
