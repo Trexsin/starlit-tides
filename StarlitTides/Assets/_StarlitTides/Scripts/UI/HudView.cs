@@ -123,6 +123,13 @@ namespace StarlitTides
             popupTime = Time.unscaledTime;
         }
 
+        /// <summary>A minor popup: shown only if no other message went up in the last 'quiet' seconds.</summary>
+        public void PopupIfQuiet(string message, float quiet = 3f)
+        {
+            if (Time.unscaledTime - popupTime < quiet) return;
+            Popup(message);
+        }
+
         void Update()
         {
             UpdateLightMeter();
@@ -195,10 +202,14 @@ namespace StarlitTides
 
         void UpdateMessages()
         {
+            // Centre-screen text gives way to the level-up cards.
+            GameManager game = GameManager.Instance;
+            float centre = game != null && game.State == GameState.LevelUp ? 0f : 1f;
+
             // Pop-ups: fade in fast, hold, fade out.
             float age = Time.unscaledTime - popupTime;
             float alpha = age < 0.15f ? age / 0.15f : 1f - Mathf.Clamp01((age - 1.4f) / 0.5f);
-            popupText.alpha = Mathf.Clamp01(alpha);
+            popupText.alpha = Mathf.Clamp01(alpha) * centre;
             popupText.transform.localScale = Vector3.one * (1f + Mathf.Max(0f, 0.15f - age) * 2f);
 
             string weather = WeatherManager.Instance != null ? WeatherManager.Instance.Current.ToString() : "";
@@ -209,9 +220,9 @@ namespace StarlitTides
             {
                 float b = Time.unscaledTime - bannerStart;
                 float a = b < 0.4f ? b / 0.4f : 1f - Mathf.Clamp01((b - bannerTime) / 0.8f);
-                zoneTitle.alpha = Mathf.Clamp01(a);
+                zoneTitle.alpha = Mathf.Clamp01(a) * centre;
                 zoneTitle.transform.localScale = Vector3.one * (1f + Mathf.Max(0f, 0.4f - b) * 0.25f);
-                if (zoneSubtitle != null) zoneSubtitle.alpha = Mathf.Clamp01(a) * 0.9f;
+                if (zoneSubtitle != null) zoneSubtitle.alpha = Mathf.Clamp01(a) * 0.9f * centre;
             }
             BoatController boat = BoatController.Instance;
             string dash = boat != null && boat.DashCooldown01 >= 1f ? "DASH READY" : "dash...";

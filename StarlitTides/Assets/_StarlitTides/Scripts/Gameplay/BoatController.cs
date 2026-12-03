@@ -9,6 +9,16 @@
 //   shader (OceanController), so the boat rides the waves you can see.
 // - Banking: the boat leans into turns like a real boat.
 // - Collisions: orbs and obstacles have trigger colliders that call OnTriggerEnter.
+// - Rough sea (WeatherManager): real small boats get harder to steer in wind and
+//   waves, and the game copies the three main reasons:
+//     leeway     - wind pushes the hull sideways, in gusts, so you must hold
+//                  some steering against it; the boat heels and crabs into it
+//     wave slide - on a sloping wave face gravity pulls the boat downhill
+//                  (sideways and forward/back), so big waves shove it about
+//     lost grip  - in steep waves the rudder works in disturbed water (wave
+//                  orbital motion, crests lifting the stern), so the boat
+//                  answers the helm more slowly and tops out a little lower.
+//                  The steeper the face under the boat, the worse it gets.
 
 using System;
 using System.Collections;
@@ -23,6 +33,8 @@ namespace StarlitTides
 
         public static event Action OnDash;
         public static event Action<Obstacle> OnHit;
+        /// <summary>Asked before a hit lands; return true to block it (the Bubble Shield).</summary>
+        public static Func<Obstacle, bool> BlockHit;
 
         [Header("Steering")]
         public float lateralSpeed = 15f;     // left/right
@@ -51,6 +63,18 @@ namespace StarlitTides
         public float pitchFromSpeed = 4f;
         public float tiltFollow = 6f;        // how fast the boat follows the wave slope
 
+        [Header("Rough sea")]
+        [Tooltip("Sideways drift (m/s) from a full-strength gust of wind.")]
+        public float windPush = 4.5f;
+        [Tooltip("Sideways push (m/s) per unit of wave slope: the boat slides down wave faces.")]
+        public float waveSlide = 16f;
+        [Tooltip("Share of the steering response lost in the roughest sea, on a steep face.")]
+        [Range(0f, 1f)] public float roughGripLoss = 0.65f;
+        [Tooltip("Share of the top steering speed lost in the roughest sea.")]
+        [Range(0f, 1f)] public float roughSpeedLoss = 0.18f;
+        [Tooltip("Heel (degrees) in a full gust.")]
+        public float windHeel = 9f;
+
         [Header("References")]
         public LightMeter lightMeter;
         public Transform visual;             // the model that tilts and leans
@@ -64,11 +88,18 @@ namespace StarlitTides
         /// <summary>1 right after a forward dash, fading to 0: a short burst of extra speed.</summary>
         public float Surge { get; private set; }
         public bool IsInvulnerable { get { return Time.time < invulnerableUntil; } }
+        /// <summary>1 on a calm sea, down to ~0.75 in a storm: the share of the boat's sideways reach left.</summary>
+        public float Handling { get; private set; } = 1f;
+        /// <summary>The current sideways (and forward/back) push of wind and waves, m/s.</summary>
+        public Vector3 SeaDrift { get { return seaDrift; } }
         // 0 right after a dash, 1 when the dash is ready again.
-        public float DashCooldown01 { get { return Mathf.Clamp01((Time.time - lastDashTime) / dashCooldown); } }
+        public float DashCooldown01 { get { return Mathf.Clamp01((Time.time - lastDashTime) / DashCooldown); } }
+        /// <summary>Seconds between dashes right now (run modifiers included).</summary>
+        public float DashCooldown { get { return dashCooldown * RunModifiers.DashCooldownMul; } }
 
         Vector3 velocity;
         Vector3 externalVelocity;
+        Vector3 seaDrift;
         Vector3 dashDirection;
         float dashEndTime = -10f;
         float lastDashTime = -10f;
@@ -108,7 +139,7 @@ namespace StarlitTides
             Surge = Mathf.MoveTowards(Surge, 0f, Time.deltaTime * 1.4f);
 
             TryDash(input);
-            Steer(input);
+            Steer(input, canSteer);
             FloatAndTilt();
             BlinkWhileInvulnerable();
         }
@@ -116,7 +147,7 @@ namespace StarlitTides
         void TryDash(Vector2 input)
         {
             if (StarlitInput.Instance == null || !StarlitInput.Instance.DashPressed) return;
-            if (Time.time - lastDashTime < dashCooldown) return;
+            if (Time.time - lastDashTime < DashCooldown) return;
 
             // Dash the way the player is steering: left, right, forward, or diagonally.
             // With no input, dash sideways the way we're already moving (or right if still).
@@ -136,7 +167,7 @@ namespace StarlitTides
             if (dashDirection.z > 0.4f) Surge = 1f;
             lastDashTime = Time.time;
             dashEndTime = Time.time + dashDuration;
-            invulnerableUntil = Mathf.Max(invulnerableUntil, Time.time + dashInvulnerability);
+            invulnerableUntil = Mathf.Max(invulnerableUntil, Time.time + dashInvulnerability + RunModifiers.DashInvulnAdd);
             if (OnDash != null) OnDash();
         }
 
@@ -147,15 +178,36 @@ namespace StarlitTides
             externalVelocity += push;
         }
 
-        void Steer(Vector2 input)
+        void Steer(Vector2 input, bool canSteer)
         {
             float dt = Time.deltaTime;
 
             // Faster tides (later zones) get a little more steering, so the game stays fair.
             float tide = OceanController.Instance != null ? OceanController.Instance.tideSpeed : 8f;
             float steerBoost = 1f + Mathf.Clamp01((tide - 8f) / 14f) * 0.3f;
-            Vector3 targetVelocity = new Vector3(input.x * lateralSpeed * steerBoost, 0f, input.y * forwardSpeed);
-            float response = acceleration;
+
+            // Wind and waves: less grip on the helm, a little less top speed, and a push to fight.
+            WeatherManager weather = WeatherManager.Instance;
+            float rough = weather != null ? weather.Roughness : 0f;
+            float wind = weather != null && canSteer ? weather.WindLateral : 0f;
+            Vector3 slope = Vector3.zero;
+            OceanController ocean = OceanController.Instance;
+            if (ocean != null) { Vector3 n = ocean.GetWaterNormal(transform.position); slope = new Vector3(n.x, 0f, n.z); }
+            float steep = Mathf.Clamp01(slope.magnitude / 0.3f);
+            float grip = 1f - roughGripLoss * rough * (0.45f + 0.55f * steep);
+            float topSpeed = 1f - roughSpeedLoss * rough;
+            Handling = Mathf.Lerp(Handling, topSpeed - 0.1f * rough, 1f - Mathf.Exp(-dt));
+
+            Vector3 wantDrift = Vector3.zero;
+            if (canSteer)
+            {
+                wantDrift.x = wind * windPush + slope.x * waveSlide * (0.25f + rough);
+                wantDrift.z = slope.z * waveSlide * 0.4f * (0.25f + rough);
+            }
+            seaDrift = Vector3.Lerp(seaDrift, wantDrift, 1f - Mathf.Exp(-2.5f * dt));
+
+            Vector3 targetVelocity = new Vector3(input.x * lateralSpeed * steerBoost * topSpeed, 0f, input.y * forwardSpeed * topSpeed);
+            float response = acceleration * grip;
             if (IsDashing)
             {
                 targetVelocity = dashDirection * dashSpeed;
@@ -170,7 +222,7 @@ namespace StarlitTides
             Vector2 laneZ = PlayArea.LaneZ;
             float sideSpeed = velocity.x;
 
-            Vector3 position = transform.position + (velocity + externalVelocity) * dt;
+            Vector3 position = transform.position + (velocity + externalVelocity + seaDrift) * dt;
             externalVelocity *= Mathf.Exp(-2f * dt);
             position.x = SoftClamp(position.x, -halfWidth, halfWidth, ref velocity.x);
             position.z = SoftClamp(position.z, laneZ.x, laneZ.y, ref velocity.z);
@@ -217,6 +269,10 @@ namespace StarlitTides
             // Lean and turn into the movement.
             float roll = -velocity.x / lateralSpeed * bankAngle;
             float yaw = velocity.x / lateralSpeed * turnAngle;
+            // Heeling away from the wind and crabbing into it (leeway).
+            float gust = windPush > 0f ? seaDrift.x / windPush : 0f;
+            roll -= Mathf.Clamp(gust, -1.3f, 1.3f) * windHeel;
+            yaw -= Mathf.Clamp(gust, -1.3f, 1.3f) * windHeel * 0.5f;
             float pitch = -velocity.z / forwardSpeed * pitchFromSpeed;
             Quaternion lean = Quaternion.Euler(pitch, yaw, roll);
 
@@ -228,7 +284,7 @@ namespace StarlitTides
         {
             if (blinkRenderers == null) return;
 
-            bool fromDash = Time.time - lastDashTime <= dashInvulnerability;
+            bool fromDash = Time.time - lastDashTime <= dashInvulnerability + RunModifiers.DashInvulnAdd;
             bool blinking = IsInvulnerable && !IsDashing && !fromDash;
             bool visible = !blinking || Mathf.Repeat(Time.time * 12f, 1f) > 0.35f;
 
@@ -256,6 +312,17 @@ namespace StarlitTides
         {
             if (IsInvulnerable || obstacle.HasHitBoat) return;
 
+            if (BlockHit != null && BlockHit(obstacle))
+            {
+                // Blocked: no damage, a softer bounce, and a moment to get clear.
+                obstacle.MarkBlocked();
+                invulnerableUntil = Time.time + 0.6f;
+                Vector3 off = transform.position - obstacle.transform.position;
+                off.y = 0f;
+                velocity = off.normalized * 5f;
+                return;
+            }
+
             obstacle.OnBoatHit(this);
             invulnerableUntil = Time.time + hitInvulnerability;
 
@@ -264,7 +331,9 @@ namespace StarlitTides
             away.y = 0f;
             velocity = away.normalized * 8f;
 
-            if (lightMeter != null) lightMeter.Damage(obstacle.lightDamage);
+            float damage = obstacle.lightDamage * RunModifiers.DamageTakenMul;
+            if (obstacle.type == ObstacleType.SeaCreature || obstacle.type == ObstacleType.Jellyfish) damage *= RunModifiers.CreatureDamageMul;
+            if (lightMeter != null) lightMeter.Damage(damage);
             if (OnHit != null) OnHit(obstacle);
         }
 

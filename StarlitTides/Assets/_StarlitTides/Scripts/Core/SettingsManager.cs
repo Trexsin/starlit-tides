@@ -36,8 +36,11 @@ namespace StarlitTides
         public static readonly string[] ShadowNames = { "Off", "Low", "Medium", "High", "Ultra" };
         public static readonly string[] ReflectionNames = { "Low", "High", "Ultra" };
         public static readonly string[] ColorDepthNames = { "Standard", "High (less banding)" };
-        public static readonly string[] FrameRateNames = { "30 fps", "60 fps", "Match display", "Unlimited" };
-        public const int FrameRate30 = 0, FrameRate60 = 1, FrameRateMatch = 2, FrameRateUnlimited = 3;
+        // The choices stop at the display's refresh rate: faster frames are never
+        // seen (they only tear) but keep the GPU at full power. Any higher saved
+        // value loads as Match display.
+        public static readonly string[] FrameRateNames = { "30 fps", "60 fps", "Match display" };
+        public const int FrameRate30 = 0, FrameRate60 = 1, FrameRateMatch = 2;
 
         /// <summary>0 Off, 1 SMAA, 2 MSAA 2x, 3 MSAA 4x.</summary>
         public int AntiAliasing { get; private set; }
@@ -47,7 +50,7 @@ namespace StarlitTides
         public int Reflections { get; private set; }
         /// <summary>0 Standard (32-bit HDR), 1 High (64-bit HDR).</summary>
         public int ColorDepth { get; private set; }
-        /// <summary>FrameRate30 / FrameRate60 / FrameRateMatch / FrameRateUnlimited.</summary>
+        /// <summary>FrameRate30 / FrameRate60 / FrameRateMatch.</summary>
         public int FrameRate { get; private set; }
         /// <summary>Menus, pause and game over at 30 fps.</summary>
         public bool MenuLowFps { get; private set; }

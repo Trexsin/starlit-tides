@@ -38,7 +38,9 @@ namespace StarlitTides
 
         public bool StarburstActive { get { return starburstTimer > 0f; } }
         // 1 at the start of Starburst, 0 when it ends (for a UI timer).
-        public float StarburstTimeLeft01 { get { return Mathf.Clamp01(starburstTimer / starburstDuration); } }
+        public float StarburstTimeLeft01 { get { return Mathf.Clamp01(starburstTimer / StarburstDuration); } }
+        /// <summary>How long Starburst lasts right now (run modifiers included).</summary>
+        public float StarburstDuration { get { return starburstDuration + RunModifiers.StarburstAdd; } }
 
         float goldenTimer;
         float whiteTimer;
@@ -93,7 +95,7 @@ namespace StarlitTides
                 goldenTimer -= Time.deltaTime;
                 if (goldenTimer <= 0f)
                 {
-                    goldenTimer = UnityEngine.Random.Range(goldenStarInterval.x, goldenStarInterval.y);
+                    goldenTimer = GameRandom.Power.Range(goldenStarInterval.x, goldenStarInterval.y) * RunModifiers.GoldenStarMul;
                     LaunchStar(new Color(1f, 0.8f, 0.3f), true);
                 }
             }
@@ -136,13 +138,13 @@ namespace StarlitTides
             if (starPickupPrefab == null) return;
             if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
 
-            float x = UnityEngine.Random.Range(-5f, 5f);
+            float x = GameRandom.Power.Range(-5f, 5f);
             PoolManager.Spawn(starPickupPrefab, new Vector3(x, 0f, pickupSpawnZ), Quaternion.identity);
         }
 
         public void StartStarburst(Vector3 position)
         {
-            starburstTimer = starburstDuration;
+            starburstTimer = StarburstDuration;
             if (ScoreManager.Instance != null) ScoreManager.Instance.powerUpMultiplier = scoreMultiplier;
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(starburstBurstVfx, position);
             if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.25f, 0.4f);

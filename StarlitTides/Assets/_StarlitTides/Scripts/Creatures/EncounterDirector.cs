@@ -4,20 +4,31 @@
 // animals into the lane), creatures come as encounters, one at a time, chosen
 // from the current zone's list (VoyageDirector), with calm gaps between them:
 //
-//   BowRiders       two dolphins ride beside the boat (harmless company)
-//   JellyBloom      a field of moon jellies, all drifting on one current, with gaps
-//   LionsMane       one or two big lion's mane jellies drifting through
-//   TurtleSurfacing sea turtles crossing below the surface, coming up to breathe
-//   DolphinPod      a pod porpoising across the lane in a staggered line
-//   MantaGlide      one or two manta rays gliding across (they may breach)
-//   OrcaHunt        a pod stalks (fins only), then charges across at burst speed
-//   OrcaWaveWash    a pod lines up, dives together, and a wave sweeps the lane
-//   HumpbackLunge   a bubble-net ring glows, then a humpback lunges up through it
+// The creatures attack hit-and-run, each with a pattern based on the real
+// animal (SeaCreature.Hunting.cs, Jellyfish): 1 to 3 telegraphed attempts,
+// then they leave. The AttackDirector keeps attacks from piling up.
+//
+//   BowRiders       two dolphins ride the bow wave, then one leap each across
+//                   your path (gentle: Lantern Bay's teachers)
+//   JellyBloom      a field of moon jellies drifting on one current; a jelly
+//                   you pass close to pulses once and stings
+//   LionsMane       a lion's mane slows as it nears and drops its tentacle net
+//   TurtleSurfacing turtles surface to breathe in your path (bubbles first)
+//   DolphinPod      a pod porpoises across the lane ahead, timed to your path
+//   MantaGlide      a manta's shadow slides into your path; it breaches and
+//                   belly-flops on the marked spot
+//   OrcaHunt        a pod circles ahead (carousel) and takes turns to ram;
+//                   later on, tail slaps too
+//   OrcaWaveWash    a pod lines up, dives together, and a wave shoves the boat
+//                   toward the nearest rock
+//   HumpbackLunge   a bubble net appears ahead where you're heading; the whale
+//                   lunges up through it as you arrive
 //   GiantWhale      the giant glowing whale event (WhaleEvent)
 //
 // The first encounter of a zone is always that zone's signature creature on its
-// own (teach), the rest are picked by weight (test). Big encounters thin out
-// the filler rocks and logs (DifficultyManager.FillerScale).
+// own (teach), the rest are picked by weight (test). An encounter lasts until
+// its hunters have used their strikes and left. Big encounters thin out the
+// filler rocks and logs (DifficultyManager.FillerScale).
 
 using System.Collections;
 using System.Collections.Generic;
@@ -28,6 +39,8 @@ namespace StarlitTides
     public class EncounterDirector : MonoBehaviour
     {
         public static EncounterDirector Instance { get; private set; }
+        /// <summary>Raised when an encounter's creatures have all gone (the orb spawner answers with a reward chain).</summary>
+        public static event System.Action<EncounterKind> OnEncounterEnded;
 
         [Header("Creatures (life-size prefabs)")]
         public GameObject moonJelly;
@@ -58,6 +71,7 @@ namespace StarlitTides
         int lastStage = -1;
         int encountersThisZone;
         bool giantWhaleUsed;
+        readonly HashSet<string> tipsShown = new HashSet<string>();
 
         void Awake()
         {
@@ -96,11 +110,12 @@ namespace StarlitTides
             StopEncounter();
             lastStage = -1;
             giantWhaleUsed = false;
+            tipsShown.Clear();
         }
 
         void HandleState(GameState state)
         {
-            if (state != GameState.Playing && state != GameState.Paused) StopEncounter();
+            if (state != GameState.Playing && state != GameState.Paused && state != GameState.LevelUp) StopEncounter();
         }
 
         void StopEncounter()
@@ -140,7 +155,7 @@ namespace StarlitTides
         {
             float total = 0f;
             foreach (var e in list) if (Allowed(e.kind)) total += e.weight;
-            float roll = Random.value * total;
+            float roll = GameRandom.Encounter.Value * total;
             foreach (var e in list)
             {
                 if (!Allowed(e.kind)) continue;
@@ -178,18 +193,43 @@ namespace StarlitTides
             if (difficulty != null) difficulty.FillerScale = filler;
             if (routine != null) yield return routine;
             if (difficulty != null) difficulty.FillerScale = 1f;
-            timer = voyage.EncounterGap * Random.Range(0.85f, 1.2f);
+            if (OnEncounterEnded != null) OnEncounterEnded(kind);
+            timer = voyage.EncounterGap * GameRandom.Encounter.Range(0.85f, 1.2f) * RunModifiers.EncounterGapMul;
             CurrentEncounter = null;
             running = null;
         }
 
         // ------------------------------------------------------------------ helpers
 
+        // A short how-to line the first time each kind of hunt happens in a run.
+        void Tip(string text)
+        {
+            if (!tipsShown.Add(text)) return;
+            if (HudView.Instance != null) HudView.Instance.Popup(text);
+        }
+
         static float BoatX { get { return BoatController.Instance != null ? BoatController.Instance.transform.position.x : 0f; } }
         static float BoatZ { get { return BoatController.Instance != null ? BoatController.Instance.transform.position.z : 0f; } }
         static float Tide { get { return OceanController.Instance != null ? Mathf.Max(3f, OceanController.Instance.tideSpeed) : 8f; } }
         static float Lane { get { return PlayArea.ObstacleHalfWidth; } }
-        static float Side { get { return Random.value < 0.5f ? -1f : 1f; } }
+        static float Side { get { return GameRandom.Encounter.Value < 0.5f ? -1f : 1f; } }
+
+        static int Strikes { get { return AttackDirector.Instance != null ? AttackDirector.Instance.StrikesPerHunter : 2; } }
+        static float Telegraph { get { return AttackDirector.Instance != null ? AttackDirector.Instance.TelegraphTime : 1f; } }
+
+        // Waits until every creature of the encounter has gone (or the time runs out).
+        static IEnumerator WaitForPod<T>(List<T> pod, float maxSeconds) where T : Component
+        {
+            float end = Time.time + maxSeconds;
+            yield return new WaitForSeconds(1f);
+            while (Time.time < end)
+            {
+                bool any = false;
+                foreach (T c in pod) if (c != null && c.gameObject.activeInHierarchy) { any = true; break; }
+                if (!any) yield break;
+                yield return null;
+            }
+        }
 
         static T Spawn<T>(GameObject prefab, Vector3 position) where T : Component
         {
@@ -198,35 +238,31 @@ namespace StarlitTides
             return go != null ? go.GetComponent<T>() : null;
         }
 
-        // How much of the tide a creature must swim against so that, crossing the
-        // lane at 'speed' from 'x', it reaches the lane centre 'targetAhead' metres
-        // in front of the boat (the encounter happens where you are, not behind you).
-        static float HoldFor(float x, float z, float speed, float targetAhead)
-        {
-            float seconds = Mathf.Abs(x) / Mathf.Max(0.5f, speed);
-            float close = z - (BoatZ + targetAhead);
-            return Mathf.Clamp(1f - close / Mathf.Max(1f, Tide * seconds), 0f, 0.95f);
-        }
-
         // ------------------------------------------------------------------ encounters
 
         IEnumerator BowRiders()
         {
             float side = Side;
+            var pod = new List<SeaCreature>();
             for (int i = 0; i < 2; i++)
             {
-                Vector3 p = new Vector3(BoatX + side * (5f + i * 2f), 0f, BoatZ - 12f - i * 3f);
+                // They catch up from behind to ride the bow wave.
+                float s = i == 0 ? side : -side;
+                Vector3 p = new Vector3(BoatX + s * 9f, 0f, BoatZ - 14f - i * 4f);
                 SeaCreature d = Spawn<SeaCreature>(dolphin, p);
-                if (d != null) d.BeginBowRide(i == 0 ? side : -side, Random.Range(8f, 11f), 3f + i * 2.5f);
+                if (d == null) continue;
+                d.BeginBowRider(s, i);
+                pod.Add(d);
             }
+            Tip("Dolphins ride your bow. When one glows, steer off its ring!");
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.DolphinCall, new Vector3(BoatX + side * 5f, 0f, BoatZ), 0.8f);
-            yield return new WaitForSeconds(9f);
+            yield return WaitForPod(pod, 20f);
         }
 
         IEnumerator JellyBloom(VoyageDirector voyage)
         {
             // One current for the whole bloom, so the field (and its gaps) slide together.
-            float drift = Side * Random.Range(0.6f, 1.2f);
+            float drift = Side * GameRandom.Encounter.Range(0.6f, 1.2f);
             Vector3 current = new Vector3(drift, 0f, 0f);
             int count = Mathf.RoundToInt(Mathf.Lerp(18f, 30f, Mathf.Clamp01(voyage.Progress)));
             float depth = 16f;
@@ -237,106 +273,128 @@ namespace StarlitTides
             // One or two clear lanes through the bloom (shifted upstream the same way).
             int gaps = voyage.Progress < 0.6f ? 2 : 1;
             float[] gapX = new float[gaps];
-            for (int g = 0; g < gaps; g++) gapX[g] = Random.Range(-Lane * 0.7f, Lane * 0.7f) + upstream;
+            for (int g = 0; g < gaps; g++) gapX[g] = GameRandom.Encounter.Range(-Lane * 0.7f, Lane * 0.7f) + upstream;
             var placed = new List<Vector3>();
+            var bloom = new List<Jellyfish>();
             int tries = 0;
             while (placed.Count < count && tries++ < count * 12)
             {
-                Vector3 p = new Vector3(Random.Range(minX, maxX), 0f, spawnZ + Random.Range(0f, depth));
+                Vector3 p = new Vector3(GameRandom.Encounter.Range(minX, maxX), 0f, spawnZ + GameRandom.Encounter.Range(0f, depth));
                 bool ok = true;
                 foreach (float gx in gapX) if (Mathf.Abs(p.x - gx) < 3.2f) ok = false;
                 foreach (Vector3 q in placed) if ((q - p).sqrMagnitude < 2.2f * 2.2f) { ok = false; break; }
                 if (!ok) continue;
                 placed.Add(p);
                 Jellyfish j = Spawn<Jellyfish>(moonJelly, p);
-                if (j != null) j.BeginDrift(current);
+                if (j == null) continue;
+                j.BeginDrift(current);
+                j.BeginSting();
+                bloom.Add(j);
             }
-            yield return new WaitForSeconds(depth / Tide + 3f);
+            Tip("Jellies are drawn to your light. When one glows it darts at you: step aside!");
+            // The bloom is the encounter until it has drifted past the boat.
+            yield return WaitForPod(bloom, (spawnZ + 30f + depth) / Tide + 2f);
         }
 
         IEnumerator LionsManes(VoyageDirector voyage)
         {
             int count = voyage.Progress > 0.7f ? 2 : 1;
-            float drift = Side * Random.Range(0.3f, 0.8f);
+            float drift = 0f;
+            var group = new List<Jellyfish>();
             for (int i = 0; i < count; i++)
             {
-                Vector3 p = new Vector3(Random.Range(-Lane * 0.8f, Lane * 0.8f), 0f, spawnZ + i * 18f);
+                float side = i == 0 ? Side : -Mathf.Sign(group.Count > 0 ? group[0].transform.position.x : 1f);
+                Vector3 p = new Vector3(side * GameRandom.Encounter.Range(Lane * 0.35f, Lane * 0.7f), 0f, spawnZ + i * 10f);
                 Jellyfish j = Spawn<Jellyfish>(lionsMane, p);
-                if (j != null) j.BeginDrift(new Vector3(drift, 0f, 0f));
+                if (j == null) continue;
+                j.BeginDrift(new Vector3(drift, 0f, 0f));
+                j.BeginLash();
+                group.Add(j);
             }
-            yield return new WaitForSeconds(4f);
+            Tip("A lion's mane! Its glowing tentacles whip across the lane: steer off the line");
+            yield return WaitForPod(group, 30f);
         }
 
         IEnumerator Turtles(VoyageDirector voyage)
         {
-            int count = Random.Range(2, 4);
+            int count = voyage.Stage == 0 ? 1 : GameRandom.Encounter.Range(2, voyage.Progress > 0.6f ? 4 : 3);
+            var group = new List<SeaCreature>();
+            float side = Side;
             for (int i = 0; i < count; i++)
             {
-                float side = Side;
-                Vector3 p = new Vector3(side * Random.Range(Lane * 0.3f, Lane * 0.9f), 0f, spawnZ - 10f + i * 9f);
+                Vector3 p = new Vector3(Mathf.Clamp(BoatX + side * (6f + i * 3f), -Lane, Lane), 0f, BoatZ + 30f + i * 6f);
                 SeaCreature t = Spawn<SeaCreature>(turtle, p);
                 if (t == null) continue;
-                t.BeginCrossing(-side, Random.Range(0.4f, 0.8f));
-                t.BeginSurfacing(Random.Range(1f, 4f));
+                t.BeginSurfacer(side, i, Mathf.Max(2, Strikes));
+                group.Add(t);
+                side = -side;
             }
-            yield return new WaitForSeconds(5f);
+            Tip("A turtle is under your bow! When its bubbles boil, steer off them");
+            yield return WaitForPod(group, 30f);
         }
 
         IEnumerator DolphinPod(VoyageDirector voyage)
         {
-            int count = Random.Range(3, Mathf.RoundToInt(Mathf.Lerp(4f, 7f, Mathf.Clamp01(voyage.Progress))));
+            int count = GameRandom.Encounter.Range(3, Mathf.RoundToInt(Mathf.Lerp(4f, 7f, Mathf.Clamp01(voyage.Progress))));
             float side = Side;
-            float speed = Random.Range(7f, 9f);   // porpoising travel speed, ~25-32 km/h
+            int passes = Mathf.Min(2, Strikes);
+            var pod = new List<SeaCreature>();
             for (int i = 0; i < count; i++)
             {
+                // A staggered line out to one side, ahead of the boat.
                 float x = side * (Lane + 8f + i * 1.8f);
-                float ahead = 6f + i * 4.5f;
-                float z = BoatZ + ahead + Tide * (Mathf.Abs(x) / speed) * 0.7f;
+                float z = BoatZ + 26f + i * 4f;
                 SeaCreature d = Spawn<SeaCreature>(dolphin, new Vector3(x, 0f, z));
                 if (d == null) continue;
-                d.BeginCrossing(-side, speed, HoldFor(x, z, speed, ahead));
-                d.BeginPorpoising(i * 0.22f + Random.Range(0f, 0.1f), Random.Range(0.3f, 0.5f));
-                if (i == 0 && AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.DolphinCall, d.transform.position);
+                d.BeginPodPass(side, i, passes);
+                pod.Add(d);
             }
-            yield return new WaitForSeconds(6.5f);
+            Tip("A dolphin pod is crossing. Slip between the splashes!");
+            yield return WaitForPod(pod, 30f);
         }
 
         IEnumerator Mantas(VoyageDirector voyage)
         {
             int count = voyage.Progress > 0.6f ? 2 : 1;
+            var group = new List<SeaCreature>();
+            float side = Side;
             for (int i = 0; i < count; i++)
             {
-                float side = Side;
-                Spawn<SeaCreature>(manta, new Vector3(side * Random.Range(Lane * 0.5f, Lane), 0f, spawnZ + i * 14f));
+                SeaCreature m = Spawn<SeaCreature>(manta, new Vector3(side * (Lane + 4f), 0f, BoatZ + 40f + i * 10f));
+                if (m == null) continue;
+                m.BeginBreacher(side, Strikes);
+                group.Add(m);
+                side = -side;
             }
-            yield return new WaitForSeconds(5f);
+            Tip("A manta's shadow! It will breach and land on the ring");
+            yield return WaitForPod(group, 30f);
         }
 
         IEnumerator OrcaHunt(VoyageDirector voyage)
         {
-            int count = Random.Range(3, voyage.Progress > 0.8f ? 6 : 5);
+            int count = GameRandom.Encounter.Range(2, voyage.Progress > 0.8f ? 5 : 4);
             float side = Side;
-            float charge = Random.Range(11f, 13f);   // burst speed, ~40-47 km/h
             var pod = new List<SeaCreature>();
             for (int i = 0; i < count; i++)
             {
                 GameObject prefab = i == 0 ? orcaMale : orcaFemale;
-                float x = side * (Lane + 6f + (i % 2) * 2.5f);
-                float z = BoatZ + 30f + i * 8f;
-                SeaCreature o = Spawn<SeaCreature>(prefab, new Vector3(x, 0f, z));
+                float s = i % 2 == 0 ? side : -side;
+                SeaCreature o = Spawn<SeaCreature>(prefab, new Vector3(s * (Lane + 6f), 0f, BoatZ + 34f + i * 5f));
                 if (o == null) continue;
-                // Staggered: each orca crosses a little further ahead, a moving fence with gaps.
-                o.BeginHunt(-side, 2.6f + i * 0.35f, charge, BoatZ + 3f + i * 7f);
+                o.BeginCarousel(s, i / 2, Strikes);
                 pod.Add(o);
             }
-            if (HudView.Instance != null) HudView.Instance.Popup("Orcas on the hunt!");
+            if (HudView.Instance != null) HudView.Instance.Popup("Orcas are circling...");
+            Tip("When an orca glows and turns, it charges in a straight line. Step aside!");
             if (AudioManager.Instance != null && pod.Count > 0) AudioManager.Instance.PlayCue(AudioManager.SeaCue.OrcaCall, pod[0].transform.position);
-            yield return new WaitForSeconds(2.6f + count * 0.35f + 0.7f + (Lane * 2f + 12f) / charge);
+            yield return WaitForPod(pod, 40f);
         }
 
         IEnumerator OrcaWaveWash(VoyageDirector voyage)
         {
-            float side = Side;
+            // The pod lines up on the side that lets its wave shove the boat toward the nearest rock.
+            float push = NearestHazardSide();
+            float side = push != 0f ? -push : Side;
             int count = 3;
             var pod = new List<SeaCreature>();
             for (int i = 0; i < count; i++)
@@ -353,6 +411,23 @@ namespace StarlitTides
             yield return new WaitForSeconds(2.4f);
             foreach (SeaCreature o in pod) if (o != null && o.isActiveAndEnabled) o.BeginDive();   // ...and dives together
             yield return WashWave(-side, side * (Lane + 6f));
+        }
+
+        // -1/+1: which side of the boat the nearest rock or log ahead is on (0 = none).
+        static float NearestHazardSide()
+        {
+            float best = float.MaxValue, sideOf = 0f;
+            float bx = BoatX, bz = BoatZ;
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Obstacle o = thing as Obstacle;
+                if (o == null || o.Stunnable) continue;   // rocks and logs only
+                Vector3 p = o.transform.position;
+                if (p.z < bz || p.z > bz + 30f) continue;
+                float d = Mathf.Abs(p.x - bx) + (p.z - bz) * 0.3f;
+                if (d < best && Mathf.Abs(p.x - bx) > 1f) { best = d; sideOf = Mathf.Sign(p.x - bx); }
+            }
+            return sideOf;
         }
 
         // The wave the diving pod sends across the lane. Its glowing front shoves
@@ -409,19 +484,33 @@ namespace StarlitTides
 
         IEnumerator Humpbacks(VoyageDirector voyage)
         {
-            int count = voyage.Progress > 0.85f ? 2 : 1;
-            for (int i = 0; i < count; i++)
+            // Humpbacks feed together: net after net goes down ahead of the boat, each one sliding to
+            // follow your course before it settles, and the whales lunge up through them in quick
+            // succession. Late in the voyage two nets go down at once: one where you're heading, one
+            // where you'd dodge to.
+            AttackDirector director = AttackDirector.Instance;
+            int nets = 3 + (voyage.Progress > 0.85f ? 1 : 0) + Mathf.Max(0, voyage.Voyage - 1);
+            bool pairs = voyage.Progress > 0.9f || voyage.Voyage > 1;
+            for (int i = 0; i < nets; i++)
             {
-                float ring = 2.4f;
-                // Bubble nets go where the boat is heading: that's the danger.
-                float x = Mathf.Clamp(BoatX + Random.Range(-7f, 7f), -Lane + 5f, Lane - 5f);
-                float z = BoatZ + 8f + Tide * (ring + 0.7f);
-                SeaCreature h = Spawn<SeaCreature>(humpback, new Vector3(x, 0f, z));
-                if (h != null) h.BeginLunge(ring);
-                if (i == 0 && HudView.Instance != null) HudView.Instance.Popup("Bubbles rising... stay out of the ring!");
-                yield return new WaitForSeconds(2.2f);
+                float ring = Telegraph * 1.15f + 0.5f;
+                SpawnNet(ring, director != null ? director.PickAim() : AttackDirector.AimMode.Lead, 0f);
+                if (pairs && i % 2 == 1)
+                    SpawnNet(ring, i % 4 == 1 ? AttackDirector.AimMode.Read : AttackDirector.AimMode.Direct, Side * 7f);
+                if (i == 0 && HudView.Instance != null) HudView.Instance.Popup("Humpbacks are bubble-net feeding!");
+                yield return new WaitForSeconds(ring * 0.75f + 0.35f);
             }
-            yield return new WaitForSeconds(3.5f);
+            yield return new WaitForSeconds(2.5f);
+        }
+
+        void SpawnNet(float ring, AttackDirector.AimMode mode, float offsetX)
+        {
+            AttackDirector director = AttackDirector.Instance;
+            float aimX = (director != null ? director.Aim(ring, mode).x : BoatX) + offsetX;
+            float x = Mathf.Clamp(aimX, -Lane + 4f, Lane - 4f);
+            float z = BoatZ + 1f + Tide * (ring + 0.2f);
+            SeaCreature h = Spawn<SeaCreature>(humpback, new Vector3(x, 0f, z));
+            if (h != null) h.BeginBubbleNet(ring, mode);
         }
 
         IEnumerator GiantWhale()

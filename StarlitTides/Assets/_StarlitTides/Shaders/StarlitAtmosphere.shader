@@ -10,6 +10,11 @@
 //      Clouds and the coastline cut the light into shafts.
 // Driven by globals from SkyController (_Atmo*), so storms thicken the air and
 // the intro sunset tints it.
+//
+// Pass 0 reads a copy of the picture (god rays gather light from it). Pass 1 is
+// the same fog without god rays, blended straight onto the picture so no copy is
+// needed: it outputs (fog colour * fog, 1 - fog) and Blend One SrcAlpha turns
+// that into lerp(picture, fog colour, fog). StarlitFullScreenFeature picks one.
 
 Shader "Hidden/StarlitTides/Atmosphere"
 {
@@ -18,6 +23,71 @@ Shader "Hidden/StarlitTides/Atmosphere"
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
         ZWrite Off Cull Off ZTest Always Blend Off
 
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+        #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
+
+        float4 _AtmoColor;        // haze colour (lit by the sky)
+        float4 _AtmoMoonColor;    // scattered moonlight colour
+        float4 _AtmoParams;       // x density, y height falloff, z start distance, w max fog
+        float4 _AtmoRayParams;    // x ray strength, y brightness threshold, z decay, w enabled (0/1)
+        float  _AtmoBaseHeight;
+        float3 _MoonDirection;    // set by SkyController
+
+        bool IsSky(float rawDepth)
+        {
+        #if UNITY_REVERSED_Z
+            return rawDepth < 0.000001;
+        #else
+            return rawDepth > 0.999999;
+        #endif
+        }
+
+        // The view ray through this pixel and how much haze lies along it.
+        struct AtmoSample { float3 camPos; float3 rd; float fog; float3 fogCol; float3 moonDir; };
+
+        AtmoSample SampleAtmosphere(float2 uv)
+        {
+            AtmoSample a;
+            float rawDepth = SampleSceneDepth(uv);
+            bool sky = IsSky(rawDepth);
+        #if !UNITY_REVERSED_Z
+            rawDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1, rawDepth);
+        #endif
+            float3 posWS = ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP);
+            float3 camPos = _WorldSpaceCameraPos;
+            float3 ray = posWS - camPos;
+            float dist = length(ray);
+            float3 rd = ray / max(dist, 1e-4);
+            if (sky) dist = 1600.0;
+
+            // ---- exponential height fog, integrated along the ray ----
+            float density = _AtmoParams.x, falloff = _AtmoParams.y;
+            float h0 = camPos.y - _AtmoBaseHeight;
+            float dy = rd.y * dist;
+            float kdy = falloff * dy;
+            float heightTerm = abs(kdy) > 1e-4 ? (1.0 - exp(-kdy)) / kdy : 1.0;
+            float fogInt = density * exp(-falloff * h0) * dist * heightTerm;
+            float fog = 1.0 - exp(-fogInt);
+            fog *= smoothstep(_AtmoParams.z, _AtmoParams.z + 35.0, dist);   // keep the play area crisp
+            fog = min(fog, _AtmoParams.w);
+
+            // ---- forward scattering toward the moon ----
+            float3 moonDir = normalize(_MoonDirection);
+            float mu = saturate(dot(rd, moonDir));
+            float mie = pow(mu, 8.0) * 0.55 + pow(mu, 60.0) * 1.4;
+
+            a.camPos = camPos;
+            a.rd = rd;
+            a.fog = fog;
+            a.fogCol = _AtmoColor.rgb + _AtmoMoonColor.rgb * mie;
+            a.moonDir = moonDir;
+            return a;
+        }
+        ENDHLSL
+
+        // Pass 0: fog and god rays, reading a copy of the picture.
         Pass
         {
             Name "StarlitAtmosphere"
@@ -25,25 +95,6 @@ Shader "Hidden/StarlitTides/Atmosphere"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-
-            float4 _AtmoColor;        // haze colour (lit by the sky)
-            float4 _AtmoMoonColor;    // scattered moonlight colour
-            float4 _AtmoParams;       // x density, y height falloff, z start distance, w max fog
-            float4 _AtmoRayParams;    // x ray strength, y brightness threshold, z decay, w enabled (0/1)
-            float  _AtmoBaseHeight;
-            float3 _MoonDirection;    // set by SkyController
-
-            bool IsSky(float rawDepth)
-            {
-            #if UNITY_REVERSED_Z
-                return rawDepth < 0.000001;
-            #else
-                return rawDepth > 0.999999;
-            #endif
-            }
 
             half4 Frag(Varyings input) : SV_Target
             {
@@ -52,35 +103,10 @@ Shader "Hidden/StarlitTides/Atmosphere"
                 half3 col = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb;
                 if (_AtmoParams.x <= 0.0) return half4(col, 1);
 
-                float rawDepth = SampleSceneDepth(uv);
-                bool sky = IsSky(rawDepth);
-            #if !UNITY_REVERSED_Z
-                rawDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1, rawDepth);
-            #endif
-                float3 posWS = ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP);
-                float3 camPos = _WorldSpaceCameraPos;
-                float3 ray = posWS - camPos;
-                float dist = length(ray);
-                float3 rd = ray / max(dist, 1e-4);
-                if (sky) dist = 1600.0;
-
-                // ---- exponential height fog, integrated along the ray ----
-                float density = _AtmoParams.x, falloff = _AtmoParams.y;
-                float h0 = camPos.y - _AtmoBaseHeight;
-                float dy = rd.y * dist;
-                float kdy = falloff * dy;
-                float heightTerm = abs(kdy) > 1e-4 ? (1.0 - exp(-kdy)) / kdy : 1.0;
-                float fogInt = density * exp(-falloff * h0) * dist * heightTerm;
-                float fog = 1.0 - exp(-fogInt);
-                fog *= smoothstep(_AtmoParams.z, _AtmoParams.z + 35.0, dist);   // keep the play area crisp
-                fog = min(fog, _AtmoParams.w);
-
-                // ---- forward scattering toward the moon ----
-                float3 moonDir = normalize(_MoonDirection);
-                float mu = saturate(dot(rd, moonDir));
-                float mie = pow(mu, 8.0) * 0.55 + pow(mu, 60.0) * 1.4;
-                float3 fogCol = _AtmoColor.rgb + _AtmoMoonColor.rgb * mie;
-                col = lerp(col, fogCol, fog);
+                AtmoSample a = SampleAtmosphere(uv);
+                float3 camPos = a.camPos;
+                float3 moonDir = a.moonDir;
+                col = lerp(col, a.fogCol, a.fog);
 
                 // ---- god rays: march toward the moon on screen, gathering bright sky ----
                 if (_AtmoRayParams.w > 0.5)
@@ -112,6 +138,25 @@ Shader "Hidden/StarlitTides/Atmosphere"
                     }
                 }
                 return half4(col, 1);
+            }
+            ENDHLSL
+        }
+
+        // Pass 1: fog only, blended onto the picture (no copy).
+        Pass
+        {
+            Name "StarlitAtmosphereFog"
+            Blend One SrcAlpha, Zero One
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment FragFog
+
+            float4 FragFog(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                AtmoSample a = SampleAtmosphere(input.texcoord);
+                return float4(a.fogCol * a.fog, 1.0 - a.fog);
             }
             ENDHLSL
         }

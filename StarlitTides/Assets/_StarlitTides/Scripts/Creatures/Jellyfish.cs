@@ -9,6 +9,22 @@
 //            pulse forward, carried sideways by the water. A bloom is many
 //            jellies sharing one current, so the whole field slides together.
 // It also makes its light and water glow pulse along with the bell.
+//
+// Hunting jellies:
+//   Sting  (bloom jellies) Box jellyfish have eyes and swim toward light,
+//          so the lantern draws them. When the boat passes close ahead, a
+//          jelly contracts its bell (it glows hot, rings pulse) and darts in
+//          a straight line at where the boat will be, stinging as it goes and
+//          with a pulse at the end. The aim locks before the dart, so a
+//          sideways step dodges it. One dart each (two from Orca Strait on).
+//   Lash   (lion's mane) The lion's mane trails the longest tentacles in the
+//          sea, a net many metres long. Here it holds station ahead of the
+//          boat and whips its tentacle curtain across the lane: the line it
+//          will strike along glows and ripples, slides to follow you, locks,
+//          and then lashes down. Two or three lashes, quicker each time.
+// Both ask the AttackDirector for a turn (darts have their own small pool so
+// a bloom feels alive) and use its aim. A burst of light stuns a jelly: it
+// dims, sinks away and leaves an orb.
 
 using UnityEngine;
 
@@ -26,7 +42,38 @@ namespace StarlitTides
         public float glowLightBase = 1.2f;
         public WaterDisturber waterGlow;
 
+        public enum Hunting { Drift, Sting, Lash }
+        enum Step { Idle, Windup, Strike, Leave }
+
+        // Bloom darts share their own small pool (on top of the director's spacing).
+        static readonly System.Collections.Generic.List<Jellyfish> darting = new System.Collections.Generic.List<Jellyfish>();
+        static float lastDart = -10f;
+
+        static readonly Color WarnBell = new Color(4.5f, 1.4f, 0.35f, 1f);
+        static readonly int BellColorId = Shader.PropertyToID("_BellColor");
+
         SwimPattern pattern;
+        Hunting hunting;
+        Vector3 current;          // the bloom's sea current
+        int attacksLeft;
+        bool charging, hasToken, stunned;
+        Step step;
+        AttackDirector.AimMode aimMode;
+        Vector3 aim, dartDir, lashEnd;
+        float dartLeft, dartSpeed, closest, stationX;
+        int attacksMade;
+        LineRenderer tentacles;
+        static Material tentacleMat;
+        MaterialPropertyBlock tentacleBlock;
+        static readonly int TentacleColorId = Shader.PropertyToID("_Color");
+        float charge, chargeTime, attackCooldown, stunLeft;
+        float markTimer;
+        Collider hitCollider;
+        Renderer[] renderers;
+        MaterialPropertyBlock block;
+        Color baseBell;
+        bool hasBell;
+        float baseFloat;
         float startX;
         float dartTargetX;
         float nextDartTime;
@@ -35,16 +82,41 @@ namespace StarlitTides
         {
             base.Awake();
             if (glowLight != null) glowLightBase = glowLight.intensity;
+            hitCollider = GetComponent<Collider>();
+            renderers = GetComponentsInChildren<Renderer>(true);
+            block = new MaterialPropertyBlock();
+            foreach (Renderer r in renderers)
+                if (r.sharedMaterial != null && r.sharedMaterial.HasProperty(BellColorId)) { baseBell = r.sharedMaterial.GetColor(BellColorId); hasBell = true; break; }
+            baseFloat = floatOffset;
         }
+
+        public override bool Stunnable { get { return true; } }
+        public override bool IsThreatening { get { return charging; } }
 
         protected override void OnSpawned()
         {
             base.OnSpawned();
-            pattern = (SwimPattern)Random.Range(0, 3);
+            pattern = (SwimPattern)GameRandom.Spawn.Range(0, 3);
             startX = transform.position.x;
             dartTargetX = startX;
             nextDartTime = 0f;
             extraDrift = Vector3.zero;
+            current = Vector3.zero;
+            hunting = Hunting.Drift;
+            attacksLeft = 0;
+            charging = false; hasToken = false; stunned = false;
+            step = Step.Idle; attacksMade = 0;
+            ShowTentacles(false);
+            attackCooldown = 0f;
+            floatOffset = baseFloat;
+            if (hitCollider != null) hitCollider.enabled = true;
+            SetBellWarmth(0f);
+        }
+
+        protected override void OnDisable()
+        {
+            base.OnDisable();
+            ReleaseToken();
         }
 
         /// <summary>Drift with a sea current (m/s), as part of a bloom.</summary>
@@ -52,7 +124,314 @@ namespace StarlitTides
         {
             pattern = SwimPattern.Drift;
             current.y = 0f;
+            this.current = current;
             extraDrift = current;
+        }
+
+        /// <summary>A bloom jelly: drawn to the boat and stings when it's close.</summary>
+        public void BeginSting()
+        {
+            hunting = Hunting.Sting;
+            attacksLeft = AttackDirector.Instance != null && AttackDirector.Instance.Pressure >= 0.55f ? 2 : 1;
+            attackCooldown = GameRandom.Encounter.Range(0f, 0.6f);
+        }
+
+        /// <summary>A lion's mane: slows as it nears the boat and drops its tentacle net over a wide ring.</summary>
+        public void BeginLash()
+        {
+            hunting = Hunting.Lash;
+            attacksLeft = Mathf.Clamp(AttackDirector.Instance != null ? AttackDirector.Instance.StrikesPerHunter : 2, 2, 3);
+            attackCooldown = 0.3f;
+            stationX = transform.position.x;
+        }
+
+        public override void Stun(float seconds, Vector3 from)
+        {
+            if (stunned || !isActiveAndEnabled) return;
+            stunned = true;
+            stunLeft = Mathf.Max(0.3f, seconds);
+            charging = false;
+            step = Step.Leave;
+            ReleaseToken();
+            ShowTentacles(false);
+            SetBellWarmth(0f);
+            if (hitCollider != null) hitCollider.enabled = false;
+            Vector3 away = transform.position - from; away.y = 0f;
+            current = (away.sqrMagnitude > 0.01f ? away.normalized : Vector3.right) * 3f;
+            if (OrbSpawner.Instance != null) OrbSpawner.Instance.SpawnDrop(transform.position, hunting == Hunting.Lash ? 3 : 1);
+        }
+
+        void ReleaseToken()
+        {
+            if (hasToken && AttackDirector.Instance != null) AttackDirector.Instance.EndStrike(this);
+            hasToken = false;
+            darting.Remove(this);
+        }
+
+        void SetBellWarmth(float t)
+        {
+            if (!hasBell || renderers == null) return;
+            Color c = t > 0f ? Color.Lerp(baseBell, WarnBell, t) : baseBell;
+            if (stunned) c = baseBell * 0.25f;
+            foreach (Renderer r in renderers)
+            {
+                if (r == null) continue;
+                r.GetPropertyBlock(block);
+                block.SetColor(BellColorId, c);
+                r.SetPropertyBlock(block);
+            }
+        }
+
+        static float Tide { get { return OceanController.Instance != null ? Mathf.Max(3f, OceanController.Instance.tideSpeed) : 8f; } }
+        static float Telegraph { get { return AttackDirector.Instance != null ? AttackDirector.Instance.TelegraphTime : 1f; } }
+        static float Pressure { get { return AttackDirector.Instance != null ? Mathf.Clamp01(AttackDirector.Instance.Pressure) : 0.5f; } }
+        float Haste { get { return (AttackDirector.Instance != null ? AttackDirector.Instance.Haste : 1f) * Mathf.Pow(0.8f, attacksMade); } }
+        const float StingRadius = 1.9f;
+        const float LashWidth = 1.15f;
+
+        // Hits the boat if it is within 'radius' of p (or of the segment p..q); tracks the closest pass.
+        void StingAt(Vector3 p, Vector3 q, float radius, BoatController boat)
+        {
+            Vector3 b = boat.transform.position;
+            float d = DistanceToSegment(new Vector2(b.x, b.z), new Vector2(p.x, p.z), new Vector2(q.x, q.z)) - radius;
+            closest = Mathf.Min(closest, Mathf.Max(0f, d));
+            if (d <= 0f && !boat.IsInvulnerable && !HasHitBoat) { ArmHit(); boat.TakeHit(this); }
+        }
+
+        static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float t = ab.sqrMagnitude > 1e-4f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+            return Vector2.Distance(p, a + ab * t);
+        }
+
+        void Ripple(Vector3 p, float radius, float strength, float life)
+        {
+            OceanController ocean = OceanController.Instance;
+            if (ocean != null) ocean.AddRipple(new Vector3(p.x, ocean.GetWaterHeight(p), p.z), radius, strength, life);
+        }
+
+        void EndAttack(bool hitPossible)
+        {
+            bool hit = HasHitBoat;
+            if (AttackDirector.Instance != null) AttackDirector.Instance.ReportAttackEnd(this, hit);
+            if (!hit && hitPossible && closest < 1.8f && NearMissDetector.Instance != null) NearMissDetector.Instance.AwardDodge();
+            ReleaseToken();
+            charging = false;
+            SetBellWarmth(0f);
+            attacksLeft--;
+            attacksMade++;
+        }
+
+        // ---- bloom jellies: drawn to the light, they dart at the boat ----
+        void TickSting(float dt, BoatController boat, bool playing)
+        {
+            Vector3 pos = transform.position, b = boat.transform.position;
+            AttackDirector director = AttackDirector.Instance;
+            switch (step)
+            {
+                case Step.Idle:
+                {
+                    extraDrift = current;
+                    attackCooldown -= dt;
+                    float dz = pos.z - b.z, dx = Mathf.Abs(pos.x - b.x);
+                    int pool = director != null ? director.MaxStrikers + 2 : 3;
+                    darting.RemoveAll(j => j == null || !j.isActiveAndEnabled);
+                    if (playing && attacksLeft > 0 && attackCooldown <= 0f && dz > 1.5f && dz < 16f && dx < 11f
+                        && darting.Count < pool && Time.time - lastDart > 0.25f && director != null)
+                    {
+                        darting.Add(this);
+                        lastDart = Time.time;
+                        aimMode = director.PickAim();
+                        director.ReportAttackStart(this);
+                        step = Step.Windup;
+                        charging = true; charge = 0f;
+                        chargeTime = Telegraph * 0.7f + 0.1f;
+                        dartSpeed = 11f + 6f * Pressure;
+                        closest = float.MaxValue;
+                        markTimer = 0f;
+                        ArmHit();
+                    }
+                    break;
+                }
+                case Step.Windup:
+                {
+                    // The bell contracts and glows; it holds its place in the water (against the tide).
+                    extraDrift = new Vector3(0f, 0f, Tide);
+                    charge += dt;
+                    float t = Mathf.Clamp01(charge / chargeTime);
+                    SetBellWarmth(t);
+                    if (t < 0.75f && director != null) aim = director.Intercept(pos, dartSpeed, chargeTime - charge, aimMode);
+                    aim.y = 0f;
+                    markTimer -= dt;
+                    if (markTimer <= 0f)
+                    {
+                        markTimer = t > 0.65f ? 0.09f : 0.15f;
+                        Ripple(pos, 1.2f + 0.8f * t, 1.2f + 2f * t, 0.3f);
+                        Ripple(Vector3.Lerp(pos, aim, 0.5f), 1f, 0.8f + 1.6f * t, 0.3f);
+                        Ripple(aim, StingRadius * (0.7f + 0.4f * t), 1f + 2f * t, 0.3f);
+                    }
+                    if (director != null) director.Warn(aim, t);
+                    if (!playing) { step = Step.Idle; EndAttack(false); break; }
+                    if (charge >= chargeTime)
+                    {
+                        Vector3 d = aim - pos; d.y = 0f;
+                        dartDir = d.sqrMagnitude > 0.01f ? d.normalized : Vector3.back;
+                        dartLeft = d.magnitude / dartSpeed + 0.25f;
+                        step = Step.Strike;
+                        Ripple(pos, 2f, 2.5f, 0.4f);
+                    }
+                    break;
+                }
+                case Step.Strike:
+                {
+                    // The dart: a straight jet, stinging anything it brushes, and a pulse at the end.
+                    extraDrift = dartDir * dartSpeed + new Vector3(0f, 0f, Tide);
+                    SetBellWarmth(1f);
+                    StingAt(pos, pos, StingRadius * 0.7f, boat);
+                    dartLeft -= dt;
+                    if (dartLeft <= 0f)
+                    {
+                        Ripple(pos, StingRadius * 1.2f, 3f, 0.5f);
+                        StingAt(pos, pos, StingRadius, boat);
+                        EndAttack(true);
+                        step = Step.Idle;
+                        attackCooldown = 1.4f * Haste;
+                        extraDrift = current;
+                    }
+                    break;
+                }
+            }
+        }
+
+        // ---- lion's mane: holds station ahead and lashes its tentacle curtain across the lane ----
+        void TickLash(float dt, BoatController boat, bool playing)
+        {
+            Vector3 pos = transform.position, b = boat.transform.position;
+            AttackDirector director = AttackDirector.Instance;
+            float tide = Tide;
+            if (step == Step.Leave || stunned) { extraDrift = current; ShowTentacles(false); return; }
+
+            float dz = pos.z - b.z;
+            bool onStation = dz < 24f;
+            if (!onStation) { extraDrift = current; ShowTentacles(false); return; }
+
+            // On station: keep ~17 m ahead, drifting slowly over toward the boat's side of the lane.
+            float holdZ = (17f + Mathf.Sin(Time.time * 0.5f + Seed) * 1.5f - dz) * 1.5f;
+            stationX = Mathf.MoveTowards(stationX, Mathf.Clamp(b.x * 0.6f, -PlayArea.ObstacleHalfWidth * 0.7f, PlayArea.ObstacleHalfWidth * 0.7f), 1.5f * dt);
+            extraDrift = new Vector3((stationX - pos.x) * 1.5f, 0f, tide + holdZ);
+
+            Vector3 restEnd = pos + new Vector3(Mathf.Sin(Time.time * 0.7f + Seed) * 1.5f, 0f, -7f);
+            switch (step)
+            {
+                case Step.Idle:
+                    DrawTentacles(pos, restEnd, 0.12f, 0.35f);
+                    attackCooldown -= dt;
+                    if (attacksLeft <= 0) { step = Step.Leave; break; }
+                    if (playing && attackCooldown <= 0f && director != null && director.TryBeginStrike(this))
+                    {
+                        hasToken = true;
+                        aimMode = director.PickAim();
+                        director.ReportAttackStart(this);
+                        step = Step.Windup;
+                        charging = true; charge = 0f;
+                        chargeTime = Telegraph * 0.95f + 0.3f;
+                        closest = float.MaxValue;
+                        lashEnd = LashLine(pos, b, director.Aim(chargeTime, aimMode).x);
+                        markTimer = 0f;
+                        ArmHit();
+                    }
+                    break;
+                case Step.Windup:
+                {
+                    charge += dt;
+                    float t = Mathf.Clamp01(charge / chargeTime);
+                    SetBellWarmth(t);
+                    // The line it will strike along slides after you for 60% of the warning, then locks.
+                    if (t < 0.6f && director != null)
+                    {
+                        Vector3 want = LashLine(pos, b, director.Aim(chargeTime - charge, aimMode).x);
+                        lashEnd = Vector3.MoveTowards(lashEnd, want, 9f * dt);
+                    }
+                    Vector3 end = new Vector3(lashEnd.x, 0f, b.z - 6f);
+                    // Tentacles reach out along the line as the warning runs.
+                    DrawTentacles(pos, Vector3.Lerp(restEnd, end, Mathf.SmoothStep(0f, 1f, t)), 0.1f + 0.12f * t, 0.4f + 1.4f * t);
+                    markTimer -= dt;
+                    if (markTimer <= 0f)
+                    {
+                        markTimer = t > 0.65f ? 0.1f : 0.16f;
+                        for (float f = 0.15f; f <= 1.001f; f += 0.17f) Ripple(Vector3.Lerp(pos, end, f), 1.1f, 0.9f + 1.8f * t, 0.3f);
+                    }
+                    if (director != null) director.Warn(new Vector3(Mathf.Lerp(pos.x, end.x, dz / Mathf.Max(1f, pos.z - end.z)), 0f, b.z), t);
+                    if (!playing) { step = Step.Idle; EndAttack(false); attackCooldown = 1f; break; }
+                    if (charge >= chargeTime) { step = Step.Strike; charge = 0f; for (float f = 0.1f; f <= 1.001f; f += 0.1f) Ripple(Vector3.Lerp(pos, end, f), 1.6f, 3f, 0.5f); }
+                    break;
+                }
+                case Step.Strike:
+                {
+                    // The lash: the curtain slams down along the line and stings everything on it.
+                    charge += dt;
+                    Vector3 end = new Vector3(lashEnd.x, 0f, b.z - 6f);
+                    DrawTentacles(pos, end, 0.32f, 3.2f);
+                    StingAt(pos, end, LashWidth, boat);
+                    SetBellWarmth(1f);
+                    if (charge > 0.4f)
+                    {
+                        EndAttack(true);
+                        step = Step.Idle;
+                        attackCooldown = 0.9f * Haste;
+                    }
+                    break;
+                }
+            }
+        }
+
+        // The tentacle line from the bell, through the boat's row at 'crossX', to 6 m behind the boat.
+        static Vector3 LashLine(Vector3 bell, Vector3 boat, float crossX)
+        {
+            float toBoat = Mathf.Max(1f, bell.z - boat.z);
+            float toEnd = bell.z - (boat.z - 6f);
+            float x = bell.x + (Mathf.Clamp(crossX, -PlayArea.HalfWidth, PlayArea.HalfWidth) - bell.x) * toEnd / toBoat;
+            return new Vector3(x, 0f, boat.z - 6f);
+        }
+
+        void ShowTentacles(bool on)
+        {
+            if (tentacles != null && tentacles.gameObject.activeSelf != on) tentacles.gameObject.SetActive(on);
+        }
+
+        void DrawTentacles(Vector3 from, Vector3 to, float width, float glow)
+        {
+            if (tentacles == null)
+            {
+                if (tentacleMat == null && AbilitySystem.Instance != null)
+                    tentacleMat = AbilitySystem.Instance.Glow(new Color(1.6f, 0.45f, 0.9f), 1.3f, 0f, 0f, 0f, 0.7f);
+                if (tentacleMat == null) return;
+                GameObject go = new GameObject("Lion's Mane Tentacles");
+                go.transform.SetParent(transform, false);
+                tentacles = go.AddComponent<LineRenderer>();
+                tentacles.sharedMaterial = tentacleMat;
+                tentacles.positionCount = 14;
+                tentacles.useWorldSpace = true;
+                tentacles.numCapVertices = 2;
+                tentacles.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                tentacles.receiveShadows = false;
+            }
+            ShowTentacles(true);
+            OceanController ocean = OceanController.Instance;
+            Vector3 side = Vector3.Cross(Vector3.up, (to - from).normalized);
+            for (int i = 0; i < 14; i++)
+            {
+                float f = i / 13f;
+                Vector3 p = Vector3.Lerp(from, to, f) + side * Mathf.Sin(f * 9f - Time.time * 3f + Seed) * 0.35f * f;
+                p.y = (ocean != null ? ocean.GetWaterHeight(p) : 0f) + 0.15f;
+                tentacles.SetPosition(i, p);
+            }
+            tentacles.widthMultiplier = width;
+            Color c = Color.Lerp(new Color(1.6f, 0.45f, 0.9f), WarnBell, Mathf.Clamp01((glow - 0.4f) / 1.4f)) * glow;
+            if (tentacleBlock == null) tentacleBlock = new MaterialPropertyBlock();
+            tentacleBlock.SetColor(TentacleColorId, c);
+            tentacles.SetPropertyBlock(tentacleBlock);
         }
 
         protected override void Tick(float dt)
@@ -60,6 +439,25 @@ namespace StarlitTides
             base.Tick(dt);
 
             float age = Time.time - SpawnTime;
+            BoatController boat = BoatController.Instance;
+            GameManager game = GameManager.Instance;
+            bool playing = game != null && game.IsPlaying;
+            if (boat != null && !stunned)
+            {
+                if (hunting == Hunting.Sting) TickSting(dt, boat, playing);
+                else if (hunting == Hunting.Lash) TickLash(dt, boat, playing);
+            }
+            if (stunned)
+            {
+                // Dims, sinks and drifts away, then it's gone.
+                stunLeft -= dt;
+                floatOffset -= 0.6f * dt;
+                if (stunLeft <= -1.5f) { Despawn(); return; }
+            }
+            // Hunting jellies drive their own drift (darts, holding station); the rest drift with the current.
+            bool hunted = hunting != Hunting.Drift && !stunned;
+            if (!hunted) extraDrift = pattern == SwimPattern.Drift ? current : Vector3.zero;
+            if (stunned) extraDrift = current;
             Vector3 position = transform.position;
 
             if (pattern == SwimPattern.Sine)
@@ -83,7 +481,7 @@ namespace StarlitTides
                 if (age >= nextDartTime)
                 {
                     nextDartTime = age + Mathf.PI * 2f / pulseSpeed;   // once per pulse
-                    dartTargetX = Mathf.Clamp(startX + Random.Range(-swimWidth, swimWidth), -PlayArea.ObstacleHalfWidth, PlayArea.ObstacleHalfWidth);
+                    dartTargetX = Mathf.Clamp(startX + GameRandom.Spawn.Range(-swimWidth, swimWidth), -PlayArea.ObstacleHalfWidth, PlayArea.ObstacleHalfWidth);
                 }
                 position.x = Mathf.MoveTowards(position.x, dartTargetX, dt * 3f);
             }
@@ -94,7 +492,9 @@ namespace StarlitTides
 
             // Pulse the light and water glow (0..1, same timing as the shader).
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * pulseSpeed);
-            if (glowLight != null) glowLight.intensity = Mathf.Lerp(glowLightBase * 0.5f, glowLightBase * 1.3f, pulse);
+            float hot = charging ? 1f + 2f * Mathf.Clamp01(step == Step.Strike ? 1f : charge / Mathf.Max(0.05f, chargeTime)) : 1f;
+            if (stunned) hot = 0.25f;
+            if (glowLight != null) glowLight.intensity = Mathf.Lerp(glowLightBase * 0.5f, glowLightBase * 1.3f, pulse) * hot;
             if (waterGlow != null) waterGlow.strengthMultiplier = 0.6f + pulse * 0.8f;
         }
     }

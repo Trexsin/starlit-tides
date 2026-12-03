@@ -79,7 +79,7 @@ namespace StarlitTides
             // Distance travelled this frame = tide speed * time.
             float metres = OceanController.Instance.tideSpeed * Time.deltaTime;
             Distance += metres;
-            score += metres * pointsPerMetre * powerUpMultiplier;
+            score += metres * pointsPerMetre * powerUpMultiplier * RunModifiers.ScoreMul;
 
             // Only tell listeners when the whole-number score changes.
             if (Score != lastReportedScore) ReportScore();
@@ -100,7 +100,7 @@ namespace StarlitTides
 
         void AddPoints(float points)
         {
-            score += points;
+            score += points * RunModifiers.ScoreMul;
             ReportScore();
         }
 

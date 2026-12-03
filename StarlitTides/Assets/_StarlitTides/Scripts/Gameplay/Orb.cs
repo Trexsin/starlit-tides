@@ -24,6 +24,8 @@ namespace StarlitTides
         [HideInInspector] public bool isHidden;
         // True if this orb started hidden (it's worth a bonus even after it's revealed).
         public bool IsSecret { get; private set; }
+        /// <summary>Which orb chain this orb belongs to (0 = none). Set by the OrbSpawner.</summary>
+        [NonSerialized] public int chainId;
 
         Vector3 baseScale = Vector3.one;
         bool collected;
@@ -44,6 +46,7 @@ namespace StarlitTides
         {
             // Pooled orbs are re-used, so reset everything a hidden orb may have changed.
             collected = false;
+            chainId = 0;
             lightValue = defaultLightValue;
             IsSecret = false;
             SetHidden(false);
@@ -62,6 +65,20 @@ namespace StarlitTides
 
         protected override void Tick(float dt)
         {
+            // Moon Magnet: orbs near the boat drift into it (faster the closer they get).
+            float magnet = RunModifiers.MagnetRadius;
+            BoatController boat = BoatController.Instance;
+            if (magnet > 0f && !isHidden && !collected && boat != null)
+            {
+                Vector3 to = boat.transform.position - transform.position; to.y = 0f;
+                float d = to.magnitude;
+                if (d < magnet && d > 0.05f)
+                {
+                    float pull = Mathf.Lerp(20f, 7f, d / magnet);
+                    transform.position += to / d * Mathf.Min(d, pull * dt);
+                }
+            }
+
             if (visual == null) return;
 
             visual.Rotate(0f, spinSpeed * dt, 0f, Space.World);

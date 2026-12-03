@@ -13,11 +13,28 @@
 // on how many orbs can be out at once.
 //
 // Chains: with the voyage, orbs come one at a time in chains of 5-8,
-// a fixed gap apart in time (1.3 s early, 1.05 s late), each placed sideways
-// from the last at 45-85% of the distance the boat can really steer in that
-// gap. So every orb is reachable, but catching every one (the combo, which
-// breaks after 2 s without an orb) takes near-perfect, committed steering
-// while dodging. A short calm break follows each chain.
+// a fixed gap apart (1.1 s of sailing at the zone's normal speed), each placed
+// sideways from the last at a fraction of the distance the boat can really
+// steer in that gap. So every orb is reachable, but catching every one (the
+// combo, which breaks after 2 s without an orb) takes committed steering while
+// dodging. A short calm break follows each chain.
+//
+// Spacing is measured in metres of sea, not seconds: sailing slowly doesn't
+// bring more orbs, it brings the same orbs further apart in time (and the
+// light keeps draining by the second). Sailing fast brings them closer
+// together in time, which makes the steering harder.
+//
+// Pacing (tension and release instead of a flat stream):
+//   - Each zone sets the chain length, the gap and the break (VoyageDirector):
+//     later zones bring more orbs, worth less each, further apart sideways.
+//   - The calm rest that opens a zone gets an easy "welcome" chain.
+//   - While a creature encounter is on, chains are shorter and breaks longer
+//     (the creature is the challenge); when it ends, a long, easy reward chain
+//     follows, so surviving the hunt pays out right away.
+//   - Catching every orb of a chain (4+) gives a Perfect Chain bonus of one
+//     more orb's light.
+//   - A gentle safety net: with the light under 25% chains come a little
+//     closer together sideways; over 85% a little further apart.
 
 using UnityEngine;
 
@@ -25,6 +42,8 @@ namespace StarlitTides
 {
     public class OrbSpawner : MonoBehaviour
     {
+        public static OrbSpawner Instance { get; private set; }
+
         public GameObject orbPrefab;
         public float spawnZ = 110f;
         public float orbSpacing = 3.2f;
@@ -43,15 +62,101 @@ namespace StarlitTides
         [Tooltip("Next orb's sideways offset as a fraction of the boat's real reach in the gap.")]
         public Vector2 reachFraction = new Vector2(0.45f, 0.85f);
 
-        float timer;
+        [Header("Pacing")]
+        [Tooltip("Extra orbs in the reward chain that follows a creature encounter.")]
+        public int rewardChainBonus = 3;
+        [Tooltip("Perfect Chain bonus, in orbs' worth of light.")]
+        public float perfectChainBonus = 1f;
+
+        float metresLeft;   // sea still to pass before the next orb (or group)
         int chainLeft;
         float lastX;
         float lastDir = 1f;
+        float chainEase = 1f;   // this chain's sideways spacing multiplier
+        bool rewardNext;        // an encounter just ended: the next chain is a reward
+
+        // The last few chains (they overlap: a new one starts before the old one reaches the boat).
+        struct ChainInfo { public int id, spawned, collected; public bool done; public float value; }
+        readonly ChainInfo[] chains = new ChainInfo[4];
+        int chainId;
+
+        void Awake()
+        {
+            Instance = this;
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        void OnEnable()
+        {
+            Orb.OnCollected += HandleCollected;
+            EncounterDirector.OnEncounterEnded += HandleEncounterEnded;
+            GameManager.OnRunStarted += HandleRunStarted;
+        }
+
+        void OnDisable()
+        {
+            Orb.OnCollected -= HandleCollected;
+            EncounterDirector.OnEncounterEnded -= HandleEncounterEnded;
+            GameManager.OnRunStarted -= HandleRunStarted;
+        }
+
+        void HandleRunStarted()
+        {
+            chainLeft = 0;
+            rewardNext = false;
+            metresLeft = 4f;
+            for (int i = 0; i < chains.Length; i++) chains[i] = new ChainInfo();
+        }
+
+        void HandleEncounterEnded(EncounterKind kind)
+        {
+            if (kind != EncounterKind.BowRiders) rewardNext = true;
+        }
+
+        void HandleCollected(Orb orb)
+        {
+            if (orb == null || orb.chainId <= 0) return;
+            int slot = orb.chainId % chains.Length;
+            if (chains[slot].id != orb.chainId) return;
+            chains[slot].collected++;
+            ChainInfo c = chains[slot];
+            if (!c.done || c.collected < c.spawned || c.spawned < 4) return;
+
+            // Every orb of the chain: a bonus of light, a flash on the water.
+            GameManager game = GameManager.Instance;
+            if (game != null && game.lightMeter != null) game.lightMeter.Add(c.value * perfectChainBonus);
+            Vector3 p = orb.transform.position;
+            if (OceanController.Instance != null) OceanController.Instance.AddRipple(p, 4.5f, 2.6f, 1.2f);
+            if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p);
+            if (HudView.Instance != null) HudView.Instance.PopupIfQuiet("Perfect chain!", 3f);
+            chains[slot].collected = -999;   // only once
+        }
+
+        /// <summary>Orbs a stunned creature leaves behind: scattered a little ahead of it so the
+        /// boat can sail through them, each worth half a normal orb's light.</summary>
+        public void SpawnDrop(Vector3 at, int count)
+        {
+            if (orbPrefab == null) return;
+            float value = DifficultyManager.Instance != null ? DifficultyManager.Instance.OrbValue * 0.5f : 0.06f;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 p = at + new Vector3(UnityEngine.Random.Range(-2.2f, 2.2f), 0f, 3f + i * 2.4f + UnityEngine.Random.Range(0f, 1.2f));
+                p.x = Mathf.Clamp(p.x, -PlayArea.OrbHalfWidth, PlayArea.OrbHalfWidth);
+                p.y = 0f;
+                GameObject spawned = PoolManager.Spawn(orbPrefab, p, Quaternion.identity);
+                Orb orb = spawned != null ? spawned.GetComponent<Orb>() : null;
+                if (orb != null) orb.lightValue = value;
+            }
+        }
 
         void Start()
         {
             PoolManager.Prewarm(orbPrefab, prewarmCount);
-            timer = 0.5f;
+            metresLeft = 4f;
         }
 
         void Update()
@@ -60,8 +165,8 @@ namespace StarlitTides
             DifficultyManager difficulty = DifficultyManager.Instance;
             if (difficulty != null && difficulty.OrbGap > 0f) { UpdateChain(difficulty); return; }
 
-            timer -= Time.deltaTime;
-            if (timer > 0f) return;
+            metresLeft -= DifficultyManager.MetresThisFrame;
+            if (metresLeft > 0f) return;
 
             float interval = 2.2f;
             if (DifficultyManager.Instance != null) interval = DifficultyManager.Instance.OrbGroupInterval;
@@ -69,7 +174,7 @@ namespace StarlitTides
             // groups are long trails, so they already cover more of the sea.
             // (The voyage's numbers are tuned for the wide lane already.)
             float density = DifficultyManager.UsesVoyage ? 1f : Mathf.Pow(PlayArea.DensityScale, densityPower);
-            timer = interval / density * Random.Range(0.85f, 1.15f);
+            metresLeft = interval / density * GameRandom.Spawn.Range(0.85f, 1.15f) * Reference();
             if (ActiveOrbs() >= maxActiveOrbs) return;
 
             SpawnGroup();
@@ -77,12 +182,12 @@ namespace StarlitTides
 
         void SpawnGroup()
         {
-            int pattern = Random.Range(0, 4);
+            int pattern = GameRandom.Spawn.Range(0, 4);
             Vector2Int range = DifficultyManager.Instance != null ? DifficultyManager.Instance.OrbsPerGroup : new Vector2Int(4, 7);
-            int count = Random.Range(range.x, range.y + 1);
+            int count = GameRandom.Spawn.Range(range.x, range.y + 1);
             float value = DifficultyManager.Instance != null ? DifficultyManager.Instance.OrbValue : -1f;
             float halfWidth = PlayArea.OrbHalfWidth;
-            float startX = Random.Range(-halfWidth, halfWidth);
+            float startX = GameRandom.Spawn.Range(-halfWidth, halfWidth);
 
             for (int i = 0; i < count; i++)
             {
@@ -106,8 +211,8 @@ namespace StarlitTides
                 else if (pattern == 3)
                 {
                     // Cluster: random spots close together.
-                    x = startX + Random.Range(-1.4f, 1.4f);
-                    z = spawnZ + Random.Range(0f, 4f);
+                    x = startX + GameRandom.Spawn.Range(-1.4f, 1.4f);
+                    z = spawnZ + GameRandom.Spawn.Range(0f, 4f);
                 }
 
                 x = Mathf.Clamp(x, -halfWidth, halfWidth);
@@ -120,45 +225,97 @@ namespace StarlitTides
             }
         }
 
+        static float Reference()
+        {
+            return DifficultyManager.Instance != null ? DifficultyManager.Instance.ReferenceTide : 8f;
+        }
+
         void UpdateChain(DifficultyManager difficulty)
         {
-            timer -= Time.deltaTime;
-            if (timer > 0f) return;
-            float gap = difficulty.OrbGap;
+            metresLeft -= DifficultyManager.MetresThisFrame;
+            if (metresLeft > 0f) return;
+            float gap = difficulty.OrbGap;   // seconds apart at the zone's normal speed
+            Vector2Int lengths = difficulty.OrbChain ?? chainLength;
+            Vector2 breaks = difficulty.OrbBreak ?? chainBreak;
+            EncounterDirector encounters = EncounterDirector.Instance;
+            bool hunted = encounters != null && encounters.Busy && encounters.CurrentEncounter != EncounterKind.BowRiders;
 
             if (chainLeft <= 0)
             {
-                // a new chain starts somewhere new, after a short calm break
-                chainLeft = Random.Range(chainLength.x, chainLength.y + 1);
-                lastX = Random.Range(-PlayArea.OrbHalfWidth * 0.6f, PlayArea.OrbHalfWidth * 0.6f);
-                lastDir = Random.value < 0.5f ? -1f : 1f;
+                // A new chain starts somewhere new, after a calm break.
+                int length = GameRandom.Spawn.Range(lengths.x, lengths.y + 1);
+                chainEase = SafetyNet();
+                VoyageDirector voyage = VoyageDirector.Instance;
+                if (rewardNext)
+                {
+                    // Survived a hunt: a long, easy chain.
+                    rewardNext = false;
+                    length += rewardChainBonus;
+                    chainEase *= 0.65f;
+                }
+                else if (voyage != null && voyage.InRest)
+                {
+                    chainEase *= 0.6f;   // the welcome chain of a new zone
+                }
+                else if (hunted)
+                {
+                    length = Mathf.Max(3, length - 1);   // the creature is the challenge
+                }
+
+                chainLeft = length;
+                chainId++;
+                chains[chainId % chains.Length] = new ChainInfo { id = chainId, value = difficulty.OrbValue };
+                lastX = GameRandom.Spawn.Range(-PlayArea.OrbHalfWidth * 0.6f, PlayArea.OrbHalfWidth * 0.6f);
+                lastDir = GameRandom.Spawn.Value < 0.5f ? -1f : 1f;
                 SpawnChainOrb(lastX, difficulty.OrbValue);
                 chainLeft--;
-                timer = gap * Random.Range(0.95f, 1.05f);
+                metresLeft = gap * GameRandom.Spawn.Range(0.95f, 1.05f) * Reference();
                 return;
             }
 
-            // How far the boat can really move sideways in the gap: its steering speed
-            // (a little faster on fast tides, BoatController), minus ~0.3 s to turn around.
+            // How far the boat can really move sideways in the gap at the zone's normal speed:
+            // its steering speed (a little faster on fast tides, less in a rough sea; BoatController),
+            // minus ~0.3 s to turn around. Sailing faster than normal leaves less time, so catching
+            // chains at full throttle is harder: part of the speed trade-off.
             BoatController boat = BoatController.Instance;
-            float tide = OceanController.Instance != null ? OceanController.Instance.tideSpeed : 8f;
-            float steer = (boat != null ? boat.lateralSpeed : 15f) * (1f + Mathf.Clamp01((tide - 8f) / 14f) * 0.3f);
+            float tide = Reference();
+            float steer = (boat != null ? boat.lateralSpeed * boat.Handling : 15f) * (1f + Mathf.Clamp01((tide - 8f) / 14f) * 0.3f);
             float reach = steer * Mathf.Max(0.2f, gap - 0.3f);
             // Mostly zig-zag (it forces a full reversal each time), sometimes a long run one way.
-            if (Random.value < 0.7f) lastDir = -lastDir;
+            if (GameRandom.Spawn.Value < 0.7f) lastDir = -lastDir;
             // (Per zone: orbs close together early, far apart late.)
-            Vector2 frac = DifficultyManager.UsesVoyage ? difficulty.OrbReach : reachFraction;
-            float x = lastX + lastDir * reach * Random.Range(frac.x, frac.y);
+            Vector2 frac = (DifficultyManager.UsesVoyage ? difficulty.OrbReach : reachFraction) * chainEase;
+            float x = lastX + lastDir * reach * GameRandom.Spawn.Range(frac.x, frac.y);
             float half = PlayArea.OrbHalfWidth;
             if (Mathf.Abs(x) > half)
             {
                 lastDir = -lastDir;
-                x = lastX + lastDir * reach * Random.Range(frac.x, frac.y);
+                x = lastX + lastDir * reach * GameRandom.Spawn.Range(frac.x, frac.y);
             }
             lastX = Mathf.Clamp(x, -half, half);
             SpawnChainOrb(lastX, difficulty.OrbValue);
             chainLeft--;
-            timer = chainLeft > 0 ? gap * Random.Range(0.95f, 1.05f) : Random.Range(chainBreak.x, chainBreak.y);
+            if (chainLeft > 0)
+            {
+                metresLeft = gap * GameRandom.Spawn.Range(0.95f, 1.05f) * Reference();
+            }
+            else
+            {
+                chains[chainId % chains.Length].done = true;
+                float rest = GameRandom.Spawn.Range(breaks.x, breaks.y) * (hunted ? 1.3f : 1f);
+                metresLeft = rest * Reference();
+            }
+        }
+
+        // Light under 25%: orbs a little closer together sideways. Over 85%: a little further apart.
+        static float SafetyNet()
+        {
+            GameManager game = GameManager.Instance;
+            if (game == null || game.lightMeter == null) return 1f;
+            float light = game.lightMeter.Value / Mathf.Max(0.01f, game.lightMeter.MaxValue);
+            if (light < 0.25f) return 0.8f;
+            if (light > 0.85f) return 1.08f;
+            return 1f;
         }
 
         void SpawnChainOrb(float x, float value)
@@ -170,7 +327,10 @@ namespace StarlitTides
                 position.z += obstacleClearance + 1.5f;
             GameObject spawned = PoolManager.Spawn(orbPrefab, position, Quaternion.identity);
             Orb orb = spawned != null ? spawned.GetComponent<Orb>() : null;
-            if (orb != null && value > 0f) orb.lightValue = value;
+            if (orb == null) return;
+            if (value > 0f) orb.lightValue = value;
+            orb.chainId = chainId;
+            chains[chainId % chains.Length].spawned++;
         }
 
         static int ActiveOrbs()

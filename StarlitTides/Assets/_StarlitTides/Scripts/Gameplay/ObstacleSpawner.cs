@@ -7,9 +7,10 @@
 // Nothing spawns during the calm grace period at the start of a run, or the
 // short rest that opens each zone of the voyage.
 //
-// With the voyage, rocks and logs are filler at a real-seconds
-// interval set per zone, and sea creatures never come from here: the
-// EncounterDirector plans them, one encounter at a time.
+// With the voyage, rocks and logs are filler spaced in metres of sea (the
+// zone's interval in seconds at its normal speed), so their density along the
+// voyage doesn't change with the throttle. Sea creatures never come from here:
+// the EncounterDirector plans them, one encounter at a time.
 
 using System.Collections.Generic;
 using UnityEngine;
@@ -29,7 +30,7 @@ namespace StarlitTides
         public float minimumGap = 3.2f;
         public int prewarmEach = 10;
 
-        float timer;
+        float metresLeft;   // sea still to pass before the next rock or log
 
         void Start()
         {
@@ -38,7 +39,7 @@ namespace StarlitTides
             foreach (GameObject prefab in jellyfishPrefabs) PoolManager.Prewarm(prefab, prewarmEach / 2);
             if (creaturePrefabs != null)
                 foreach (GameObject prefab in creaturePrefabs) PoolManager.Prewarm(prefab, 2);
-            timer = 1f;
+            metresLeft = 8f;
         }
 
         void Update()
@@ -48,15 +49,16 @@ namespace StarlitTides
             if (game != null && (!game.IsPlaying || game.InGracePeriod)) return;
             if (difficulty != null && difficulty.Calm) return;
 
-            timer -= Time.deltaTime;
-            if (timer > 0f) return;
+            metresLeft -= DifficultyManager.MetresThisFrame;
+            if (metresLeft > 0f) return;
 
             float interval = 1.4f;
             if (difficulty != null) interval = difficulty.ObstacleInterval;
             // A wider lane needs more obstacles to stay just as busy (see PlayArea).
             // (The voyage's intervals are already tuned for the wide lane.)
             float density = DifficultyManager.UsesVoyage ? 1f : PlayArea.DensityScale;
-            timer = interval / density * Random.Range(0.7f, 1.3f);
+            float reference = difficulty != null ? difficulty.ReferenceTide : 8f;
+            metresLeft = interval / density * GameRandom.Spawn.Range(0.7f, 1.3f) * reference;
 
             GameObject prefab = ChoosePrefab(difficulty);
             if (prefab == null) return;
@@ -72,9 +74,9 @@ namespace StarlitTides
             float halfWidth = PlayArea.ObstacleHalfWidth;
             for (int attempt = 0; attempt < 6; attempt++)
             {
-                float x = Random.Range(-halfWidth, halfWidth);
-                if (creature) x = (Random.value < 0.5f ? -1f : 1f) * Random.Range(halfWidth * 0.45f, halfWidth);
-                Vector3 position = new Vector3(x, 0f, spawnZ + Random.Range(0f, 6f));
+                float x = GameRandom.Spawn.Range(-halfWidth, halfWidth);
+                if (creature) x = (GameRandom.Spawn.Value < 0.5f ? -1f : 1f) * GameRandom.Spawn.Range(halfWidth * 0.45f, halfWidth);
+                Vector3 position = new Vector3(x, 0f, spawnZ + GameRandom.Spawn.Range(0f, 6f));
                 if (IsFair(position, radius))
                 {
                     PoolManager.Spawn(prefab, position, Quaternion.identity);
@@ -95,15 +97,15 @@ namespace StarlitTides
                 creatureChance = difficulty.CreatureChance;
             }
 
-            float roll = Random.value;
+            float roll = GameRandom.Spawn.Value;
             if (roll < jellyChance && jellyfishPrefabs.Length > 0)
-                return jellyfishPrefabs[Random.Range(0, jellyfishPrefabs.Length)];
+                return jellyfishPrefabs[GameRandom.Spawn.Range(0, jellyfishPrefabs.Length)];
             if (roll < jellyChance + logChance && logPrefabs.Length > 0)
-                return logPrefabs[Random.Range(0, logPrefabs.Length)];
+                return logPrefabs[GameRandom.Spawn.Range(0, logPrefabs.Length)];
             if (roll < jellyChance + logChance + creatureChance && creaturePrefabs != null && creaturePrefabs.Length > 0)
-                return creaturePrefabs[Random.Range(0, creaturePrefabs.Length)];
+                return creaturePrefabs[GameRandom.Spawn.Range(0, creaturePrefabs.Length)];
             if (rockPrefabs.Length > 0)
-                return rockPrefabs[Random.Range(0, rockPrefabs.Length)];
+                return rockPrefabs[GameRandom.Spawn.Range(0, rockPrefabs.Length)];
             return null;
         }
 

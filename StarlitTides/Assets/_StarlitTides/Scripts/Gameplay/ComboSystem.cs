@@ -36,7 +36,9 @@ namespace StarlitTides
         public int Combo { get; private set; }
         public float Multiplier { get; private set; }
         // 1 right after an orb, 0 when the combo is about to end (for a UI timer bar).
-        public float TimeLeft01 { get { return Combo > 0 ? Mathf.Clamp01(timer / comboWindow) : 0f; } }
+        public float TimeLeft01 { get { return Combo > 0 ? Mathf.Clamp01(timer / Window) : 0f; } }
+        /// <summary>Seconds allowed between orbs right now (run modifiers included).</summary>
+        public float Window { get { return comboWindow + RunModifiers.ComboWindowAdd; } }
 
         float timer;
         float baseTrailLife = -1f;
@@ -79,7 +81,7 @@ namespace StarlitTides
         void HandleOrb(Orb orb)
         {
             Combo++;
-            timer = comboWindow;
+            timer = Window;
 
             int steps = Combo / orbsPerStep;
             Multiplier = Mathf.Min(1f + steps * multiplierPerStep, maxMultiplier);

@@ -1,8 +1,11 @@
 // GameManager: keeps track of what state the game is in.
 //
 //   Menu -> Intro -> Playing <-> Paused
-//                       |
-//                       v
+//                     |  ^
+//                     v  |
+//                    LevelUp   (frozen while a card is picked)
+//                     |
+//                     v
 //                   GameOver -> Retry (reloads the scene)
 //
 // Other scripts listen to the events below instead of checking every frame.
@@ -14,7 +17,7 @@ using UnityEngine.SceneManagement;
 
 namespace StarlitTides
 {
-    public enum GameState { Menu, Intro, Playing, Paused, GameOver }
+    public enum GameState { Menu, Intro, Playing, Paused, GameOver, LevelUp }
 
     [DefaultExecutionOrder(-50)]
     public class GameManager : MonoBehaviour
@@ -109,6 +112,9 @@ namespace StarlitTides
         {
             RunTime = 0f;
             Time.timeScale = 1f;
+            // Fresh random streams and neutral modifiers before anything reacts to the new run.
+            GameRandom.BeginRun();
+            RunModifiers.Reset();
             if (lightMeter != null) lightMeter.ResetMeter();
             SetState(GameState.Playing);
             if (OnRunStarted != null) OnRunStarted();
@@ -126,6 +132,21 @@ namespace StarlitTides
             if (State != GameState.Paused) return;
             // Always back to normal speed. (Slow motion and hit-stop are short, and
             // they stop themselves when the game is paused.)
+            Time.timeScale = 1f;
+            SetState(GameState.Playing);
+        }
+
+        /// <summary>Freezes the run while the player picks a level-up card (LevelSystem).</summary>
+        public void BeginLevelUp()
+        {
+            if (State != GameState.Playing) return;
+            Time.timeScale = 0f;
+            SetState(GameState.LevelUp);
+        }
+
+        public void EndLevelUp()
+        {
+            if (State != GameState.LevelUp) return;
             Time.timeScale = 1f;
             SetState(GameState.Playing);
         }

@@ -39,6 +39,7 @@ Builds are published as GitHub Releases rather than committed.
 | `-starlitDiag` | logs the real screen size in each fullscreen mode and the frame rate in every zone |
 | `-starlitDiag -starlitCost` | measures the cost of each rendering feature in milliseconds |
 | `-starlitDiag -starlitZones` | runs every zone with vSync on |
+| `-starlitDiag -starlitCompare` | draws one frozen frame with the game's full-screen passes and with URP's stock Full Screen Pass under several quality, MSAA and colour-depth settings, and logs the pixel difference and GPU time of each |
 | `-starlitDiag -starlitTour` | release check: screenshots the menu, the Settings screen and every zone, then reports every error, exception and failed assertion |
 
 ```bash

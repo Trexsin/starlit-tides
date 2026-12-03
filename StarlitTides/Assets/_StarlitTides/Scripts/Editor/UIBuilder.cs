@@ -330,21 +330,26 @@ namespace StarlitTides.EditorTools
         // initialized" every frame).
         public static void RemoveSsao(ScriptableRendererData data)
         {
+            for (int i = data.rendererFeatures.Count - 1; i >= 0; i--)
+                if (data.rendererFeatures[i] is ScreenSpaceAmbientOcclusion) RemoveFeatureAt(data, i);
+        }
+
+        /// <summary>Removes one renderer feature (list entry, feature map entry and sub-asset).</summary>
+        static void RemoveFeatureAt(ScriptableRendererData data, int index)
+        {
             SerializedObject so = new SerializedObject(data);
             SerializedProperty features = so.FindProperty("m_RendererFeatures");
             SerializedProperty map = so.FindProperty("m_RendererFeatureMap");
-            for (int i = features.arraySize - 1; i >= 0; i--)
+            Object f = features.GetArrayElementAtIndex(index).objectReferenceValue;
+            features.GetArrayElementAtIndex(index).objectReferenceValue = null;
+            features.DeleteArrayElementAtIndex(index);
+            if (map != null && index < map.arraySize) map.DeleteArrayElementAtIndex(index);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            if (f != null)
             {
-                Object f = features.GetArrayElementAtIndex(i).objectReferenceValue;
-                if (f == null || !(f is ScreenSpaceAmbientOcclusion)) continue;
-                features.GetArrayElementAtIndex(i).objectReferenceValue = null;
-                features.DeleteArrayElementAtIndex(i);
-                if (map != null && i < map.arraySize) map.DeleteArrayElementAtIndex(i);
-                so.ApplyModifiedPropertiesWithoutUndo();
+                Debug.Log("[Starlit Tides] Removed the renderer feature '" + f.name + "' from " + data.name + ".");
                 AssetDatabase.RemoveObjectFromAsset(f);
                 Object.DestroyImmediate(f, true);
-                so.Update();
-                Debug.Log("[Starlit Tides] Removed the SSAO renderer feature from " + data.name + ".");
             }
             EditorUtility.SetDirty(data);
         }
@@ -936,20 +941,23 @@ namespace StarlitTides.EditorTools
         }
 
         // Adds the contrast-adaptive sharpening pass (StarlitSharpen.shader) to the
-        // renderer as a URP "Full Screen Pass" feature, after post-processing.
+        // renderer as a StarlitFullScreenFeature, after post-processing.
         // SettingsManager sets its strength per quality level.
         static void AddSharpenPass(UniversalRenderPipelineAsset asset)
         {
             // The atmosphere (fog, moon scattering, god rays) goes in BEFORE post-processing
             // so bloom and tonemapping treat it like real light; sharpening comes last.
             AddFullScreenPass(asset, "Starlit Atmosphere", "Hidden/StarlitTides/Atmosphere", "M_Atmosphere",
-                FullScreenPassRendererFeature.InjectionPoint.BeforeRenderingPostProcessing, ScriptableRenderPassInput.Color | ScriptableRenderPassInput.Depth);
+                StarlitFullScreenFeature.Kind.Atmosphere, RenderPassEvent.BeforeRenderingPostProcessing);
             AddFullScreenPass(asset, "Starlit Sharpen", "Hidden/StarlitTides/Sharpen", "M_Sharpen",
-                FullScreenPassRendererFeature.InjectionPoint.AfterRenderingPostProcessing, ScriptableRenderPassInput.Color);
+                StarlitFullScreenFeature.Kind.Sharpen, RenderPassEvent.AfterRenderingPostProcessing);
         }
 
+        // Adds (or updates) one StarlitFullScreenFeature. A URP "Full Screen Pass"
+        // feature of the same name is replaced: it copies the whole picture before
+        // drawing, multisampled when MSAA is on.
         static void AddFullScreenPass(UniversalRenderPipelineAsset asset, string featureName, string shaderName, string materialName,
-                                      FullScreenPassRendererFeature.InjectionPoint injection, ScriptableRenderPassInput requirements)
+                                      StarlitFullScreenFeature.Kind kind, RenderPassEvent injection)
         {
             Shader shader = Shader.Find(shaderName);
             if (shader == null) { Debug.LogWarning("[Starlit Tides] " + shaderName + " missing, " + featureName + " skipped."); return; }
@@ -967,19 +975,28 @@ namespace StarlitTides.EditorTools
                 ScriptableRendererData data = list.GetArrayElementAtIndex(r).objectReferenceValue as ScriptableRendererData;
                 if (data == null) continue;
                 bool exists = false;
-                foreach (ScriptableRendererFeature f in data.rendererFeatures)
+                for (int i = data.rendererFeatures.Count - 1; i >= 0; i--)
                 {
-                    if (f != null && f.name == featureName) { exists = true; ((FullScreenPassRendererFeature)f).passMaterial = material; }
+                    ScriptableRendererFeature f = data.rendererFeatures[i];
+                    if (f == null || f.name != featureName) continue;
+                    if (f is StarlitFullScreenFeature own)
+                    {
+                        exists = true;
+                        own.kind = kind;
+                        own.passMaterial = material;
+                        own.injectionPoint = injection;
+                        EditorUtility.SetDirty(own);
+                    }
+                    else RemoveFeatureAt(data, i);
                 }
                 RemoveSsao(data);
                 if (exists) continue;
 
-                FullScreenPassRendererFeature feature = ScriptableObject.CreateInstance<FullScreenPassRendererFeature>();
+                StarlitFullScreenFeature feature = ScriptableObject.CreateInstance<StarlitFullScreenFeature>();
                 feature.name = featureName;
+                feature.kind = kind;
                 feature.passMaterial = material;
                 feature.injectionPoint = injection;
-                feature.fetchColorBuffer = true;
-                feature.requirements = requirements;
                 AssetDatabase.AddObjectToAsset(feature, data);
                 data.rendererFeatures.Add(feature);
 

@@ -10,6 +10,12 @@
 //      slowest 1% of frames), at the current quality and resolution
 // and quits. It never writes the player's settings.
 //
+//   -starlitCompare (with -starlitDiag): draws the same paused frame with the game's
+//   own full-screen passes (StarlitFullScreenFeature) and with URP's stock Full
+//   Screen Pass feature, under several quality / MSAA / colour-depth settings, and
+//   logs how far the pictures differ next to the frame-to-frame noise floor.
+//   Result lines: "[Starlit Diag] COMPARE".
+//
 //   -starlitTour (with -starlitDiag): the release check. Photographs the main menu,
 //   the Settings screen and every zone of the voyage with the game's own screenshot
 //   (exactly what the player sees), counts every error, exception and failed
@@ -104,6 +110,177 @@ namespace StarlitTides
             Application.Quit();
         }
 
+        // ---------------------------------------------------------------- full-screen pass comparison
+
+        IEnumerator Compare()
+        {
+            UIManager ui = FindAnyObjectByType<UIManager>();
+            if (ui != null) ui.Play();
+            yield return new WaitForSecondsRealtime(2f);
+            foreach (PlayableDirector d in FindObjectsByType<PlayableDirector>()) if (d.state == PlayState.Playing) d.Stop();
+            float wait = 0f;
+            while (GameManager.Instance != null && !GameManager.Instance.IsPlaying && wait < 10f) { wait += 0.5f; yield return new WaitForSecondsRealtime(0.5f); }
+            if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) GameManager.Instance.StartRun();
+            float t0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - t0 < 4f) { KeepAlive(); yield return null; }
+            // Freeze everything that moves, so two frames can be compared pixel for pixel:
+            // game time, the game's scripts (they drive the sea and sky clocks, lights and
+            // the camera), the camera rig, particles, and the HUD (it animates in real time).
+            Time.timeScale = 0f;
+            foreach (MonoBehaviour m in FindObjectsByType<MonoBehaviour>())
+            {
+                string ns = m.GetType().Namespace ?? "";
+                if (m == this || m is FramePacer) continue;
+                if (ns == "StarlitTides" || ns.StartsWith("Unity.Cinemachine")) m.enabled = false;
+            }
+            foreach (ParticleSystem ps in FindObjectsByType<ParticleSystem>()) ps.Pause(false);
+            foreach (Canvas cv in FindObjectsByType<Canvas>()) if (cv.isRootCanvas) cv.enabled = false;
+            // (Dithering adds fresh noise every frame.)
+            var dither = Camera.main != null ? Camera.main.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>() : null;
+            if (dither != null) dither.dithering = false;
+            yield return new WaitForSecondsRealtime(0.5f);
+
+            var camData = Camera.main != null ? Camera.main.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>() : null;
+            SkyController sky = FindAnyObjectByType<SkyController>();
+            string dir = System.IO.Path.GetDirectoryName(Application.consoleLogPath);
+            // quality level, MSAA samples, 64-bit colour, SMAA, god rays
+            var configs = new (string name, int level, int msaa, bool hdr64, bool smaa, bool rays)[]
+            {
+                ("High SMAA 32-bit rays", 2, 1, false, true, true),
+                ("High MSAA4x 64-bit rays", 2, 4, true, false, true),
+                ("Low MSAA4x 64-bit", 0, 4, true, false, false),
+                ("Medium MSAA2x 32-bit", 1, 2, false, false, false),
+            };
+            foreach (var c in configs)
+            {
+                QualitySettings.SetQualityLevel(Mathf.Min(c.level, QualitySettings.names.Length - 1), true);
+                var asset = QualitySettings.renderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+                if (asset != null)
+                {
+                    asset.renderScale = 1f;
+                    asset.msaaSampleCount = c.msaa;
+                    asset.hdrColorBufferPrecision = c.hdr64 ? UnityEngine.Rendering.Universal.HDRColorBufferPrecision._64Bits : UnityEngine.Rendering.Universal.HDRColorBufferPrecision._32Bits;
+                }
+                if (Camera.main != null) Camera.main.allowMSAA = c.msaa > 1;
+                if (camData != null) camData.antialiasing = c.smaa ? UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing : UnityEngine.Rendering.Universal.AntialiasingMode.None;
+                if (sky != null) sky.godRayQuality = c.rays ? 1f : 0f;
+                if (c.level == 0) Shader.EnableKeyword("STARLIT_QUALITY_LOW"); else Shader.DisableKeyword("STARLIT_QUALITY_LOW");
+
+                Texture2D a = null, b = null, again = null;
+                yield return new WaitForSecondsRealtime(0.8f);
+                yield return Grab(t => a = t);
+                UseStockPasses(true);
+                yield return new WaitForSecondsRealtime(0.8f);
+                yield return Grab(t => b = t);
+                UseStockPasses(false);
+                yield return new WaitForSecondsRealtime(0.8f);
+                yield return Grab(t => again = t);
+                Log("COMPARE " + c.name + ": ours vs URP stock " + Difference(a, b) + " | noise floor (ours twice) " + Difference(a, again));
+
+                // GPU time per frame, uncapped, for the same frozen frame.
+                int savedVSync = QualitySettings.vSyncCount, savedTarget = Application.targetFrameRate;
+                QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
+                float oursMs = 0f, stockMs = 0f;
+                yield return new WaitForSecondsRealtime(1f);
+                yield return GpuTime(3f, v => oursMs = v);
+                UseStockPasses(true);
+                yield return new WaitForSecondsRealtime(1f);
+                yield return GpuTime(3f, v => stockMs = v);
+                UseStockPasses(false);
+                QualitySettings.vSyncCount = savedVSync; Application.targetFrameRate = savedTarget;
+                Log("COMPARE " + c.name + " GPU: ours " + oursMs.ToString("0.00") + " ms, URP stock " + stockMs.ToString("0.00") + " ms per frame");
+                string file = c.name.Replace(' ', '_');
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "compare_" + file + "_ours.png"), a.EncodeToPNG());
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "compare_" + file + "_stock.png"), b.EncodeToPNG());
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "compare_" + file + "_ours_again.png"), again.EncodeToPNG());
+                Destroy(a); Destroy(b); Destroy(again);
+            }
+            Log("COMPARE done, " + problemCount + " errors/exceptions logged");
+            foreach (string p in problems) Log("   " + p);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit();
+        }
+
+        static IEnumerator GpuTime(float seconds, System.Action<float> done)
+        {
+            var timings = new FrameTiming[1];
+            double sum = 0; int n = 0;
+            float end = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < end)
+            {
+                yield return null;
+                FrameTimingManager.CaptureFrameTimings();
+                if (FrameTimingManager.GetLatestTimings(1, timings) > 0 && timings[0].gpuFrameTime > 0) { sum += timings[0].gpuFrameTime; n++; }
+            }
+            done(n > 0 ? (float)(sum / n) : 0f);
+        }
+
+        static IEnumerator Grab(System.Action<Texture2D> done)
+        {
+            yield return new WaitForEndOfFrame();
+            done(ScreenCapture.CaptureScreenshotAsTexture());
+        }
+
+        static string Difference(Texture2D x, Texture2D y)
+        {
+            if (x == null || y == null || x.width != y.width || x.height != y.height) return "size mismatch";
+            Color32[] p = x.GetPixels32(), q = y.GetPixels32();
+            int max = 0; long sum = 0, over1 = 0, over3 = 0;
+            for (int i = 0; i < p.Length; i++)
+            {
+                int d = Mathf.Max(Mathf.Abs(p[i].r - q[i].r), Mathf.Max(Mathf.Abs(p[i].g - q[i].g), Mathf.Abs(p[i].b - q[i].b)));
+                if (d > max) max = d;
+                sum += d;
+                if (d > 1) over1++;
+                if (d > 3) over3++;
+            }
+            return "max " + max + "/255, mean " + (sum / (double)p.Length).ToString("0.000") + ", pixels off by >1: "
+                   + (100.0 * over1 / p.Length).ToString("0.000") + "%, by >3: " + (100.0 * over3 / p.Length).ToString("0.000") + "%";
+        }
+
+        // Swaps the game's StarlitFullScreenFeatures for URP's stock Full Screen Pass
+        // features set up the same way (and back), for the comparison.
+        static readonly Dictionary<UnityEngine.Rendering.Universal.ScriptableRendererFeature, UnityEngine.Rendering.Universal.ScriptableRendererFeature> swapped =
+            new Dictionary<UnityEngine.Rendering.Universal.ScriptableRendererFeature, UnityEngine.Rendering.Universal.ScriptableRendererFeature>();
+
+        static void UseStockPasses(bool stock)
+        {
+            var asset = QualitySettings.renderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if (asset == null) return;
+            var field = typeof(UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset).GetField("m_RendererDataList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var datas = field != null ? field.GetValue(asset) as UnityEngine.Rendering.Universal.ScriptableRendererData[] : null;
+            if (datas == null) return;
+            foreach (var data in datas)
+            {
+                if (data == null) continue;
+                var list = data.rendererFeatures;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (stock && list[i] is StarlitFullScreenFeature own)
+                    {
+                        var f = ScriptableObject.CreateInstance<UnityEngine.Rendering.Universal.FullScreenPassRendererFeature>();
+                        f.name = own.name;
+                        f.passMaterial = own.passMaterial;
+                        f.passIndex = 0;
+                        f.injectionPoint = (UnityEngine.Rendering.Universal.FullScreenPassRendererFeature.InjectionPoint)own.injectionPoint;
+                        f.fetchColorBuffer = true;
+                        f.requirements = own.kind == StarlitFullScreenFeature.Kind.Atmosphere
+                            ? UnityEngine.Rendering.Universal.ScriptableRenderPassInput.Color | UnityEngine.Rendering.Universal.ScriptableRenderPassInput.Depth
+                            : UnityEngine.Rendering.Universal.ScriptableRenderPassInput.Color;
+                        swapped[f] = own;
+                        list[i] = f;
+                    }
+                    else if (!stock && list[i] != null && swapped.TryGetValue(list[i], out var original))
+                    {
+                        swapped.Remove(list[i]);
+                        Destroy(list[i]);
+                        list[i] = original;
+                    }
+                }
+                data.SetDirty();
+            }
+        }
+
         static IEnumerator Capture(string dir, string name, System.Action counted)
         {
             ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, name + ".png"));
@@ -137,6 +314,7 @@ namespace StarlitTides
             Log("focused " + Application.isFocused + ", quality " + QualitySettings.names[QualitySettings.GetQualityLevel()] + ", resolution " + (DisplayManager.Instance != null ? DisplayManager.Instance.ResolutionLabel() : "?") + ", vSync " + QualitySettings.vSyncCount + ", targetFps " + Application.targetFrameRate);
 
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitTour") >= 0) { yield return Tour(); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitCompare") >= 0) { yield return Compare(); yield break; }
 
             bool costOnly = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitCost") >= 0;
             bool zonesOnly = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitZones") >= 0;

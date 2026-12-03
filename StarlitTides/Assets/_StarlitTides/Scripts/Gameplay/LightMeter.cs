@@ -39,6 +39,8 @@ namespace StarlitTides
         [Tooltip("Below this the light flickers as a warning.")]
         [Range(0f, 1f)] public float lowWarning = 0.25f;
 
+        /// <summary>The most light the meter holds right now (1, plus any run bonus).</summary>
+        public float MaxValue { get { return maxValue + RunModifiers.MaxLightAdd; } }
         public float Value { get; private set; }
         public bool IsEmpty { get { return Value <= 0f; } }
         // A smoothed copy of Value, nice for UI bars.
@@ -99,7 +101,7 @@ namespace StarlitTides
         void SetValue(float newValue)
         {
             float oldValue = Value;
-            Value = Mathf.Clamp(newValue, 0f, maxValue);
+            Value = Mathf.Clamp(newValue, 0f, MaxValue);
 
             if (Value != oldValue && OnChanged != null) OnChanged(Value);
 

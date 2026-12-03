@@ -6,6 +6,15 @@
 //        Every raindrop that hits the sea makes the plankton spark.
 // Aurora: the storm clears and glowing curtains of light fill the sky.
 // Changes blend over several seconds, so the sky never "snaps".
+//
+// Wind and sea state (what makes steering hard, read by BoatController):
+//   - Wave height = the zone's sea state, raised further by a storm.
+//   - Wind = the zone's wind plus the storm's, blowing across the lane. It
+//     comes in gusts (slow noise squared, so strong gusts are rarer than
+//     moderate ones) and veers from one side to the other every 12-22 s,
+//     passing through a lull, the way a real squall line shifts.
+//   - Roughness 0..1 sums it up: 0 on a calm night, ~0.9 in a full storm,
+//     1 under the giant whale's swell.
 
 using System;
 using UnityEngine;
@@ -42,7 +51,24 @@ namespace StarlitTides
         public bool forceWeather = false;
         public Weather forcedWeather = Weather.Calm;
 
+        [Header("Wind")]
+        [Tooltip("Seconds between possible wind shifts (random in this range).")]
+        public Vector2 windShiftInterval = new Vector2(12f, 22f);
+        [Tooltip("How much wind a full storm adds (0..1).")]
+        public float stormWind = 0.9f;
+
         public Weather Current { get; private set; }
+        /// <summary>0..1: how far the storm has blended in.</summary>
+        public float StormAmount { get { return storm; } }
+        /// <summary>Sideways wind across the lane right now, about -1.2..1.2 (gusts included). 0 outside a run.</summary>
+        public float WindLateral { get; private set; }
+        /// <summary>0..1: how much the wind can blow at all right now (zone + storm).</summary>
+        public float WindStrength { get; private set; }
+        /// <summary>0 = calm sea, 1 = the roughest (big storm waves or the whale's swell).</summary>
+        public float Roughness { get; private set; }
+
+        float windSide = 1f, windSideSmooth, windShiftTimer = 10f, windSeed;
+        bool galeTipShown;
 
         // 0..1 amounts that ease toward their targets.
         float storm;
@@ -74,12 +100,17 @@ namespace StarlitTides
         void HandleRunStarted()
         {
             SetWeather(Weather.Calm);
+            galeTipShown = false;
+            windSeed = UnityEngine.Random.Range(0f, 100f);
+            windSide = UnityEngine.Random.value < 0.5f ? -1f : 1f;
+            windSideSmooth = windSide;
         }
 
         void Update()
         {
             ChooseWeather();
             BlendWeather();
+            UpdateWind();
             UpdateRain();
             UpdateLightning();
             RefreshReflectionsWhenSettled();
@@ -126,8 +157,45 @@ namespace StarlitTides
                 sky.aurora = aurora;
             }
 
+            // The zone's own sea state, raised further by a storm.
             OceanController ocean = OceanController.Instance;
-            if (ocean != null) ocean.waveScale = Mathf.Lerp(1f, stormWaveScale, storm);
+            float zoneSea = DifficultyManager.Instance != null ? DifficultyManager.Instance.ZoneSeaState : 1f;
+            if (ocean != null) ocean.waveScale = Mathf.Max(zoneSea, Mathf.Lerp(1f, stormWaveScale, storm));
+        }
+
+        void UpdateWind()
+        {
+            GameManager game = GameManager.Instance;
+            bool playing = game != null && game.IsPlaying;
+            float zoneWind = DifficultyManager.Instance != null ? DifficultyManager.Instance.ZoneWind : 0f;
+            float target = playing ? Mathf.Clamp01(zoneWind + storm * stormWind) : 0f;
+            WindStrength = Mathf.MoveTowards(WindStrength, target, Time.deltaTime * 0.15f);
+
+            // Now and then the wind veers to the other side, through a lull.
+            windShiftTimer -= Time.deltaTime;
+            if (windShiftTimer <= 0f)
+            {
+                windShiftTimer = UnityEngine.Random.Range(windShiftInterval.x, windShiftInterval.y);
+                if (UnityEngine.Random.value < 0.6f) windSide = -windSide;
+            }
+            windSideSmooth = Mathf.MoveTowards(windSideSmooth, windSide, Time.deltaTime * 0.3f);
+
+            // Gusts: slow noise, squared (strong gusts are rarer), plus a little flutter.
+            float t = Time.time + windSeed;
+            float gust = Mathf.PerlinNoise(t * 0.33f, 0.5f);
+            gust = gust * gust;
+            float flutter = (Mathf.PerlinNoise(t * 1.7f, 3.1f) - 0.5f) * 0.3f;
+            WindLateral = windSideSmooth * WindStrength * (0.45f + 0.8f * gust + flutter);
+
+            OceanController ocean = OceanController.Instance;
+            float waves = ocean != null ? ocean.waveScale * (1f + ocean.swell) : 1f;
+            Roughness = Mathf.Clamp01((waves - 1f) / 0.8f);
+
+            if (playing && !galeTipShown && WindStrength > 0.55f)
+            {
+                galeTipShown = true;
+                if (HudView.Instance != null) HudView.Instance.Popup("Gale! Wind and waves push the boat. Steer against them");
+            }
         }
 
         void UpdateRain()

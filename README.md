@@ -2,7 +2,7 @@
 
 A 3D arcade game made in Unity 6 (URP) for my Computer Graphics course.
 
-You sail a small glowing paper boat out of a sleeping harbour and into the open sea at night. The boat's light slowly fades, so you keep it alive by collecting glowing plankton orbs. Hitting rocks, logs, jellyfish or sea creatures costs light, and when it runs out the boat sinks into the dark. The voyage passes through six zones, each with its own sky, sea and animals, and each one lasts longer and gets harder than the last.
+You sail a small glowing paper boat out of a sleeping harbour and into the open sea at night. The boat's light slowly fades, so you keep it alive by collecting glowing plankton orbs, which also level you up and earn cards that change how your boat plays. The sea creatures are drawn to that light and hunt the boat, and every hit costs light. When it runs out the boat sinks into the dark. The voyage passes through six zones, each with its own sky, sea and animals, and each one lasts longer and gets harder than the last.
 
 ![Main menu](docs/images/menu.jpg)
 
@@ -25,6 +25,7 @@ On first launch the game measures your machine and picks a 3D resolution and qua
 | Pause / back | Esc | Start |
 | Retry after game over | R | Y / Triangle |
 | Photo mode | P | Select |
+| Pick a level-up card | Click, 1 / 2 / 3, or arrows + Enter | D-pad + A / Cross |
 | Skip the intro | Space, Enter or Esc | A or Start |
 
 The dash makes you briefly untouchable but takes 2.5 seconds to recharge. Menus work with the mouse, keyboard or a gamepad.
@@ -37,9 +38,9 @@ The dash makes you briefly untouchable but takes 2.5 seconds to recharge. Menus 
 | ![Sunset Channel](docs/images/zone-3-sunset-channel.jpg) **3. Sunset Channel**: dolphin pods racing across | ![Orca Strait](docs/images/zone-4-orca-strait.jpg) **4. Orca Strait**: orcas hunting the boat |
 | ![Storm Reach](docs/images/zone-5-storm-reach.jpg) **5. Storm Reach**: humpbacks feeding under the storm | ![Aurora Deep](docs/images/zone-6-aurora-deep.jpg) **6. Aurora Deep**: everything at once, under the aurora |
 
-The first zone lasts 45 seconds and each one after it lasts 25% longer. The light drains faster, orbs get sparser and obstacles get denser as you go. After the last zone the voyage starts again, a little harder each time.
+The first zone lasts 90 seconds; after it, each zone lasts 25% longer than the one before. The light drains faster, orbs get sparser and obstacles get denser as you go. After the last zone the voyage starts again, a little harder each time.
 
-The animals are modelled on real ones, at roughly real size, and behave like them: sea turtles come up to breathe (bubbles warn you first), dolphins porpoise across the lane, orcas stalk at the edge of the lane and then charge, humpbacks lunge up through a ring of bubbles, and jellyfish drift in blooms.
+The animals are modelled on real ones, at roughly real size, and attack hit-and-run with moves based on how they really behave: orcas circle ahead like a hunting pod and ram in quick succession (and later tail-slap), dolphin pods porpoise across your path, turtles shadow you from below and burst up under the bow, mantas breach and belly-flop, humpbacks lunge up through volleys of bubble nets, light-drawn jellies dart at the lantern, and a lion's mane lashes its tentacles across the lane. Each creature makes one to three telegraphed attempts and leaves: the creature glows hot, rings mark where the attack lands, and an arrow at the screen edge points at anything you can't see.
 
 ![Moon jellies and an orb](docs/images/jellyfish-and-orb.jpg)
 *Moon jellies (left), a lion's mane jellyfish (back) and a light orb (right).*
@@ -57,6 +58,8 @@ The animals are modelled on real ones, at roughly real size, and behave like the
 
 **Gameplay**
 - Light meter, orbs, obstacles and a camera with impulse shake
+- Hit-and-run creature attacks based on real behaviour, each telegraphed and limited to 1-3 attempts, with attack tokens so a crowd stays readable
+- Orbs give XP: every level-up freezes the sea and offers three cards: light abilities that stun creatures (flare, orbiting wisps, a sweeping moonbeam, falling stars, a glowing dash trail, a bubble shield), blessings with ranks, risky bargains, and gold evolutions that transform a maxed ability
 - Combos, a golden shooting star that triggers *Starburst*, near-miss slow motion, and weather that changes over a run
 - A glowing whale event, a living village with hidden orbs, a photo mode with filters, and procedural music and sound (no audio files)
 - Saved high scores and stats, plus a global leaderboard (Vercel + Neon Postgres)

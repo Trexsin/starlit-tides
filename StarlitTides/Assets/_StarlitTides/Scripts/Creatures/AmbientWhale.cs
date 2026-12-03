@@ -1,9 +1,9 @@
-// AmbientWhale: a 16 m humpback whale that breaches far out at sea now and then.
+// AmbientWhale: a 14 m humpback whale that breaches far out at sea now and then.
 //
-// Pure scenery, never an obstacle. Every 20-40 seconds it rises out of the water
-// off to one side of the lane, arcs through the air (rolling onto its side the way
-// humpbacks do), and crashes back down with a huge splash and ripple. It plays in
-// the menu as well as during a run, so the sea always feels alive.
+// Pure scenery, never an obstacle. Every 20-40 seconds it bursts out of the
+// water off to one side of the lane, steep and rolling, and crashes down on its
+// side with a huge splash and ripple (BreachMotion has the real numbers). It
+// plays in the menu as well as during a run, so the sea always feels alive.
 
 using UnityEngine;
 
@@ -15,8 +15,12 @@ namespace StarlitTides
         public GameObject splashVfx;
         [Tooltip("Seconds between breaches (random in this range).")]
         public Vector2 interval = new Vector2(20f, 40f);
-        public float breachHeight = 16f;   // an 18 m whale clears ~two thirds of its body
-        public float breachDuration = 4.2f;
+        [Tooltip("Body length in metres (the humpback model is 14 m).")]
+        public float bodyLength = 14f;
+        [Tooltip("Share of the body that clears the water at the top (random in this range).")]
+        public Vector2 clearFraction = new Vector2(0.55f, 0.75f);
+        [Tooltip("Pitch above the horizon as it leaves the water (degrees, random in this range).")]
+        public Vector2 exitPitch = new Vector2(66f, 82f);
         [Tooltip("How far to the side of the lane it surfaces (metres).")]
         public Vector2 sideDistance = new Vector2(30f, 42f);   // just outside the channel buoys
         [Tooltip("How far ahead it surfaces (metres).")]
@@ -24,9 +28,10 @@ namespace StarlitTides
 
         float nextBreach;
         float breachStart = -100f;
-        Vector3 start, end;
-        float side;
-        bool splashedOut, splashedIn;
+        BreachMotion motion;
+        Vector3 origin;
+        float heading;
+        bool active, splashedOut, splashedIn;
 
         void Start()
         {
@@ -39,54 +44,63 @@ namespace StarlitTides
             if (whale == null) return;
             if (GameManager.Instance != null && GameManager.Instance.State == GameState.Paused) return;
 
-            if (Time.time >= nextBreach && Time.time - breachStart > breachDuration)
-            {
-                side = Random.value < 0.5f ? -1f : 1f;
-                float x = side * Random.Range(sideDistance.x, sideDistance.y);
-                float z = Random.Range(aheadDistance.x, aheadDistance.y);
-                start = new Vector3(x + side * 6f, -9f, z + 10f);
-                end = new Vector3(x - side * 4f, -9f, z - 12f);
-                breachStart = Time.time;
-                splashedOut = splashedIn = false;
-                nextBreach = Time.time + Random.Range(interval.x, interval.y);
-                whale.gameObject.SetActive(true);
-            }
+            if (!active && Time.time >= nextBreach) Begin();
+            if (!active) return;
 
-            float t = (Time.time - breachStart) / breachDuration;
-            if (t < 0f || t > 1f)
+            float time = Time.time - breachStart;
+            if (time > motion.Duration)
             {
-                if (whale.gameObject.activeSelf) whale.gameObject.SetActive(false);
+                active = false;
+                whale.gameObject.SetActive(false);
                 return;
             }
 
             // The tide carries the whole scene toward the camera, so drift with it.
             float tide = OceanController.Instance != null ? OceanController.Instance.tideSpeed : 0f;
-            Vector3 drift = Vector3.back * tide * (Time.time - breachStart) * 0.5f;
+            Vector3 drift = Vector3.back * tide * time * 0.5f;
+            motion.Pose(time, origin + drift, heading, out Vector3 position, out Quaternion rotation);
+            whale.SetPositionAndRotation(position, rotation);
 
-            Vector3 position = Vector3.Lerp(start, end, t) + drift;
-            position.y = start.y + breachHeight * 4f * t * (1f - t);
-            Vector3 ahead = Vector3.Lerp(start, end, t + 0.02f) + drift;
-            ahead.y = start.y + breachHeight * 4f * (t + 0.02f) * (1f - t - 0.02f);
-            whale.position = position;
-            Vector3 dir = ahead - position;
-            if (dir.sqrMagnitude > 1e-6f)
-                whale.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, -side * Mathf.Lerp(0f, 110f, t));
-
-            float surface = OceanController.Instance != null ? OceanController.Instance.GetWaterHeight(position) : 0f;
-            if (!splashedOut && position.y > surface - 2f)
+            OceanController ocean = OceanController.Instance;
+            float surface = ocean != null ? ocean.GetWaterHeight(position) : 0f;
+            if (!splashedOut && time > 0.12f)
             {
-                splashedOut = true; Splash(position, 0.8f);
+                splashedOut = true;
+                Splash(origin + drift, 0.8f);
                 if (AudioManager.Instance != null)
                 {
                     AudioManager.Instance.PlayCue(AudioManager.SeaCue.WhaleSong, position, 0.8f);
                     AudioManager.Instance.PlayCue(AudioManager.SeaCue.MediumSplash, position);
                 }
             }
-            if (splashedOut && !splashedIn && t > 0.62f && position.y < surface + 1f)
+            if (!splashedIn && time >= motion.SlamTime)
             {
-                splashedIn = true; Splash(position, 1.6f);
-                if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.BigSplash, position);   // the deep whoomp of the landing
+                splashedIn = true;
+                // The slam lands where most of the body is: a little ahead of the centre.
+                Vector3 slam = position + whale.forward * bodyLength * 0.15f;
+                slam.y = surface;
+                Splash(slam, 1.6f);
+                if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.BigSplash, slam);   // the deep whoomp of the landing
             }
+        }
+
+        void Begin()
+        {
+            float side = Random.value < 0.5f ? -1f : 1f;
+            origin = new Vector3(side * Random.Range(sideDistance.x, sideDistance.y), 0f, Random.Range(aheadDistance.x, aheadDistance.y));
+            // Mostly side-on to the camera (the best silhouette), leaning toward the lane and the boat.
+            Vector3 dir = new Vector3(-side, 0f, Random.Range(-0.9f, 0.4f)).normalized;
+            heading = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            float roll = (Random.value < 0.5f ? -1f : 1f) * Random.Range(95f, 170f);
+            motion = BreachMotion.Create(bodyLength, Random.Range(clearFraction.x, clearFraction.y), Random.Range(exitPitch.x, exitPitch.y), roll);
+
+            breachStart = Time.time;
+            splashedOut = splashedIn = false;
+            active = true;
+            nextBreach = Time.time + motion.Duration + Random.Range(interval.x, interval.y);
+            whale.gameObject.SetActive(true);
+            motion.Pose(0f, origin, heading, out Vector3 p, out Quaternion r);
+            whale.SetPositionAndRotation(p, r);
         }
 
         void Splash(Vector3 at, float size)

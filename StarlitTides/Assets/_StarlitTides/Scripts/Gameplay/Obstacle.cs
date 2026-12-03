@@ -54,7 +54,7 @@ namespace StarlitTides
             if (sidewaysDrift != Vector2.zero)
             {
                 // Drift toward the middle of the lane so logs cross your path.
-                float speed = Random.Range(sidewaysDrift.x, sidewaysDrift.y);
+                float speed = GameRandom.Spawn.Range(sidewaysDrift.x, sidewaysDrift.y);
                 float direction = transform.position.x > 0f ? -1f : 1f;
                 extraDrift = new Vector3(speed * direction, 0f, 0f);
             }
@@ -73,6 +73,28 @@ namespace StarlitTides
                 offset.y = 0f;
                 ClosestApproach = Mathf.Min(ClosestApproach, offset.magnitude - radius);
             }
+        }
+
+        /// <summary>True while it is winding up or making an attack (abilities aim for these first).</summary>
+        public virtual bool IsThreatening { get { return false; } }
+
+        /// <summary>True for creatures that light can stun (SeaCreature, Jellyfish); rocks and logs can't be.</summary>
+        public virtual bool Stunnable { get { return false; } }
+
+        /// <summary>A burst of light stuns the creature for 'seconds', pushing it away from 'from'.
+        /// It stops attacking, drops a few orbs and leaves.</summary>
+        public virtual void Stun(float seconds, Vector3 from) { }
+
+        /// <summary>The hit was blocked (Bubble Shield): it counts as spent, without the crash effects.</summary>
+        public void MarkBlocked()
+        {
+            HasHitBoat = true;
+        }
+
+        /// <summary>Lets a creature that attacks again and again land a fresh hit with its next strike.</summary>
+        public void ArmHit()
+        {
+            HasHitBoat = false;
         }
 
         /// <summary>False while the obstacle can't hit you (a submerged turtle, a stalking orca),

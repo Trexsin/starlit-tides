@@ -5,8 +5,10 @@
 //   2. Breach   - the whale arcs out of the water with a huge glowing splash
 //   3. Waves    - when it crashes back down, rows of glowing waves roll toward
 //                 you. Each row has one gap. Find it, or dash through!
-// The whale moves along a simple arc (a parabola). Its waves are Obstacles,
-// so they use the same collisions, near misses and pooling as rocks.
+// The breach follows BreachMotion: the centre of mass flies a ballistic arc
+// while the body stays steep, then tips and rolls onto its side for the slam,
+// the way real humpbacks breach. Its waves are Obstacles, so they use the
+// same collisions, near misses and pooling as rocks.
 
 using System;
 using System.Collections;
@@ -38,8 +40,12 @@ namespace StarlitTides
 
         [Header("Breach")]
         public float warningTime = 2.5f;
-        public float breachTime = 4.5f;
-        public float breachHeight = 28f;
+        [Tooltip("Body length in metres (the glowing whale is 30 m).")]
+        public float bodyLength = 30f;
+        [Tooltip("Share of the body that clears the water at the top.")]
+        public float clearFraction = 0.66f;
+        [Tooltip("Gravity for the breach. A little under 9.81 lets the giant hang in the air a moment longer.")]
+        public float breachGravity = 8f;
 
         [Header("Waves")]
         public int waveRows = 3;
@@ -86,7 +92,7 @@ namespace StarlitTides
             if (!autoSchedule) return;
             if (game.RunTime >= nextWhaleTime)
             {
-                nextWhaleTime = game.RunTime + UnityEngine.Random.Range(interval.x, interval.y);
+                nextWhaleTime = game.RunTime + GameRandom.Encounter.Range(interval.x, interval.y);
                 StartCoroutine(WhaleRoutine());
             }
         }
@@ -102,12 +108,14 @@ namespace StarlitTides
             IsActive = true;
             OceanController ocean = OceanController.Instance;
 
-            // The whale leaps sideways across the lane ahead of you, so you see its whole body.
-            float side = UnityEngine.Random.value < 0.5f ? -1f : 1f;
-            Vector3 start = new Vector3(side * 24f, -16f, 58f);
-            Vector3 end = new Vector3(-side * 6f, -16f, 44f);
-            Vector3 surface = Vector3.Lerp(start, end, 0.15f);
-            surface.y = 0f;
+            // The whale breaches side-on across the lane ahead of you, so you see its whole body.
+            float side = GameRandom.Encounter.Value < 0.5f ? -1f : 1f;
+            Vector3 origin = new Vector3(side * 19f, 0f, 56f);
+            Vector3 dir = new Vector3(-side, 0f, -0.45f).normalized;
+            float heading = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            float roll = side * GameRandom.Encounter.Range(110f, 160f);
+            BreachMotion motion = BreachMotion.Create(bodyLength, clearFraction, GameRandom.Encounter.Range(70f, 80f), roll, breachGravity);
+            Vector3 surface = origin;
 
             // ---- 1. Warning: the sea glows ahead, the camera rumbles ----
             if (OnWarning != null) OnWarning();
@@ -122,37 +130,33 @@ namespace StarlitTides
                 yield return null;
             }
 
-            // ---- 2. Breach: follow a parabola out of the water and back ----
+            // ---- 2. Breach: steep out of the water, a twist in the air, a slam on its side ----
             if (OnBreach != null) OnBreach();
+            motion.Pose(0f, origin, heading, out Vector3 position, out Quaternion rotation);
+            whale.SetPositionAndRotation(position, rotation);
             whale.gameObject.SetActive(true);
             bool splashedOut = false;
             bool splashedIn = false;
-            t = 0f;
-            Vector3 previous = start;
-            while (t < 1f)
+            float time = 0f;
+            while (time < motion.Duration)
             {
-                t += Time.deltaTime / breachTime;
-                Vector3 position = Vector3.Lerp(start, end, t);
-                position.y = start.y + breachHeight * 4f * t * (1f - t);   // the arc (a parabola)
-                whale.position = position;
+                time += Time.deltaTime;
+                motion.Pose(time, origin, heading, out position, out rotation);
+                whale.SetPositionAndRotation(position, rotation);
 
-                // Face the direction of travel, with a slow barrel roll.
-                Vector3 velocity = position - previous;
-                if (velocity.sqrMagnitude > 0.0001f)
-                    whale.rotation = Quaternion.LookRotation(velocity.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, t * 60f * side);
-                previous = position;
-
-                if (!splashedOut && position.y > -1f)
+                if (!splashedOut && time > 0.15f)
                 {
                     splashedOut = true;
-                    Splash(new Vector3(position.x, 0f, position.z), 1f);
+                    Splash(origin, 1f);
                 }
-                if (splashedOut && !splashedIn && t > 0.6f && position.y < 0.5f)
+                if (!splashedIn && time >= motion.SlamTime)
                 {
                     splashedIn = true;
-                    Splash(new Vector3(position.x, 0f, position.z), 1.6f);
+                    Vector3 slam = position + whale.forward * bodyLength * 0.15f;
+                    slam.y = 0f;
+                    Splash(slam, 1.6f);
                     if (OnSplashDown != null) OnSplashDown();
-                    SpawnWaves(position.z);
+                    SpawnWaves(slam.z);
                     StartCoroutine(Swell());
                 }
                 yield return null;
@@ -178,10 +182,10 @@ namespace StarlitTides
 
             // Each row's gap is close to the last one, so the boat can always
             // reach it in time, even across the full lane.
-            int gap = UnityEngine.Random.Range(segments / 4, segments - segments / 4);
+            int gap = GameRandom.Encounter.Range(segments / 4, segments - segments / 4);
             for (int row = 0; row < waveRows; row++)
             {
-                if (row > 0) gap = Mathf.Clamp(gap + UnityEngine.Random.Range(-3, 4), 0, segments - 1);
+                if (row > 0) gap = Mathf.Clamp(gap + GameRandom.Encounter.Range(-3, 4), 0, segments - 1);
                 float z = startZ - 4f - row * rowSpacing;
                 for (int i = 0; i < segments; i++)
                 {

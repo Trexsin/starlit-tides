@@ -2,7 +2,8 @@
 //
 // Left alone the GPU stays busy even in menus, which heats the machine and
 // drains the battery. Each of these is a player setting:
-//   - Frame rate: 30 fps, 60 fps, match the display (vSync, the default) or unlimited.
+//   - Frame rate: 30 fps, 60 fps or match the display (vSync, the default).
+//     Never faster than the display can show.
 //   - 30 fps in menus (default on): menus, the pause screen and game over run at
 //     30 fps. Nothing there needs 60, and it halves the work.
 //   - Battery saver (default off): on battery power (Mac or Windows) the game is
@@ -99,19 +100,15 @@ namespace StarlitTides
         /// <summary>
         /// 30 / 60: vSync when the display runs at exactly that rate (perfectly even
         /// frames, and FramePacer can lock the clock), otherwise a frame cap.
-        /// Match display: vSync. Unlimited: as fast as the machine can (hot!).
+        /// Match display: vSync.
         /// </summary>
         static void ApplyFrameRate(int choice)
         {
             double hz = Screen.currentResolution.refreshRateRatio.value;
             if (hz < 1.0) hz = 60.0;
             int fps = choice == SettingsManager.FrameRate30 ? 30 : choice == SettingsManager.FrameRate60 ? 60 : 0;
-            if (choice == SettingsManager.FrameRateUnlimited)
-            {
-                QualitySettings.vSyncCount = 0;
-                Application.targetFrameRate = -1;
-            }
-            else if (fps == 0 || System.Math.Abs(hz - fps) < 1.5)
+            if (fps >= hz - 1.5) fps = 0;   // 60 on a 50 Hz screen: the display's rate is the most it can show
+            if (fps == 0 || System.Math.Abs(hz - fps) < 1.5)
             {
                 QualitySettings.vSyncCount = 1;
                 Application.targetFrameRate = -1;

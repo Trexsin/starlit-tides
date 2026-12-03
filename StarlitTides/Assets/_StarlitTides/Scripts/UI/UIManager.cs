@@ -78,7 +78,7 @@ namespace StarlitTides
         void Update()
         {
             GameManager game = GameManager.Instance;
-            bool playing = game != null && game.State == GameState.Playing;
+            bool playing = game != null && (game.State == GameState.Playing || game.State == GameState.LevelUp);
             hudCanvas.enabled = playing && !PhotoMode.IsActive;
 
             // Esc / gamepad Start goes "back" from the sub-screens.

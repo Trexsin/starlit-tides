@@ -1,0 +1,323 @@
+// AbilitySystem: runs the boat's abilities.
+//
+// Abilities are cards (Cards.cs) with up to 5 ranks. They fire by themselves,
+// so the controls stay "steer and dash": each one waits until it's ready and
+// there is something worth hitting, then fires. All of them work with light:
+// they stun creatures (Obstacle.Stun), which stops an attack mid-strike,
+// sends the creature away, and leaves orbs (light and XP) behind.
+//
+//   Lantern Flare  a burst of light from the boat stuns everything close by
+//   Wisp Orbit     little wisps of light circle the boat and stun what they touch
+//   Moonbeam       a column of moonlight sweeps across the sea ahead of you
+//   Starcall       a falling star strikes the nearest hunting creature
+//   Glow Trail     dashing leaves glowing plankton that stuns whatever follows
+//   Bubble Shield  a bubble around the boat that blocks one hit, then regrows
+//
+// The light itself is drawn with StarlitTides/AbilityGlow (Resources), on
+// spheres and an open cylinder generated here. The cards you hold also tint
+// the boat's own lantern (its light and the glow through the paper) toward
+// their colours, so a build shows on the boat.
+
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace StarlitTides
+{
+    public class AbilitySystem : MonoBehaviour
+    {
+        public static AbilitySystem Instance { get; private set; }
+
+        readonly List<Ability> abilities = new List<Ability>();
+        readonly Dictionary<string, Ability> byId = new Dictionary<string, Ability>();
+        readonly List<Material> materials = new List<Material>();
+        Shader glowShader;
+        Mesh sphere, column;
+        LightMeter tinted;
+        Color baseGlow, baseLight;
+
+        void Awake()
+        {
+            Instance = this;
+            glowShader = Resources.Load<Shader>("StarlitAbilityGlow");
+            if (glowShader == null) Debug.LogWarning("[Abilities] StarlitAbilityGlow shader not found in Resources.");
+            sphere = MakeSphere(20, 14);
+            column = MakeColumn(28);
+            Add(new LanternFlare(this));
+            Add(new WispOrbit(this));
+            Add(new Moonbeam(this));
+            Add(new Starcall(this));
+            Add(new GlowTrail(this));
+            Add(new BubbleShield(this));
+        }
+
+        void Add(Ability a) { abilities.Add(a); byId[a.Id] = a; }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            if (BoatController.BlockHit == TryBlock) BoatController.BlockHit = null;
+            foreach (Material m in materials) if (m != null) Destroy(m);
+            if (sphere != null) Destroy(sphere);
+            if (column != null) Destroy(column);
+        }
+
+        void OnEnable()
+        {
+            RunCards.OnChanged += Sync;
+            GameManager.OnRunStarted += Sync;
+            BoatController.OnDash += HandleDash;
+            BoatController.BlockHit = TryBlock;
+        }
+
+        void OnDisable()
+        {
+            RunCards.OnChanged -= Sync;
+            GameManager.OnRunStarted -= Sync;
+            BoatController.OnDash -= HandleDash;
+            if (BoatController.BlockHit == TryBlock) BoatController.BlockHit = null;
+        }
+
+        void Sync()
+        {
+            foreach (Ability a in abilities)
+            {
+                a.SetRank(RunCards.Rank(Cards.Find(a.Id)));
+                Card evolution = Cards.EvolutionOf(a.Id);
+                a.Evolved = a.Rank > 0 && evolution != null && RunCards.Rank(evolution) > 0;
+            }
+            UpdateBoatTint();
+        }
+
+        void Update()
+        {
+            GameManager game = GameManager.Instance;
+            bool live = game != null && (game.State == GameState.Playing || game.State == GameState.LevelUp || game.State == GameState.Paused);
+            bool playing = game != null && game.State == GameState.Playing;
+            BoatController boat = BoatController.Instance;
+            foreach (Ability a in abilities)
+            {
+                if (a.Rank <= 0 || !live || boat == null) { a.Hide(); continue; }
+                a.Tick(Time.deltaTime, playing, boat);
+            }
+        }
+
+        void HandleDash()
+        {
+            GameManager game = GameManager.Instance;
+            BoatController boat = BoatController.Instance;
+            if (game == null || !game.IsPlaying || boat == null) return;
+            foreach (Ability a in abilities) if (a.Rank > 0) a.OnDash(boat);
+        }
+
+        bool TryBlock(Obstacle obstacle)
+        {
+            foreach (Ability a in abilities) if (a.Rank > 0 && a.TryBlock(obstacle)) return true;
+            return false;
+        }
+
+        // The boat's lantern takes on the colours of the cards held (weighted by rank).
+        void UpdateBoatTint()
+        {
+            GameManager game = GameManager.Instance;
+            LightMeter meter = game != null ? game.lightMeter : null;
+            if (meter == null) return;
+            if (tinted != meter)
+            {
+                tinted = meter;
+                baseGlow = meter.glowColor;
+                baseLight = meter.boatLight != null ? meter.boatLight.color : Color.white;
+            }
+            Color sum = Color.black;
+            float weight = 0f;
+            foreach (KeyValuePair<Card, int> held in RunCards.Held)
+            {
+                float w = held.Key.kind == CardKind.Evolution ? 3f : held.Value;
+                sum += held.Key.color * w;
+                weight += w;
+            }
+            if (weight <= 0f)
+            {
+                meter.glowColor = baseGlow;
+                if (meter.boatLight != null) meter.boatLight.color = baseLight;
+                return;
+            }
+            Color tint = sum / weight;
+            float amount = Mathf.Clamp01(weight / 12f) * 0.45f;   // a few cards: a hint; a full build: clearly coloured
+            float glowLevel = Mathf.Max(baseGlow.r, Mathf.Max(baseGlow.g, baseGlow.b));
+            meter.glowColor = Color.Lerp(baseGlow, tint * glowLevel, amount);
+            if (meter.boatLight != null) meter.boatLight.color = Color.Lerp(baseLight, tint, amount);
+        }
+
+        // ------------------------------------------------------------------ for the HUD
+
+        public float Cooldown01(string id) { Ability a; return byId.TryGetValue(id, out a) ? a.Ready01 : 1f; }
+        public float SinceFired(string id) { Ability a; return byId.TryGetValue(id, out a) ? Time.time - a.LastFired : 99f; }
+
+        // ------------------------------------------------------------------ helpers for abilities
+
+        /// <summary>Stuns every stunnable creature whose edge is within 'radius' of 'centre' (on the water).
+        /// 'already' (optional) skips creatures this effect has hit before. Returns how many were stunned.</summary>
+        public static int StunAround(Vector3 centre, float radius, float seconds, HashSet<Obstacle> already = null)
+        {
+            int count = 0;
+            var hits = new List<Obstacle>();
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Obstacle o = thing as Obstacle;
+                if (o == null || !o.Stunnable) continue;
+                if (already != null && already.Contains(o)) continue;
+                Vector3 d = o.transform.position - centre; d.y = 0f;
+                if (d.magnitude - o.radius * 0.6f <= radius) hits.Add(o);
+            }
+            foreach (Obstacle o in hits)   // (stunning can change the active list)
+            {
+                o.Stun(seconds, centre);
+                if (already != null) already.Add(o);
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>The nearest stunnable creature within 'range' of the boat (and not far behind it),
+        /// only counting ones that are winding up or striking when 'threateningOnly'.</summary>
+        public static Obstacle NearestCreature(Vector3 boat, float range, bool threateningOnly = false)
+        {
+            Obstacle best = null;
+            float bestD = range;
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Obstacle o = thing as Obstacle;
+                if (o == null || !o.Stunnable) continue;
+                if (threateningOnly && !o.IsThreatening) continue;
+                Vector3 d = o.transform.position - boat; d.y = 0f;
+                if (d.z < -6f) continue;
+                float dist = d.magnitude;
+                if (dist < bestD) { bestD = dist; best = o; }
+            }
+            return best;
+        }
+
+        public static bool AnyCreatureWithin(Vector3 centre, float radius)
+        {
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Obstacle o = thing as Obstacle;
+                if (o == null || !o.Stunnable) continue;
+                Vector3 d = o.transform.position - centre; d.y = 0f;
+                if (d.magnitude - o.radius * 0.6f <= radius) return true;
+            }
+            return false;
+        }
+
+        public Material Glow(Color color, float core, float rim, float edge, float beam = 0f, float shimmer = 0.3f)
+        {
+            Material m = new Material(glowShader != null ? glowShader : Shader.Find("Hidden/InternalErrorShader"));
+            m.SetColor("_Color", color);
+            m.SetFloat("_Core", core);
+            m.SetFloat("_Rim", rim);
+            m.SetFloat("_Edge", edge);
+            m.SetFloat("_Beam", beam);
+            m.SetFloat("_Shimmer", shimmer);
+            materials.Add(m);
+            return m;
+        }
+
+        public GameObject Shape(string name, Material material, bool isColumn = false)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = isColumn ? column : sphere;
+            MeshRenderer r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            r.lightProbeUsage = LightProbeUsage.Off;
+            r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            go.SetActive(false);
+            return go;
+        }
+
+        public Light PointLight(GameObject parent, Color color, float range, float intensity)
+        {
+            Light l = parent.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = color;
+            l.range = range;
+            l.intensity = intensity;
+            l.shadows = LightShadows.None;
+            return l;
+        }
+
+        public static float WaterHeight(Vector3 p)
+        {
+            return OceanController.Instance != null ? OceanController.Instance.GetWaterHeight(p) : 0f;
+        }
+
+        public static void Ripple(Vector3 p, float radius, float strength, float life)
+        {
+            OceanController ocean = OceanController.Instance;
+            if (ocean != null) ocean.AddRipple(new Vector3(p.x, ocean.GetWaterHeight(p), p.z), radius, strength, life);
+        }
+
+        // A UV sphere of radius 0.5 (like Unity's primitive).
+        static Mesh MakeSphere(int segments, int rings)
+        {
+            var verts = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            for (int r = 0; r <= rings; r++)
+            {
+                float v = r / (float)rings;
+                float theta = v * Mathf.PI;
+                for (int s = 0; s <= segments; s++)
+                {
+                    float u = s / (float)segments;
+                    float phi = u * Mathf.PI * 2f;
+                    Vector3 n = new Vector3(Mathf.Sin(theta) * Mathf.Cos(phi), Mathf.Cos(theta), Mathf.Sin(theta) * Mathf.Sin(phi));
+                    verts.Add(n * 0.5f); normals.Add(n); uvs.Add(new Vector2(u, 1f - v));
+                }
+            }
+            int row = segments + 1;
+            for (int r = 0; r < rings; r++)
+                for (int s = 0; s < segments; s++)
+                {
+                    int a = r * row + s, b = a + row;
+                    tris.Add(a); tris.Add(a + 1); tris.Add(b);
+                    tris.Add(a + 1); tris.Add(b + 1); tris.Add(b);
+                }
+            Mesh m = new Mesh { name = "Ability Sphere" };
+            m.SetVertices(verts); m.SetNormals(normals); m.SetUVs(0, uvs); m.SetTriangles(tris, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+
+        // An open cylinder, radius 1, from y = 0 (V = 0) to y = 1 (V = 1): the moonbeam.
+        static Mesh MakeColumn(int segments)
+        {
+            var verts = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            for (int s = 0; s <= segments; s++)
+            {
+                float u = s / (float)segments;
+                float phi = u * Mathf.PI * 2f;
+                Vector3 n = new Vector3(Mathf.Cos(phi), 0f, Mathf.Sin(phi));
+                verts.Add(n); normals.Add(n); uvs.Add(new Vector2(u, 0f));
+                verts.Add(n + Vector3.up); normals.Add(n); uvs.Add(new Vector2(u, 1f));
+            }
+            for (int s = 0; s < segments; s++)
+            {
+                int a = s * 2;
+                tris.Add(a); tris.Add(a + 1); tris.Add(a + 2);
+                tris.Add(a + 1); tris.Add(a + 3); tris.Add(a + 2);
+            }
+            Mesh m = new Mesh { name = "Ability Column" };
+            m.SetVertices(verts); m.SetNormals(normals); m.SetUVs(0, uvs); m.SetTriangles(tris, 0);
+            m.bounds = new Bounds(new Vector3(0f, 0.5f, 0f), new Vector3(2f, 1f, 2f));
+            return m;
+        }
+    }
+}

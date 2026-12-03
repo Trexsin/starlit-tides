@@ -6,6 +6,8 @@
 // - a burst of sparkles around the boat
 // Each obstacle remembers how close the boat came (Obstacle.ClosestApproach).
 // Once it has passed behind the boat we check that distance.
+// Hunting creatures keep pace with the boat instead of passing it, so they
+// judge their own strikes and call AwardDodge() when one only just missed.
 
 using System;
 using System.Collections;
@@ -15,10 +17,13 @@ namespace StarlitTides
 {
     public class NearMissDetector : MonoBehaviour
     {
+        public static NearMissDetector Instance { get; private set; }
         public static event Action<int> OnNearMiss;   // sends the points awarded
 
         [Tooltip("Pass closer than this (metres, from the obstacle's edge) for a near miss.")]
         public float nearMissDistance = 1.6f;
+        [Tooltip("Light restored for dodging a creature's attack (0.03 = 3% of the meter).")]
+        public float dodgeLight = 0.03f;
         [Tooltip("Closer than this means the boat went THROUGH it (e.g. while dashing), which doesn't count.")]
         public float minimumDistance = 0.5f;
         public int bonusPoints = 150;
@@ -33,6 +38,27 @@ namespace StarlitTides
 
         float lastSlowTime = -10f;
         Coroutine slowRoutine;
+
+        void Awake()
+        {
+            Instance = this;
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        /// <summary>A creature's strike only just missed: same reward as a near miss.</summary>
+        public void AwardDodge()
+        {
+            GameManager game = GameManager.Instance;
+            BoatController boat = BoatController.Instance;
+            if (game == null || !game.IsPlaying || boat == null) return;
+            // Dodging an attack is worth a little light, so facing the creatures keeps you going.
+            if (boat.lightMeter != null) boat.lightMeter.Add(dodgeLight);
+            Award(boat);
+        }
 
         void Update()
         {
@@ -68,6 +94,7 @@ namespace StarlitTides
                 ScoreManager.Instance.NearMisses++;
             }
 
+            if (RunModifiers.NearMissLight > 0f && boat.lightMeter != null) boat.lightMeter.Add(RunModifiers.NearMissLight);
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(sparkleVfx, boat.transform.position + Vector3.up * 0.6f);
             if (OnNearMiss != null) OnNearMiss(Mathf.RoundToInt(bonusPoints * multiplier));
 

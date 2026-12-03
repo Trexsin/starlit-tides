@@ -90,7 +90,7 @@ namespace StarlitTides.EditorTools
 
             // Hidden orbs: rarer, and only in Lantern Bay (VoyageDirector).
             HiddenOrbs hidden = Object.FindAnyObjectByType<HiddenOrbs>();
-            if (hidden != null) { hidden.spawnInterval = new Vector2(10f, 16f); hidden.lightValue = 0.15f; EditorUtility.SetDirty(hidden); }
+            if (hidden != null) { hidden.spawnInterval = new Vector2(15f, 22f); hidden.lightValue = 0.12f; EditorUtility.SetDirty(hidden); }
 
             // ---- no glowing "highlight" ring on the water around obstacles and orbs ----
             // The sea should glow, not outline every hazard.

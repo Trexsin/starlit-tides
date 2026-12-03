@@ -21,6 +21,9 @@
 //                  inside the ring), and falls back.
 //   BowRide        dolphins riding alongside the boat (never solid, just company).
 //
+// Hunting (SeaCreature.Hunting.cs): in the voyage most of them come after the
+// boat on purpose, with a warning before every strike.
+//
 // The EncounterDirector spawns them and calls one of the Begin...() methods
 // right after spawning. Fins, flukes and wings are animated in the shader
 // (StarlitSeaCreature.shader).
@@ -29,7 +32,7 @@ using UnityEngine;
 
 namespace StarlitTides
 {
-    public class SeaCreature : Obstacle
+    public partial class SeaCreature : Obstacle
     {
         public enum Behaviour { MantaGlide, TurtlePaddle, DolphinLeap, OrcaHunt, HumpbackLunge, BowRide }
 
@@ -83,6 +86,7 @@ namespace StarlitTides
             base.Awake();
             if (hitCollider == null) hitCollider = GetComponent<Collider>();
             if (glowLight != null) baseLight = glowLight.intensity;
+            baseDamage = lightDamage;
         }
 
         protected override void OnSpawned()
@@ -93,7 +97,7 @@ namespace StarlitTides
             direction = transform.position.x > 0f ? -1f : 1f;
             float tide = Tide();
             float secondsToBoat = Mathf.Max(transform.position.z - 2f, 10f) / tide;
-            float targetX = direction * Random.Range(0f, 9f);
+            float targetX = direction * GameRandom.Encounter.Range(0f, 9f);
             speed = Mathf.Clamp(Mathf.Abs(targetX - transform.position.x) / secondsToBoat, crossSpeed.x, crossSpeed.y);
             holdTide = 0f;
             extraDrift = new Vector3(direction * speed, 0f, 0f);
@@ -115,11 +119,12 @@ namespace StarlitTides
                 if (materialInstance == null) materialInstance = r.material;
                 materialInstance.SetFloat("_AnimTime", Seed);
             }
+            ResetHunt();
 
-            leapPlanned = behaviour == Behaviour.MantaGlide && Random.value < leapChance;
-            nextLeapTime = Time.time + Random.Range(2.5f, 6f);
-            if (behaviour == Behaviour.DolphinLeap) { porpoise = true; nextLeapTime = Time.time + Random.Range(0.2f, 1.2f); }
-            if (behaviour == Behaviour.TurtlePaddle) { phase = Phase.Submerged; nextSurface = Random.Range(1.5f, 3f); breathTime = 2.6f; depth = targetDepth = -1.5f; }
+            leapPlanned = behaviour == Behaviour.MantaGlide && GameRandom.Encounter.Value < leapChance;
+            nextLeapTime = Time.time + GameRandom.Encounter.Range(2.5f, 6f);
+            if (behaviour == Behaviour.DolphinLeap) { porpoise = true; nextLeapTime = Time.time + GameRandom.Encounter.Range(0.2f, 1.2f); }
+            if (behaviour == Behaviour.TurtlePaddle) { phase = Phase.Submerged; nextSurface = GameRandom.Encounter.Range(1.5f, 3f); breathTime = 2.6f; depth = targetDepth = -1.5f; }
         }
 
         void OnDestroy()
@@ -190,7 +195,7 @@ namespace StarlitTides
         {
             phase = Phase.Dive; phaseTime = 0f;
             targetDepth = -bodyLength * 0.8f; depthRate = 2.5f;
-            holdTide = 0f; speed = 0f;
+            holdTide = 1f; speed = 0f;
             Splash(transform.position, 1.2f);
         }
 
@@ -201,7 +206,7 @@ namespace StarlitTides
             phase = Phase.Ring; phaseTime = 0f;
             speed = 0f; holdTide = 0f;
             depth = targetDepth = -bodyLength;   // deep below the ring
-            transform.rotation = Quaternion.Euler(-85f, Random.Range(0f, 360f), 0f);
+            transform.rotation = Quaternion.Euler(-85f, GameRandom.Encounter.Range(0f, 360f), 0f);
             if (telegraph != null) telegraph.Play(true);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.BubbleNet, transform.position);   // bubbles rising
         }
@@ -214,7 +219,7 @@ namespace StarlitTides
             rideUntil = Time.time + duration;
             rideOffsetZ = offsetZ;
             phase = Phase.Ride; phaseTime = 0f;
-            porpoise = true; porpoiseGap = Random.Range(0.6f, 1.2f);
+            porpoise = true; porpoiseGap = GameRandom.Encounter.Range(0.6f, 1.2f);
             speed = 0f; holdTide = 1f;
             transform.rotation = Quaternion.identity;
         }
@@ -232,6 +237,7 @@ namespace StarlitTides
         protected override void Tick(float dt)
         {
             base.Tick(dt);
+            if (hunt != HuntStyle.None) { HuntTick(dt); return; }
             phaseTime += dt;
             float age = Time.time - SpawnTime;
             float tide = Tide();
@@ -264,7 +270,7 @@ namespace StarlitTides
                     break;
                 case Phase.Breathing:
                     pitch = Mathf.Sin(age * 1.7f + Seed) * 5f - 6f;   // head up to breathe
-                    if (phaseTime >= breathTime) { phase = Phase.Submerged; phaseTime = 0f; nextSurface = Random.Range(3f, 5f); targetDepth = -1.5f; depthRate = 1f; }
+                    if (phaseTime >= breathTime) { phase = Phase.Submerged; phaseTime = 0f; nextSurface = GameRandom.Encounter.Range(3f, 5f); targetDepth = -1.5f; depthRate = 1f; }
                     break;
 
                 case Phase.Stalk:       // orca: fin only, pacing the boat at the lane edge
@@ -288,20 +294,26 @@ namespace StarlitTides
                     speed = Mathf.MoveTowards(speed, chargeSpeed, chargeSpeed * 2f * dt);
                     holdTide = chargeHold;
                     // a powerful, shallow porpoise every so often
-                    if (phaseTime > 0.4f && Time.time - leapStart > 1.6f && Random.value < dt * 0.8f) { leapStart = Time.time; splashedOut = false; }
+                    if (phaseTime > 0.4f && Time.time - leapStart > 1.6f && GameRandom.Encounter.Value < dt * 0.8f) { leapStart = Time.time; splashedOut = false; }
                     break;
                 case Phase.Dive:
+                    // Still facing up the lane: it slows as it sounds, nose down, and drops behind.
                     solidPhase = false;
+                    holdTide = Mathf.Lerp(1f, 0.55f, Mathf.Clamp01(phaseTime / 2f));
+                    pitch = -Mathf.Lerp(8f, 22f, Mathf.Clamp01(phaseTime / 1.2f));
+                    overrideRotation = Quaternion.identity;
                     if (phaseTime > 4f) Despawn();
                     break;
 
                 case Phase.Ring:        // humpback circling below its bubble net
                     solidPhase = false;
+                    TrackRing(ref position, dt);
                     if (phaseTime >= ringTime)
                     {
+                        ArmHit();
                         phase = Phase.Lunge; phaseTime = 0f;
                         targetDepth = bodyLength * 0.33f - bodyLength * 0.5f;   // a third of the body clears the water
-                        depthRate = bodyLength * 0.9f;
+                        depthRate = bodyLength * 2.4f;                          // an explosive lunge
                         Splash(position, 2.2f);
                         if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.WhaleSong, position, 0.9f);
                         if (telegraph != null) telegraph.Stop();
@@ -309,7 +321,7 @@ namespace StarlitTides
                     break;
                 case Phase.Lunge:
                     solidPhase = depth > -bodyLength * 0.6f;
-                    if (phaseTime > 1.6f) { phase = Phase.Fall; phaseTime = 0f; targetDepth = -bodyLength * 1.1f; depthRate = bodyLength * 0.45f; }
+                    if (phaseTime > 1.2f) { phase = Phase.Fall; phaseTime = 0f; targetDepth = -bodyLength * 1.1f; depthRate = bodyLength * 0.45f; }
                     break;
                 case Phase.Fall:
                     solidPhase = depth > -bodyLength * 0.55f;
@@ -352,7 +364,7 @@ namespace StarlitTides
             {
                 leapStart = Time.time;
                 splashedOut = false;
-                nextLeapTime = Time.time + leapDuration + porpoiseGap * Random.Range(0.8f, 1.25f);
+                nextLeapTime = Time.time + leapDuration + porpoiseGap * GameRandom.Encounter.Range(0.8f, 1.25f);
             }
             else if (leapPlanned && Time.time >= nextLeapTime && Time.time - leapStart > leapDuration)
             {
@@ -401,8 +413,7 @@ namespace StarlitTides
                 telegraph.transform.SetPositionAndRotation(new Vector3(position.x, water + 0.05f, position.z), Quaternion.identity);
             }
 
-            if (glowLight != null)
-                glowLight.intensity = baseLight * (0.8f + 0.2f * Mathf.Sin(Time.time * 1.6f + Seed)) * (depth < -2f ? 0.5f : 1f);
+            ApplyGlow(dt);
         }
 
         void Splash(Vector3 at, float size)

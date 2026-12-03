@@ -50,6 +50,7 @@ Every solid prop uses one toon-style shader rather than URP Lit: soft banded dif
 | `StarlitWake` | foam ribbons of the boat's Kelvin wake (arms at arcsin(1/3) ≈ 19.47°) |
 | `StarlitVfx` | every particle effect, additive or premultiplied |
 | `StarlitSharpen` | contrast-adaptive sharpening after upscaling |
+| `StarlitAbilityGlow` | light made by the boat's abilities: additive mix of a flat core, a fresnel rim (bubble shells), a bright seam where the shape cuts the water (depth difference against the scene depth texture) and a fade along V (the moonbeam column). Kept in `Resources/` because its materials are created in code |
 
 ## Post-processing
 
@@ -64,6 +65,8 @@ Measured on an M-series MacBook Air, High quality holds 60 fps at native resolut
 - **Early-outs** in the expensive full-screen shaders: the sky skips work below the horizon (the ocean covers it), the ocean skips the wake loop outside its bounding box, and distant ripples are skipped.
 - **Reflection probe** rendered on demand and time-sliced across frames during play.
 - **Shader warm-up** while the menu is showing, to avoid first-use compile hitches on Metal.
+- **Full-screen passes without copies.** The atmosphere and sharpening passes use the game's own renderer feature (`StarlitFullScreenFeature`) instead of URP's Full Screen Pass, which copies the whole picture before each pass (multisampled when MSAA is on: 165 MB per copy at 2940 x 1846 with 4x MSAA and 64-bit colour). Fog without god rays is blended straight onto the picture, the god-ray pass reads a single-sample copy, post-processing writes a single-sample texture, and sharpening draws straight to the screen in place of URP's final copy. The picture is the same (checked pixel for pixel with `-starlitCompare`), with up to 290 MB less GPU memory.
+- **Frame rate never above the display's refresh rate**: extra frames are never seen but keep the GPU at full power.
 - **SSAO removed** from the renderer entirely: deactivating it is not enough, because the player build strips its shaders and the pipeline then fails to start.
 
 Launch a build with `-starlitDiag -starlitCost` to log the cost of each feature in milliseconds (see [building.md](building.md)).

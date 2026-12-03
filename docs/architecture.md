@@ -25,6 +25,7 @@ Assets/_StarlitTides/
     UI/           HUD, menus, settings screen, fades
     Editor/       scene builders and build tools (not included in players)
   Shaders/       hand-written URP HLSL shaders
+  Resources/     StarlitAbilityGlow (materials made in code, so it must always be in the build)
   Generated/     output of the builders (meshes, textures, materials)
   Prefabs/       output of the builders
   Settings/URP/  Low / Medium / High pipeline assets
@@ -40,8 +41,11 @@ Assets/_StarlitTides/
 
 ```
 Menu -> Intro -> Playing <-> Paused
-                    |
-                    v
+                  |  ^
+                  v  |
+                 LevelUp      (frozen while a card is picked)
+                  |
+                  v
                 GameOver -> Retry (reloads the scene)
 ```
 
@@ -54,7 +58,15 @@ Menu -> Intro -> Playing <-> Paused
 | `VoyageDirector` | Splits a run into six zones. Each zone sets gameplay numbers (tide speed, drain, orb value and spacing, filler density), which encounters can happen, and the look (fog, light, sky, sea colours, scenery set). |
 | `DifficultyManager` | The single API spawners read from. With a `VoyageDirector` present it forwards the current zone's numbers; otherwise it falls back to a time-based ramp. |
 | `EncounterDirector` | Schedules sea creatures one encounter at a time from the zone's weighted list. |
-| `ObstacleSpawner`, `OrbSpawner` | Rocks and logs as filler; orbs in chains spaced by how far the boat can actually steer. |
+| `RunSystems` | Adds the code-only roguelite systems at runtime whenever a scene with a `GameManager` loads, so they need no scene rebuild: `AttackDirector`, `ThreatIndicators`, `LevelSystem`, `AbilitySystem`, `CardPickView`, `XpHud`. |
+| `AttackDirector` | How hard the creatures hunt right now: how many may strike at once (attack tokens), the warning time, strike spacing, and where the boat will be. `ThreatIndicators` draws off-screen warning arrows. |
+| `LevelSystem` | XP from orbs, levels, and the level-up flow (freeze, card pick, ease back in). |
+| `Cards`, `RunCards` | The card list (blessings, bargains, a fallback gift), the ranks held this run, and offers drawn from `GameRandom.Offers`. `RunCards.Rebuild()` recomputes `RunModifiers` from the cards after every pick. |
+| `AbilitySystem`, `Abilities` | The six light abilities (cards with 5 ranks). They fire by themselves when something is in reach and stun creatures (`Obstacle.Stun`); Bubble Shield blocks a hit through `BoatController.BlockHit`. Visuals use generated meshes and `StarlitAbilityGlow`. |
+| `CardPickView`, `XpHud` | The level-up screen and the level / XP bar / held cards beside the light meter. Both are built in code with the HUD's fonts and sprites. |
+| `ObstacleSpawner`, `OrbSpawner` | Rocks and logs as filler; orbs in chains spaced by how far the boat can actually steer. Both space their spawns in metres of sea, not seconds. |
+| `RunModifiers` | Every multiplier that can change during a run (drain, orb light, dash cooldown, damage, combo window, score, warning time...). Read where each value is decided; reset when a run starts. |
+| `GameRandom` | Seeded random streams for gameplay (spawns, encounters, power-ups, card offers), re-seeded every run. Visual randomness stays on `UnityEngine.Random`. |
 | `LightMeter` | The boat's health. Drives the boat's light, the darkness vignette (`LightVision`) and game over. |
 | `ScoreManager`, `ComboSystem`, `PowerUpManager`, `NearMissDetector` | Scoring and its multipliers. |
 | `PoolManager` | Stack-based object pools keyed by prefab. |
@@ -73,6 +85,7 @@ A few components rely on running before others and use `[DefaultExecutionOrder]`
 | -100 | `StarlitInput` | input is ready before gameplay reads it |
 | -60 / -55 / -50 | `SettingsManager`, `DisplayManager`, `GameManager` | settings applied before the game starts |
 | -40 | `VoyageDirector` | zone numbers ready for spawners |
+| -30 | `AttackDirector` | strike tokens and warning list ready before creatures update |
 | 100 | `CameraAnchor` | after the boat moves, before Cinemachine's `LateUpdate` |
 
 ## Editor builders

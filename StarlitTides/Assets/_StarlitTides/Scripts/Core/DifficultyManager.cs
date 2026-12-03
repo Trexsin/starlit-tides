@@ -59,14 +59,20 @@ namespace StarlitTides
         /// <summary>1 normally; lower while a big creature encounter is on (fewer rocks and logs).</summary>
         public float FillerScale { get; set; } = 1f;
 
-        public float TideSpeed { get { return Voyage != null ? Voyage.TideSpeed : Mathf.Lerp(tideSpeed.x, tideSpeed.y, Level); } }
-        public float DrainPerSecond { get { return Voyage != null ? Voyage.DrainPerSecond : Mathf.Lerp(drainPerSecond.x, drainPerSecond.y, Level); } }
+        public float TideSpeed { get { return (Voyage != null ? Voyage.TideSpeed : Mathf.Lerp(tideSpeed.x, tideSpeed.y, Level)) * RunModifiers.TideMul; } }
+        public float DrainPerSecond { get { return (Voyage != null ? Voyage.DrainPerSecond : Mathf.Lerp(drainPerSecond.x, drainPerSecond.y, Level)) * RunModifiers.DrainMul; } }
         /// <summary>Seconds between rocks/logs. With the voyage these are real seconds (not scaled by the lane width).</summary>
         public float ObstacleInterval { get { return Voyage != null ? Voyage.FillerInterval / Mathf.Max(0.1f, FillerScale) : Mathf.Lerp(obstacleInterval.x, obstacleInterval.y, Level); } }
         public float OrbGroupInterval { get { return Voyage != null ? Voyage.OrbGroupInterval : Mathf.Lerp(orbGroupInterval.x, orbGroupInterval.y, Level); } }
-        public float OrbValue { get { return Voyage != null ? Voyage.OrbValue : 0.12f; } }
+        public float OrbValue { get { return (Voyage != null ? Voyage.OrbValue : 0.12f) * RunModifiers.OrbLightMul; } }
         /// <summary>Sideways spacing of chained orbs as a fraction of the boat's reach (voyage).</summary>
         public Vector2 OrbReach { get { return Voyage != null ? Voyage.OrbReach : new Vector2(0.45f, 0.85f); } }
+        /// <summary>Orbs per chain and calm seconds between chains (voyage); null = the spawner's own.</summary>
+        public Vector2Int? OrbChain { get { return Voyage != null ? Voyage.OrbChain : (Vector2Int?)null; } }
+        public Vector2? OrbBreak { get { return Voyage != null ? Voyage.OrbBreak : (Vector2?)null; } }
+        /// <summary>The zone's wind (0..1) and wave height (1 = calm); weather adds its own on top.</summary>
+        public float ZoneWind { get { return Voyage != null ? Voyage.Wind : 0f; } }
+        public float ZoneSeaState { get { return Voyage != null ? Voyage.SeaState : 1f; } }
         /// <summary>Seconds between chained orbs (voyage); 0 = group patterns.</summary>
         public float OrbGap { get { return Voyage != null ? Voyage.OrbGap : 0f; } }
         public Vector2Int OrbsPerGroup { get { return Voyage != null ? Voyage.Current.orbsPerGroup : new Vector2Int(4, 7); } }
@@ -74,6 +80,14 @@ namespace StarlitTides
         public float LogChance { get { return Voyage != null ? Voyage.Current.logChance : Mathf.Lerp(logChance.x, logChance.y, Level); } }
         // With the voyage, creatures only come from planned encounters (EncounterDirector).
         public float CreatureChance { get { return Voyage != null ? 0f : Mathf.Lerp(creatureChance.x, creatureChance.y, Level); } }
+        /// <summary>The zone's normal tide speed (no throttle) as a floor-safe value. Spawners use it to turn
+        /// "seconds apart at normal speed" into metres apart, so spacing follows distance, not time.</summary>
+        public float ReferenceTide { get { return Mathf.Max(3f, TideSpeed); } }
+        /// <summary>Metres the sea moved toward the boat this frame (throttle and dash included).</summary>
+        public static float MetresThisFrame
+        {
+            get { OceanController ocean = OceanController.Instance; return (ocean != null ? ocean.tideSpeed : 8f) * Time.deltaTime; }
+        }
         /// <summary>No new hazards: the grace period, or the calm rest that opens each zone.</summary>
         public bool Calm { get { GameManager g = GameManager.Instance; return (g != null && g.InGracePeriod) || (Voyage != null && Voyage.InRest); } }
 

@@ -12,11 +12,11 @@ namespace StarlitTides
     {
         public GameObject orbPrefab;
         public GameObject revealVfx;
-        public Vector2 spawnInterval = new Vector2(7f, 13f);
+        public Vector2 spawnInterval = new Vector2(15f, 22f);
         public float spawnZ = 112f;
 
         [Header("Reward")]
-        public float lightValue = 0.2f;
+        public float lightValue = 0.12f;
         public int bonusPoints = 100;
 
         [Header("Beam check")]
@@ -46,7 +46,7 @@ namespace StarlitTides
             if (allowed) timer -= Time.deltaTime;
             if (timer <= 0f)
             {
-                timer = Random.Range(spawnInterval.x, spawnInterval.y);
+                timer = GameRandom.Spawn.Range(spawnInterval.x, spawnInterval.y);
                 SpawnHiddenOrb();
             }
 
@@ -56,7 +56,7 @@ namespace StarlitTides
         void SpawnHiddenOrb()
         {
             if (orbPrefab == null) return;
-            Vector3 position = new Vector3(Random.Range(-PlayArea.OrbHalfWidth, PlayArea.OrbHalfWidth), 0f, spawnZ);
+            Vector3 position = new Vector3(GameRandom.Spawn.Range(-PlayArea.OrbHalfWidth, PlayArea.OrbHalfWidth), 0f, spawnZ);
             Orb orb = PoolManager.Spawn(orbPrefab, position, Quaternion.identity).GetComponent<Orb>();
             orb.SetHidden(true);
             orb.lightValue = lightValue;
