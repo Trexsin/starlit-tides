@@ -25,7 +25,8 @@ Assets/_StarlitTides/
     UI/           HUD, menus, settings screen, fades
     Editor/       scene builders and build tools (not included in players)
   Shaders/       hand-written URP HLSL shaders
-  Resources/     StarlitAbilityGlow (materials made in code, so it must always be in the build)
+  Resources/     StarlitAbilityGlow, StarlitAbilityFx (materials made in code, so they must always be in the build),
+                 CardArt/ (card paintings, made by tools/card_art/generate_card_art.py)
   Generated/     output of the builders (meshes, textures, materials)
   Prefabs/       output of the builders
   Settings/URP/  Low / Medium / High pipeline assets
@@ -66,11 +67,12 @@ Menu -> Intro -> Playing <-> Paused
 | `Pearls`, `Harbour`, `HarbourView` | Pearls are the currency kept between runs (PlayerPrefs, banked as soon as they are earned). `Harbour` holds the lasting upgrades and applies them on every `RunModifiers.Reset`; `HarbourView` is the button and panel on the main menu, built in code. |
 | `TidePact`, `DailyVoyage` | Optional vows set in the harbour (each harder, +25% score and pearls, applied in `RunModifiers.Reset`) and the daily seed: with the Daily Voyage on, `GameManager.StartRun` seeds `GameRandom` with the UTC date and harbour upgrades are left out. Both are sent to the leaderboard with the zone reached. |
 | `RouteChoice` | After each zone clear, offers a safe and a risky route on the card screen; the route's modifiers (and pearl multiplier) hold until the next zone is cleared. Also hands out the Keepsake blessing at run start. |
-| `AttackDirector` | How hard the creatures hunt right now: how many may strike at once (attack tokens), the warning time, strike spacing, and where the boat will be. `ThreatIndicators` draws off-screen warning arrows. |
+| `AttackDirector` | How hard the creatures hunt right now: how many may strike at once (attack tokens), the warning time, strike spacing, and where the boat will be. `ThreatIndicators` pops a caution sign over every attack on screen and draws arrows at the edge for the ones off screen. |
 | `LevelSystem` | XP from orbs, levels, and the level-up flow (freeze, card pick, ease back in). |
 | `Cards`, `RunCards` | The card list (blessings, bargains, a fallback gift), the ranks held this run, and offers drawn from `GameRandom.Offers`. `RunCards.Rebuild()` recomputes `RunModifiers` from the cards after every pick. |
-| `AbilitySystem`, `Abilities` | The six light abilities (cards with 5 ranks). They fire by themselves when something is in reach and stun creatures (`Obstacle.Stun`); Bubble Shield blocks a hit through `BoatController.BlockHit`. Visuals use generated meshes and `StarlitAbilityGlow`. |
-| `CardPickView`, `XpHud` | The level-up screen and the level / XP bar / held cards beside the light meter. Both are built in code with the HUD's fonts and sprites. |
+| `AbilitySystem`, `Abilities` | The six light abilities (cards with 5 ranks). They fire by themselves when something is in reach and stun creatures (`Obstacle.Stun`); Bubble Shield blocks a hit through `BoatController.BlockHit`. Visuals use generated meshes and `StarlitAbilityGlow`; `AbilityFx` adds the layered flashes, pools of light spreading on the water (soft, never outlined rings, which mean an attack), light gathering where a star will land, light pillars, sparks and motes (also on stuns and boat hits), all drawn by the procedural `StarlitAbilityFx` shader. |
+| `CardPickView`, `XpHud` | The level-up screen (tarot-style cards with a painting per card, kind-coloured frames, rank gems) and the level / XP bar / blessings beside the light meter plus the ability bar (cooldown sweeps, dash slot) at the bottom. Both are built in code. |
+| `UiKit`, `HudSkin` | `UiKit`: runtime-drawn UI sprites (rounded panels, outlines, rings, glows, gems), the HUD fonts and `CardArt(card)`. `HudSkin`: restyles and lays out the scene-built HUD at start (glass light-meter dial, score/combo on the right, pop-up backing, quiet photo hint), so the look can change without rebuilding the scene. |
 | `ObstacleSpawner`, `OrbSpawner` | Rocks and logs as filler; orbs in chains spaced by how far the boat can actually steer. Both space their spawns in metres of sea, not seconds. |
 | `RunModifiers` | Every multiplier that can change during a run (drain, orb light, dash cooldown, damage, combo window, score, warning time...). Read where each value is decided; reset when a run starts. |
 | `GameRandom` | Seeded random streams for gameplay (spawns, encounters, power-ups, card offers), re-seeded every run. Visual randomness stays on `UnityEngine.Random`. |

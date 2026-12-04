@@ -50,7 +50,8 @@ Every solid prop uses one toon-style shader rather than URP Lit: soft banded dif
 | `StarlitWake` | foam ribbons of the boat's Kelvin wake (arms at arcsin(1/3) ≈ 19.47°) |
 | `StarlitVfx` | every particle effect, additive or premultiplied |
 | `StarlitSharpen` | contrast-adaptive sharpening after upscaling |
-| `StarlitAbilityGlow` | light made by the boat's abilities: additive mix of a flat core, a fresnel rim (bubble shells), a bright seam where the shape cuts the water (depth difference against the scene depth texture) and a fade along V (the moonbeam column). Kept in `Resources/` because its materials are created in code |
+| `StarlitAbilityGlow` | light made by the boat's abilities: additive mix of a flat core, a fresnel rim (bubble shells), a bright seam where the shape cuts the water (depth difference against the scene depth texture) and a fade along V (the moonbeam column), and a thin-film rainbow on the rim (the bubble shield). Kept in `Resources/` because its materials are created in code |
+| `StarlitAbilityFx` | additive, texture-free effect shapes worked out from UVs: soft dot (particles, halos, pools of light on the water), ring (unused by abilities: an outlined ring on the water is kept for attack warnings), star flare, vertical beam (light pillars) and ribbon (trails, lines). Soft where it meets the water. Used by `AbilityFx`; in `Resources/` |
 
 ## Post-processing
 
