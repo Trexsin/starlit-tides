@@ -1,10 +1,13 @@
 // HudView: the in-game heads-up display.
 //
 //   top-left   circular light meter (fills and changes colour, pulses when low)
-//   top-right  score (counts up smoothly) and best score
-//   top-centre combo counter with its timer bar, Starburst timer
-//   centre     pop-up messages (near miss, storm, whale...)
-//   bottom     weather, dash ready, optional FPS counter
+//   top-right  score (counts up smoothly), best score, Starburst
+//   centre     pop-up messages (near miss, storm, whale...), zone banner, and
+//              the combo just above the boat (ComboHud: livelier as it climbs)
+//   bottom     photo-mode hint, optional FPS counter
+//
+// HudSkin sets the look and layout at start; XpHud and VoyageHud add the
+// level, abilities and voyage progress.
 
 using TMPro;
 using UnityEngine;
@@ -43,6 +46,11 @@ namespace StarlitTides
         public TextMeshProUGUI zoneSubtitle;
         public float bannerTime = 4.2f;
 
+        /// <summary>Soft streaks behind the pop-up and the zone banner (made by HudSkin).</summary>
+        [System.NonSerialized] public Image popupBacking, zoneBacking;
+        /// <summary>The centre-screen combo display (made by HudSkin); when set it runs the combo group.</summary>
+        [System.NonSerialized] public ComboHud comboFx;
+
         public static HudView Instance { get; private set; }
 
         static readonly Color FullColor = new Color(0.35f, 0.95f, 1f);
@@ -65,6 +73,11 @@ namespace StarlitTides
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+        }
+
+        void Start()
+        {
+            HudSkin.Apply(this);
         }
 
         void OnEnable()
@@ -216,8 +229,8 @@ namespace StarlitTides
         {
             ComboSystem combo = ComboSystem.Instance;
             bool showCombo = combo != null && combo.Combo >= 2;
-            comboGroup.alpha = Mathf.MoveTowards(comboGroup.alpha, showCombo ? 1f : 0f, Time.unscaledDeltaTime * 4f);
-            if (showCombo)
+            if (comboFx == null) comboGroup.alpha = Mathf.MoveTowards(comboGroup.alpha, showCombo ? 1f : 0f, Time.unscaledDeltaTime * 4f);
+            if (showCombo && comboFx == null)
             {
                 comboText.text = "x" + combo.Multiplier.ToString("0.0") + "  <size=70%>COMBO " + combo.Combo + "</size>";
                 comboBar.fillAmount = combo.TimeLeft01;
@@ -240,9 +253,12 @@ namespace StarlitTides
             float alpha = age < 0.15f ? age / 0.15f : 1f - Mathf.Clamp01((age - 1.4f) / 0.5f);
             popupText.alpha = Mathf.Clamp01(alpha) * centre;
             popupText.transform.localScale = Vector3.one * (1f + Mathf.Max(0f, 0.15f - age) * 2f);
-
-            string weather = WeatherManager.Instance != null ? WeatherManager.Instance.Current.ToString() : "";
-            if (VoyageDirector.Instance != null) weather = VoyageDirector.Instance.Current.name;
+            popupText.rectTransform.anchoredPosition = new Vector2(0f, 196f + Mathf.Clamp01(age / 1.9f) * 14f);
+            if (popupBacking != null)
+            {
+                Color pb = popupBacking.color; pb.a = popupText.alpha * 0.55f;
+                popupBacking.color = pb;
+            }
 
             // Zone banner: fades in, holds, fades out.
             if (zoneTitle != null)
@@ -252,10 +268,12 @@ namespace StarlitTides
                 zoneTitle.alpha = Mathf.Clamp01(a) * centre;
                 zoneTitle.transform.localScale = Vector3.one * (1f + Mathf.Max(0f, 0.4f - b) * 0.25f);
                 if (zoneSubtitle != null) zoneSubtitle.alpha = Mathf.Clamp01(a) * 0.9f * centre;
+                if (zoneBacking != null)
+                {
+                    Color zb = zoneBacking.color; zb.a = zoneTitle.alpha * 0.5f;
+                    zoneBacking.color = zb;
+                }
             }
-            BoatController boat = BoatController.Instance;
-            string dash = boat != null && boat.DashCooldown01 >= 1f ? "DASH READY" : "dash...";
-            infoText.text = weather.ToUpper() + "   •   " + dash + "   •   P  PHOTO";
 
             bool showFps = SettingsManager.Instance != null && SettingsManager.Instance.ShowFps;
             fpsText.enabled = showFps;

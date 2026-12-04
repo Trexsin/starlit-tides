@@ -13,6 +13,8 @@
 //   BEAM   fades along the mesh's V coordinate (bottom bright, top gone): a
 //          column of moonlight from an open cylinder
 //
+//  IRIDESCENCE tints the rim with a thin-film rainbow that drifts over the
+//  surface (the soap-bubble shield).
 //  A slow shimmer runs over everything, light fades with the fog like the
 //  other effects, and it fades out right in front of the camera.
 //  Lives in Resources so it's always in the build: AbilitySystem creates its
@@ -31,6 +33,7 @@ Shader "StarlitTides/AbilityGlow"
         _Beam ("Beam Fade", Range(0, 1)) = 0
         _Shimmer ("Shimmer", Range(0, 1)) = 0.3
         _Fade ("Fade", Range(0, 1)) = 1
+        _Iridescence ("Iridescence", Range(0, 1)) = 0
     }
 
     SubShader
@@ -54,7 +57,7 @@ Shader "StarlitTides/AbilityGlow"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color;
-                float  _Core, _Rim, _RimPower, _Edge, _EdgeWidth, _Beam, _Shimmer, _Fade;
+                float  _Core, _Rim, _RimPower, _Edge, _EdgeWidth, _Beam, _Shimmer, _Fade, _Iridescence;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
@@ -103,7 +106,13 @@ Shader "StarlitTides/AbilityGlow"
                 float nearFade = saturate((IN.eyeDepth - 0.4) / 1.2);
 
                 float intensity = (_Core + rim + edge) * shimmer * beam * seam * nearFade * _Fade;
-                float3 col = _Color.rgb * intensity * ComputeFogIntensity(IN.fogFactor);
+                float3 col = _Color.rgb * intensity;
+                // Thin film: hue follows the viewing angle and drifts slowly over the surface.
+                float film = (1.0 - facing) * 2.2 + _Time.y * 0.15 + IN.positionWS.y * 0.35 + IN.positionWS.x * 0.12;
+                float3 rainbow = 0.55 + 0.45 * cos(6.2831853 * (film + float3(0.0, 0.33, 0.67)));
+                float lum = max(max(_Color.r, _Color.g), _Color.b);
+                col = lerp(col, rainbow * lum * intensity * 1.1, _Iridescence * saturate(rim + 0.2));
+                col *= ComputeFogIntensity(IN.fogFactor);
                 return half4(col, 0);
             }
             ENDHLSL

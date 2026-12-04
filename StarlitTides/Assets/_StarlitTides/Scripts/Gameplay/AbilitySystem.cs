@@ -14,7 +14,8 @@
 //   Bubble Shield  a bubble around the boat that blocks one hit, then regrows
 //
 // The light itself is drawn with StarlitTides/AbilityGlow (Resources), on
-// spheres and an open cylinder generated here. The cards you hold also tint
+// spheres and an open cylinder generated here; the flashes, shockwaves,
+// sparks and motes around it come from AbilityFx. The cards you hold also tint
 // the boat's own lantern (its light and the glow through the paper) toward
 // their colours, so a build shows on the boat.
 
@@ -43,6 +44,7 @@ namespace StarlitTides
             if (glowShader == null) Debug.LogWarning("[Abilities] StarlitAbilityGlow shader not found in Resources.");
             sphere = MakeSphere(20, 14);
             column = MakeColumn(28);
+            AbilityFx.Ensure();
             Add(new LanternFlare(this));
             Add(new WispOrbit(this));
             Add(new Moonbeam(this));
@@ -187,6 +189,7 @@ namespace StarlitTides
             foreach (Obstacle o in hits)   // (stunning can change the active list)
             {
                 o.Stun(seconds, centre);
+                AbilityFx.StunBurst(o.transform.position);
                 if (already != null) already.Add(o);
                 count++;
             }

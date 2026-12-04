@@ -242,23 +242,32 @@ namespace StarlitTides
             for (int i = 0; i < rows.Length; i++)
             {
                 int captured = i;
-                rows[i] = BuildRow(panelRoot.transform, "Upgrade " + (i + 1), (i + 1).ToString(), new Vector2(0, 260 - i * 84), new Vector2(900, 76), () => Buy(captured));
+                rows[i] = BuildRow(panelRoot.transform, "Upgrade " + (i + 1), (i + 1).ToString(), new Vector2(0, 276 - i * 82), new Vector2(900, 76), () => Buy(captured));
                 rows[i].upgrade = Harbour.All[i];
             }
 
-            CardPickView.Label("Pact Heading", panelRoot.transform, "TIDE PACT  <size=70%><color=#8FA3C7>each vow: harder sea, +25% score, +25% pearls</color></size>", titleFont, 30, new Color(1f, 0.55f, 0.45f), TextAlignmentOptions.Center, centre, new Vector2(0, -126), new Vector2(900, 40));
+            CardPickView.Label("Pact Heading", panelRoot.transform, "TIDE PACT  <size=70%><color=#8FA3C7>each vow: harder sea, +25% score, +25% pearls</color></size>", titleFont, 30, new Color(1f, 0.55f, 0.45f), TextAlignmentOptions.Center, centre, new Vector2(0, -118), new Vector2(900, 40));
             vows = new Row[TidePact.All.Length];
             for (int i = 0; i < vows.Length; i++)
             {
                 int captured = i;
-                vows[i] = BuildRow(panelRoot.transform, "Vow " + (i + 1), (6 + i).ToString(), new Vector2((i - 1) * 304, -200), new Vector2(292, 92), () => ToggleVow(captured));
-                vows[i].title.fontSize = 24;
+                vows[i] = BuildRow(panelRoot.transform, "Vow " + (i + 1), (6 + i).ToString(), new Vector2((i - 1) * 304, -198), new Vector2(292, 96), () => ToggleVow(captured));
+                // One line for the name and its ON / OFF (shrinks to fit), two for the vow.
+                vows[i].title.textWrappingMode = TextWrappingModes.NoWrap;
+                vows[i].title.enableAutoSizing = true;
+                vows[i].title.fontSizeMin = 16f;
+                vows[i].title.fontSizeMax = 24f;
                 vows[i].description.fontSize = 19;
-                vows[i].title.rectTransform.sizeDelta = vows[i].description.rectTransform.sizeDelta = new Vector2(232, 40);
-                vows[i].title.rectTransform.anchoredPosition = new Vector2(48, 20);
-                vows[i].description.rectTransform.anchoredPosition = new Vector2(48, -18);
+                vows[i].title.rectTransform.sizeDelta = new Vector2(232, 32);
+                vows[i].description.rectTransform.sizeDelta = new Vector2(232, 48);
+                vows[i].title.rectTransform.anchoredPosition = new Vector2(48, 24);
+                vows[i].description.rectTransform.anchoredPosition = new Vector2(48, -16);
             }
             daily = BuildRow(panelRoot.transform, "Daily Voyage", "D", new Vector2(0, -306), new Vector2(900, 80), ToggleDaily);
+            daily.description.rectTransform.sizeDelta = new Vector2(800, 36);   // no price on this row: room for the line on one row
+            daily.description.enableAutoSizing = true;
+            daily.description.fontSizeMin = 18f;
+            daily.description.fontSizeMax = 24f;
 
             CardPickView.Label("Hint", panelRoot.transform, "1-5 buy    \u2022    6-8 vows    \u2022    D daily    \u2022    Esc to leave", bodyFont, 24, Muted, TextAlignmentOptions.Center, centre, new Vector2(0, -420), new Vector2(900, 36));
 

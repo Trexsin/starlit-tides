@@ -1,19 +1,18 @@
-// VoyageHud: how far through the zone you are, and whether the dark is rising.
+// VoyageHud: the zone you're in, how far you've sailed in it, and whether the dark is rising.
 //
-//   GLOW REEF [=====(boat)------(par ghost)------(end)] 1.2 / 2.4 km
+//              GLOW REEF  •  1.2 km
 //                objective line (activities, the rising dark)
 //
-// The boat marker shows the distance sailed. The pale ghost sails the zone at
-// its normal speed: stay ahead of it and you finish under par. Once it reaches
-// the end you are past par, the bar turns violet and the dark starts rising.
+// Only the distance covered is shown, never how much of the zone is left.
+// (The progress bar with its par ghost is still built, hidden: showProgressBar.)
+// Past par the dark starts rising and the objective line says so.
 // Events can put a line under the bar with SetObjective(); activities have
 // their own line below it (SetActivity), since one can outlast several events.
 // During a boss fight a Calm meter appears under the objective line (SetBoss,
 // SetCalm, ClearBoss) and the activity line moves down below it.
 //
-// Added at runtime under the HUD canvas, top centre (clear of the boat), using
-// the HUD's own fonts and sprites. The combo and starburst readouts move down
-// to make room.
+// Added at runtime under the HUD canvas, top centre (clear of the boat), on a
+// glass plate with the rest of the HUD's look (UiKit).
 
 using TMPro;
 using UnityEngine;
@@ -26,6 +25,8 @@ namespace StarlitTides
         public static VoyageHud Instance { get; private set; }
 
         const float Width = 520f;
+        /// <summary>The old zone progress bar (boat, par ghost, end mark). Off: it gave away how much zone is left.</summary>
+        static readonly bool ShowProgressBar = false;
         static readonly Color Muted = new Color(0.56f, 0.64f, 0.78f);
         static readonly Color Gold = new Color(1f, 0.82f, 0.5f);
         static readonly Color Fill = new Color(0.62f, 0.86f, 1f);
@@ -48,7 +49,7 @@ namespace StarlitTides
 
         // Last values written to the texts, so a string is only built when something changes.
         string zoneShown;
-        int distanceShown = -1, lengthShown = -1, darkSecondsShown = -1, calmPercentShown = -1;
+        int distanceShown = -1, darkSecondsShown = -1, calmPercentShown = -1;
 
         string objective = "";
         Color objectiveColor = Color.white;
@@ -131,12 +132,10 @@ namespace StarlitTides
             }
             // Tenths of a kilometre, the precision shown.
             int distance = Mathf.RoundToInt(voyage.ZoneDistance / 100f);
-            int length = Mathf.RoundToInt(voyage.ZoneLength / 100f);
-            if (distance != distanceShown || length != lengthShown)
+            if (distance != distanceShown)
             {
                 distanceShown = distance;
-                lengthShown = length;
-                distanceText.text = (distance / 10f).ToString("0.0") + " / " + (length / 10f).ToString("0.0") + " km";
+                distanceText.text = (distance / 10f).ToString("0.0") + " km";
             }
 
             if (objectiveUntil > 0f && Time.unscaledTime > objectiveUntil) { objective = ""; objectiveUntil = -1f; }
@@ -162,7 +161,7 @@ namespace StarlitTides
         void UpdateBoss(float pulse)
         {
             bossGroup.alpha = Mathf.MoveTowards(bossGroup.alpha, bossOn ? 1f : 0f, Time.unscaledDeltaTime * 3f);
-            activityText.rectTransform.anchoredPosition = new Vector2(0f, bossOn ? -66f : -32f);
+            activityText.rectTransform.anchoredPosition = new Vector2(0f, bossOn ? -76f : -42f);
             if (bossGroup.alpha <= 0f) return;
             calmShown = Mathf.MoveTowards(calmShown, calm, Time.unscaledDeltaTime * 0.8f);
             calmFill.fillAmount = calmShown;
@@ -187,57 +186,71 @@ namespace StarlitTides
             rounded = hud.comboBar != null ? hud.comboBar.sprite : null;
             glow = hud.meterGlow != null ? hud.meterGlow.sprite : null;
 
-            // Top centre, in one row: the name, the bar, the distance.
-            root = Rect("Voyage", hud.transform, new Vector2(0.5f, 1f), new Vector2(0f, -16f), new Vector2(Width, 24f));
-            const float roomBelow = 64f;
-            if (hud.comboGroup != null) ((RectTransform)hud.comboGroup.transform).anchoredPosition += new Vector2(0f, -roomBelow);
-            if (hud.starburstGroup != null) ((RectTransform)hud.starburstGroup.transform).anchoredPosition += new Vector2(0f, -roomBelow);
+            // Top centre, in one row: the name and the distance sailed.
+            root = Rect("Voyage", hud.transform, new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(Width, 24f));
             group = root.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
             group.blocksRaycasts = false;
             group.interactable = false;
 
+            // A soft shade behind the row and the lines under it, so they read on the bright sunset sky too.
+            Picture("Shade", root, UiKit.Glow, new Color(0.02f, 0.01f, 0.06f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -26f), new Vector2(ShowProgressBar ? Width + 900f : 900f, 210f));
+            float plateW = ShowProgressBar ? Width + 420f : 440f;
+            Image plate = UiKit.Image("Plate", root, UiKit.Pill, new Color(0.02f, 0.03f, 0.08f, 0.62f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(plateW, 40f), true, 0.8f);
+            UiKit.Image("Plate Edge", root, UiKit.OutlineThin, new Color(1f, 1f, 1f, 0.1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(plateW, 40f), true, 0.5f);
+            plate.raycastTarget = false;
+
             Vector2 left = new Vector2(0f, 0.5f);
-            zoneText = Label("Zone", root, "", titleFont, 17, Muted, TextAlignmentOptions.Right, left, new Vector2(-30f, 0f), new Vector2(300, 24));
+            // With the bar: name left of it, distance right of it. Without: either side of a small diamond.
+            Vector2 mid = new Vector2(0.5f, 0.5f);
+            zoneText = Label("Zone", root, "", titleFont, 16, new Color(1f, 0.86f, 0.62f, 0.95f), TextAlignmentOptions.Right,
+                             ShowProgressBar ? left : mid, new Vector2(ShowProgressBar ? -24f : -16f, 0f), new Vector2(300, 24));
             zoneText.rectTransform.pivot = new Vector2(1f, 0.5f);
             zoneText.characterSpacing = 5f;
-            distanceText = Label("Distance", root, "", bodyFont, 17, Muted, TextAlignmentOptions.Left, new Vector2(1f, 0.5f), new Vector2(30f, 0f), new Vector2(220, 24));
+            distanceText = Label("Distance", root, "", bodyFont, 16, UiKit.Ink, TextAlignmentOptions.Left,
+                                 ShowProgressBar ? new Vector2(1f, 0.5f) : mid, new Vector2(ShowProgressBar ? 24f : 16f, 0f), new Vector2(220, 24));
             distanceText.rectTransform.pivot = new Vector2(0f, 0.5f);
+            if (!ShowProgressBar) Picture("Dot", root, UiKit.Diamond, new Color(1f, 0.82f, 0.5f, 0.8f), mid, Vector2.zero, new Vector2(7, 7));
 
             RectTransform bar = Rect("Bar", root, left, new Vector2(0f, 0f), new Vector2(Width, 6f));
-            track = Picture("Track", bar, rounded, new Color(1f, 1f, 1f, 0.15f), left, Vector2.zero, new Vector2(Width, 6f));
+            track = Picture("Track", bar, UiKit.Pill, new Color(1f, 1f, 1f, 0.15f), left, Vector2.zero, new Vector2(Width, 6f));
             track.type = Image.Type.Sliced;
-            fill = Picture("Fill", bar, rounded, Fill, left, Vector2.zero, new Vector2(Width, 6f));
+            track.pixelsPerUnitMultiplier = 5f;
+            fill = Picture("Fill", bar, UiKit.Pill, Fill, left, Vector2.zero, new Vector2(Width, 6f));
             fill.type = Image.Type.Filled;
             fill.fillMethod = Image.FillMethod.Horizontal;
             fill.fillAmount = 0f;
 
             end = Rect("End", bar, left, new Vector2(Width, 0f), new Vector2(26, 26));
-            endGlow = Picture("Glow", end, glow, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26, 26));
-            Picture("Core", end, rounded, new Color(1f, 1f, 1f, 0.9f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6, 6));
+            endGlow = Picture("Glow", end, UiKit.Glow, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(30, 30));
+            Picture("Core", end, UiKit.Diamond, new Color(1f, 1f, 1f, 0.95f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(11, 11));
 
             ghost = Rect("Par", bar, left, Vector2.zero, new Vector2(18, 18));
-            ghostGlow = Picture("Glow", ghost, glow, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18, 18));
+            ghostGlow = Picture("Glow", ghost, UiKit.Diamond, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(9, 9));
 
             boat = Rect("Boat", bar, left, Vector2.zero, new Vector2(30, 30));
-            boatGlow = Picture("Glow", boat, glow, Gold, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(30, 30));
-            Picture("Core", boat, rounded, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(7, 7));
+            boatGlow = Picture("Glow", boat, UiKit.Glow, Gold, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(34, 34));
+            Picture("Core", boat, UiKit.Sparkle, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18, 18));
+            bar.gameObject.SetActive(ShowProgressBar);
 
-            objectiveText = Label("Objective", root, "", titleFont, 19, Color.white, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -4f), new Vector2(900, 28));
+            objectiveText = Label("Objective", root, "", titleFont, 18, Color.white, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -14f), new Vector2(900, 28));
+            UiKit.Shadow(objectiveText);
             objectiveText.rectTransform.pivot = new Vector2(0.5f, 1f);
             objectiveText.characterSpacing = 3f;
-            activityText = Label("Activity", root, "", titleFont, 19, Color.white, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -32f), new Vector2(900, 28));
+            activityText = Label("Activity", root, "", titleFont, 18, Color.white, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -42f), new Vector2(900, 28));
+            UiKit.Shadow(activityText);
             activityText.rectTransform.pivot = new Vector2(0.5f, 1f);
             activityText.characterSpacing = 3f;
 
             // The boss's Calm meter: NAME [=====-----] CALM 40%
-            bossRoot = Rect("Boss", root, new Vector2(0.5f, 0f), new Vector2(0f, -46f), new Vector2(CalmWidth, 20f));
+            bossRoot = Rect("Boss", root, new Vector2(0.5f, 0f), new Vector2(0f, -56f), new Vector2(CalmWidth, 20f));
             bossGroup = bossRoot.gameObject.AddComponent<CanvasGroup>();
             bossGroup.alpha = 0f;
             Vector2 bl = new Vector2(0f, 0.5f);
-            calmTrack = Picture("Track", bossRoot, rounded, new Color(1f, 1f, 1f, 0.15f), bl, Vector2.zero, new Vector2(CalmWidth, 8f));
+            calmTrack = Picture("Track", bossRoot, UiKit.Pill, new Color(1f, 1f, 1f, 0.15f), bl, Vector2.zero, new Vector2(CalmWidth, 8f));
             calmTrack.type = Image.Type.Sliced;
-            calmFill = Picture("Fill", bossRoot, rounded, Gold, bl, Vector2.zero, new Vector2(CalmWidth, 8f));
+            calmTrack.pixelsPerUnitMultiplier = 4f;
+            calmFill = Picture("Fill", bossRoot, UiKit.Pill, Gold, bl, Vector2.zero, new Vector2(CalmWidth, 8f));
             calmFill.type = Image.Type.Filled;
             calmFill.fillMethod = Image.FillMethod.Horizontal;
             calmFill.fillAmount = 0f;

@@ -1,0 +1,847 @@
+"""Paints the illustrations for Starlit Tides' level-up cards.
+
+Every card gets a small night-sea vignette in its own colour: a sky with
+stars and a soft nebula, a horizon with sea stacks, a sea that reflects the
+light, and the card's subject drawn in glowing light on top. Everything is
+procedural (numpy only), so the set can be repainted at any size.
+
+    python3 tools/card_art/generate_card_art.py            # all cards
+    python3 tools/card_art/generate_card_art.py --sheet    # also a contact sheet
+
+Writes StarlitTides/Assets/_StarlitTides/Resources/CardArt/<card id>.jpg,
+which UiKit.CardArt loads at runtime.
+"""
+
+import argparse
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+
+W, H = 640, 448
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+OUT = os.path.join(ROOT, "StarlitTides", "Assets", "_StarlitTides", "Resources", "CardArt")
+HORIZON = 0.56
+
+
+# --------------------------------------------------------------------------- helpers
+
+def col(r, g, b):
+    return np.array([r, g, b], dtype=np.float32)
+
+
+def hexc(h):
+    h = h.lstrip("#")
+    return col(int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255)
+
+
+def smooth(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def box_blur(a, r):
+    """Box blur along both axes (r in pixels); three passes approximate a gaussian."""
+    if r < 1:
+        return a
+    r = int(r)
+    out = a
+    for _ in range(3):
+        for axis in (0, 1):
+            pad = [(0, 0)] * out.ndim
+            pad[axis] = (r + 1, r)
+            p = np.pad(out, pad, mode="edge")
+            c = np.cumsum(p, axis=axis, dtype=np.float64)
+            hi = np.take(c, np.arange(2 * r + 1, c.shape[axis]), axis=axis)
+            lo = np.take(c, np.arange(0, c.shape[axis] - 2 * r - 1), axis=axis)
+            out = ((hi - lo) / (2 * r + 1)).astype(np.float32)
+    return out
+
+
+def value_noise(rng, cells_x, cells_y, w=W, h=H):
+    small = rng.random((cells_y, cells_x)).astype(np.float32)
+    img = Image.fromarray((small * 255).astype(np.uint8), "L").resize((w, h), Image.BICUBIC)
+    return np.asarray(img, dtype=np.float32) / 255.0
+
+
+def fbm(rng, base, octaves=5, w=W, h=H, stretch=1.0):
+    total = np.zeros((h, w), np.float32)
+    amp, norm = 1.0, 0.0
+    for o in range(octaves):
+        cx = max(2, int(base * (2 ** o) * stretch))
+        cy = max(2, int(base * (2 ** o) * h / w))
+        total += value_noise(rng, cx, cy, w, h) * amp
+        norm += amp
+        amp *= 0.5
+    return total / norm
+
+
+class Canvas:
+    def __init__(self, seed):
+        self.rng = np.random.default_rng(seed)
+        self.img = np.zeros((H, W, 3), np.float32)
+        ys, xs = np.mgrid[0:H, 0:W].astype(np.float32)
+        # Normalised coordinates: y 0 (top) .. 1 (bottom), x scaled the same so circles stay round.
+        self.x = (xs + 0.5) / H
+        self.y = (ys + 0.5) / H
+        self.aspect = W / H
+
+    # -- primitives (all add light, except where noted)
+    def add(self, mask, c, k=1.0):
+        self.img += mask[..., None] * c * k
+
+    def over(self, mask, c):
+        m = np.clip(mask, 0, 1)[..., None]
+        self.img = self.img * (1 - m) + c * m
+
+    def dist(self, cx, cy):
+        return np.sqrt((self.x - cx) ** 2 + (self.y - cy) ** 2)
+
+    def glow(self, cx, cy, r, c, k=1.0, squash=1.0):
+        d = np.sqrt((self.x - cx) ** 2 + ((self.y - cy) / squash) ** 2)
+        self.add(np.exp(-(d / r) ** 2), c, k)
+
+    def halo(self, cx, cy, r, c, k=1.0):
+        d = self.dist(cx, cy)
+        self.add(1.0 / (1.0 + (d / r) ** 2), c, k)
+
+    def disc(self, cx, cy, r, c, soft=0.004, mode="add", k=1.0):
+        m = smooth(r + soft, r - soft, self.dist(cx, cy))
+        if mode == "add":
+            self.add(m, c, k)
+        else:
+            self.over(m, c)
+        return m
+
+    def ring(self, cx, cy, r, w, c, k=1.0, squash=1.0, arc=None):
+        d = np.sqrt((self.x - cx) ** 2 + ((self.y - cy) / squash) ** 2)
+        m = np.exp(-((d - r) / w) ** 2)
+        if arc is not None:
+            ang = np.arctan2((self.y - cy) / squash, self.x - cx)
+            m *= arc(ang)
+        self.add(m, c, k)
+
+    def seg_dist(self, ax, ay, bx, by):
+        px, py = self.x - ax, self.y - ay
+        dx, dy = bx - ax, by - ay
+        L = dx * dx + dy * dy + 1e-9
+        t = np.clip((px * dx + py * dy) / L, 0, 1)
+        return np.sqrt((px - t * dx) ** 2 + (py - t * dy) ** 2), t
+
+    def line(self, ax, ay, bx, by, w, c, k=1.0, taper=None):
+        d, t = self.seg_dist(ax, ay, bx, by)
+        m = np.exp(-(d / w) ** 2)
+        if taper == "in":
+            m *= t ** 1.5
+        elif taper == "out":
+            m *= (1 - t) ** 1.5
+        elif taper == "both":
+            m *= np.sin(np.clip(t, 0, 1) * math.pi)
+        self.add(m, c, k)
+
+    def poly(self, pts, c, soft=0.003, mode="over", k=1.0):
+        """Fills a polygon (soft edge)."""
+        inside = np.zeros_like(self.x, dtype=bool)
+        dmin = np.full_like(self.x, 10.0)
+        n = len(pts)
+        for i in range(n):
+            ax, ay = pts[i]
+            bx, by = pts[(i + 1) % n]
+            cond = ((ay > self.y) != (by > self.y)) & (self.x < (bx - ax) * (self.y - ay) / (by - ay + 1e-9) + ax)
+            inside ^= cond
+            d, _ = self.seg_dist(ax, ay, bx, by)
+            dmin = np.minimum(dmin, d)
+        sd = np.where(inside, -dmin, dmin)
+        m = smooth(soft, -soft, sd)
+        if mode == "over":
+            self.over(m, c)
+        else:
+            self.add(m, c, k)
+        return m
+
+    def flare(self, cx, cy, size, c, k=1.0, rays=4, angle=0.0, thin=0.012):
+        """A star flare: a hot core with long thin rays."""
+        self.glow(cx, cy, size * 0.12, c, k * 2.2)
+        self.halo(cx, cy, size * 0.08, c, k * 0.5)
+        for i in range(rays):
+            a = angle + i * math.pi / rays
+            dx, dy = math.cos(a) * size, math.sin(a) * size
+            length = 1.0 if i % 2 == 0 else 0.55
+            self.line(cx - dx * length, cy - dy * length, cx + dx * length, cy + dy * length, thin * (1 if i % 2 == 0 else 0.7),
+                      c, k * (0.9 if i % 2 == 0 else 0.5), taper="both")
+
+    def star_shape(self, cx, cy, r, c, points=5, inner=0.45, rot=-math.pi / 2, mode="add", k=1.0):
+        pts = []
+        for i in range(points * 2):
+            rr = r if i % 2 == 0 else r * inner
+            a = rot + i * math.pi / points
+            pts.append((cx + math.cos(a) * rr, cy + math.sin(a) * rr))
+        return self.poly(pts, c, soft=0.0035, mode=mode, k=k)
+
+    def stars(self, count, top=0.0, bottom=HORIZON, bright=1.0, tint=col(0.85, 0.9, 1.0)):
+        layer = np.zeros((H, W), np.float32)
+        for _ in range(count):
+            x = int(self.rng.random() * W)
+            yy = top + (bottom - top) * self.rng.random() ** 1.6
+            y = int(yy * H)
+            if 0 <= y < H:
+                layer[y, x] += self.rng.random() ** 3 * 3.0 + 0.2
+        sharp = layer
+        soft = box_blur(layer, 1)
+        self.add(np.clip(sharp, 0, 3) * 0.6 + soft * 1.6, tint, bright)
+
+    # -- the shared scene
+    def scene(self, hue, horizon_col=None, moon=None, sky_top=hexc("040616"), sea_glow=None, stacks=True, clouds=0.35, specks=1.0):
+        rng = self.rng
+        hz = HORIZON
+        horizon_col = horizon_col if horizon_col is not None else (hue * 0.4 + hexc("c8457e") * 0.6) * 1.15
+        mid = hexc("1a1446") * 0.7 + hue * 0.08
+        # Sky: navy at the top, indigo in the middle, a warm coloured twilight at the horizon.
+        t = np.clip(self.y / hz, 0, 1)[..., None]
+        sky = sky_top * (1 - t) ** 2 + mid * 2 * t * (1 - t) + horizon_col * t ** 2.2
+        self.img = np.where((self.y < hz)[..., None], sky, self.img)
+        # Nebula: soft coloured cloud with darker lanes through it.
+        n = fbm(rng, 3, 6)
+        n2 = fbm(rng, 4, 5, stretch=0.45)
+        band = smooth(0.35, 0.75, n) * smooth(0.3, 0.75, n2)
+        self.add(band * (self.y < hz) * smooth(0.02, 0.4, self.y), hue * 0.55 + hexc("7a3fb0") * 0.45, clouds)
+        lanes = smooth(0.5, 0.8, fbm(rng, 4, 5, stretch=0.5))
+        self.img *= 1 - (lanes * 0.4 * (self.y < hz))[..., None]
+        self.stars(int(420 * specks + 160), 0, hz - 0.02, 1.0)
+        # Horizon glow (a wide soft band just above the sea)
+        self.add(np.exp(-((self.y - hz) / 0.07) ** 2) * (self.y < hz), horizon_col, 0.35)
+        if moon is not None:
+            mx, my, mr, mc = moon
+            self.halo(mx, my, mr * 1.2, mc, 0.3)
+            self.glow(mx, my, mr * 3.0, mc, 0.22)
+            d = self.dist(mx, my)
+            body = smooth(mr + 0.003, mr - 0.003, d)
+            shade = 0.75 + 0.25 * np.clip(1 - ((self.x - mx + mr * 0.3) ** 2 + (self.y - my + mr * 0.3) ** 2) / (mr * mr * 2.5), 0, 1)
+            crater = smooth(0.52, 0.72, fbm(rng, 7, 4))
+            surface = (shade * (1 - 0.18 * crater))[..., None] * (mc * 2.6 + 0.5)
+            self.img = self.img * (1 - body[..., None]) + surface * body[..., None]
+        if stacks:
+            self.sea_stacks(hue, horizon_col)
+        self.sea(hue, horizon_col, sea_glow, specks)
+
+    def sea_stacks(self, hue, horizon_col):
+        rng = self.rng
+        sil = hexc("080714") + hue * 0.015
+        hz = HORIZON
+        # A low far ridge first
+        ridge_y = hz - 0.008 - 0.02 * fbm(rng, 5, 3, stretch=2.0) ** 2
+        self.over(smooth(ridge_y + 0.0015, ridge_y - 0.0015, self.y) * (self.y < hz + 0.002) * 0.8, sil * 1.6 + horizon_col * 0.05)
+        sides = [-1, 1] if rng.random() < 0.7 else [rng.choice([-1, 1])]
+        for side in sides:
+            for k in range(rng.integers(1, 3)):
+                cx = self.aspect * (0.5 + side * (0.3 + rng.random() * 0.17 + k * 0.08))
+                w = 0.022 + rng.random() * 0.03
+                h = 0.07 + rng.random() * 0.12
+                lean = (rng.random() - 0.5) * 0.03
+                pts = [(cx - w * 1.6, hz + 0.003)]
+                steps = 7
+                for i in range(1, steps):
+                    f = i / steps
+                    yy = hz - h * f
+                    half = w * (1.25 - 0.85 * f) + (rng.random() - 0.5) * 0.008
+                    pts.append((cx - half + lean * f, yy))
+                pts.append((cx + lean - w * 0.15, hz - h - 0.01))
+                pts.append((cx + lean + w * 0.2, hz - h * 0.97))
+                for i in range(steps - 1, 0, -1):
+                    f = i / steps
+                    yy = hz - h * f
+                    half = w * (1.2 - 0.8 * f) + (rng.random() - 0.5) * 0.008
+                    pts.append((cx + half + lean * f, yy))
+                pts.append((cx + w * 1.6, hz + 0.003))
+                m = self.poly(pts, sil, soft=0.0018)
+                # rim light from the horizon glow on the inner edge
+                rim = m * np.exp(-((self.x - (cx - side * w * 0.9)) / (w * 0.35)) ** 2) * smooth(hz - h, hz, self.y)
+                self.add(rim, horizon_col, 0.12)
+
+    def sea(self, hue, horizon_col, sea_glow, specks):
+        rng = self.rng
+        hz = HORIZON
+        below = (self.y >= hz)
+        depth = np.clip((self.y - hz) / (1 - hz), 0, 1)[..., None]
+        deep = hexc("020611") + hue * 0.012
+        top = horizon_col * 0.22 + hexc("0b1a33") * 0.6
+        base = top * (1 - depth) ** 1.5 + deep * (1 - (1 - depth) ** 1.5)
+        self.img = np.where(below[..., None], base, self.img)
+        # Glints on the swell: thin, sideways-stretched highlights, finer near the horizon.
+        persp = np.clip(self.y - hz, 0.001, 1)
+        waves = np.sin((1.0 / persp) * 3.0 + fbm(rng, 6, 4, stretch=0.25) * 9.0)
+        glint = smooth(0.82, 1.0, waves) * smooth(0.4, 0.75, fbm(rng, 10, 4, stretch=0.3))
+        self.add(glint * below * (1 - depth[..., 0] * 0.6), horizon_col * 0.6 + hue * 0.25, 0.32)
+        # A thin bright line of sky light right at the horizon, then the reflected glow
+        self.add(np.exp(-((self.y - hz) / 0.004) ** 2), horizon_col, 0.35)
+        refl = np.exp(-((self.x - self.aspect * 0.5) / 0.8) ** 2) * np.exp(-((self.y - hz) / 0.05)) * below
+        self.add(refl, horizon_col, 0.22)
+        if sea_glow is not None:
+            gx, gc = sea_glow
+            self.reflection(gx, gc, 0.8)
+        # Bioluminescent specks, smaller and denser near the horizon, gathered in drifts
+        drift = smooth(0.45, 0.75, fbm(rng, 4, 4, stretch=0.5))
+        layer = np.zeros((H, W), np.float32)
+        for _ in range(int(220 * specks)):
+            yy = hz + (1 - hz) * rng.random() ** 1.5
+            x = int(rng.random() * W)
+            y = int(yy * H)
+            if y < H:
+                layer[y, x] += (0.4 + rng.random() ** 2 * 2.5) * (0.3 + yy)
+        spread = box_blur(layer, 1) * 2.2 + box_blur(layer, 3) * 2.2
+        self.add(spread * below * (0.35 + drift), hue * 0.6 + col(0.3, 0.85, 0.9) * 0.4, 0.6)
+
+    def reflection(self, cx, c, k=1.0, width=0.06):
+        """A broken column of light on the water under a bright light."""
+        hz = HORIZON
+        below = (self.y >= hz).astype(np.float32)
+        persp = np.clip(self.y - hz, 0.001, 1)
+        breakup = 0.5 + 0.5 * np.sin((1.0 / persp) * 2.2 + fbm(self.rng, 6, 3, stretch=0.2) * 8.0)
+        streak = smooth(0.3, 0.9, breakup)
+        spread = width * (1 + (self.y - hz) * 3)
+        m = np.exp(-((self.x - cx) / spread) ** 2) * below * (0.25 + streak) * np.exp(-(self.y - hz) * 2.0)
+        self.add(m, c, k)
+
+    def boat(self, cx, cy, s, glow_col, paper=hexc("f3ead8"), lantern=True, k_lantern=1.0, tilt=0.0):
+        """A small paper boat seen from the side, its lantern lit."""
+        ct, st = math.cos(tilt), math.sin(tilt)
+
+        def P(px, py):
+            return (cx + (px * ct - py * st) * s, cy + (px * st + py * ct) * s)
+
+        light = glow_col / max(1e-3, float(glow_col.max()))
+        # glow behind first so the paper reads against it
+        if lantern:
+            lx, ly = P(0.05, -0.3)
+            self.glow(lx, ly, s * 1.1, glow_col, 0.45 * k_lantern)
+        hull_top = paper * 0.5 + light * 0.25
+        self.poly([P(-1.05, -0.08), P(1.05, -0.08), P(0.66, 0.3), P(-0.66, 0.3)], paper * 0.28 + light * 0.08, soft=0.0022)
+        self.poly([P(-1.05, -0.08), P(1.05, -0.08), P(0.9, 0.03), P(-0.9, 0.03)], hull_top, soft=0.0022)
+        self.poly([P(-0.02, -0.08), P(-0.02, -1.0), P(-0.68, -0.08)], paper * 0.85 + light * 0.25, soft=0.0022)
+        self.poly([P(0.04, -0.08), P(0.04, -0.86), P(0.6, -0.08)], paper * 0.45 + light * 0.2, soft=0.0022)
+        a, b = P(-0.02, -1.0), P(-0.02, -0.08)
+        self.line(a[0], a[1], b[0], b[1], 0.0012, paper * 0.1, 0.5)
+        if lantern:
+            lx, ly = P(0.3, -0.25)
+            self.glow(lx, ly, s * 0.12, col(1, 1, 1), 1.4 * k_lantern)
+            self.glow(lx, ly, s * 0.3, glow_col, 0.9 * k_lantern)
+        # Its reflection and the water it lights
+        self.glow(cx, cy + s * 0.42, s * 1.3, glow_col, 0.16 * k_lantern, squash=0.18)
+        self.reflection(cx, glow_col, 0.28 * k_lantern, width=0.012 + s * 0.25)
+
+    def fin(self, cx, cy, s, c=hexc("05060e"), flip=False):
+        f = -1 if flip else 1
+        pts = [(cx - 0.6 * s * f, cy), (cx + 0.1 * s * f, cy - 1.1 * s), (cx + 0.35 * s * f, cy - 1.05 * s),
+               (cx + 0.25 * s * f, cy - 0.6 * s), (cx + 0.7 * s * f, cy)]
+        self.poly(pts, c, soft=0.002)
+        self.ring(cx, cy + 0.004, s * 0.9, 0.004, col(0.6, 0.9, 1.0), 0.25, squash=0.18)
+
+    def sparkle_field(self, cx, cy, r, count, c, k=1.0, size=0.004):
+        for _ in range(count):
+            a = self.rng.random() * math.tau
+            d = r * math.sqrt(self.rng.random())
+            px, py = cx + math.cos(a) * d, cy + math.sin(a) * d
+            self.glow(px, py, size * (0.5 + self.rng.random()), c, k * (0.5 + self.rng.random()))
+
+    # -- finishing
+    def finish(self, tint, vignette=0.55, grain=0.018):
+        img = self.img
+        # Bloom: blur what is bright and add it back at a few sizes
+        bright = np.maximum(img - 0.7, 0)
+        bloom = box_blur(bright, 4) * 0.6 + box_blur(bright, 14) * 0.5 + box_blur(bright, 40) * 0.4
+        img = img + bloom
+        # Grade: lift the shadows slightly toward the card's colour
+        img = img + tint * 0.025
+        # Vignette
+        d = np.sqrt(((self.x - self.aspect * 0.5) / self.aspect) ** 2 + (self.y - 0.5) ** 2)
+        img *= (1 - vignette * smooth(0.25, 0.85, d))[..., None]
+        # Filmic soft clip; very bright light desaturates toward white
+        lum = img.mean(axis=2, keepdims=True)
+        img = img + np.maximum(lum - 1.0, 0) * 0.35
+        img = 1 - np.exp(-img * 1.15)
+        img = np.clip(img, 0, 1) ** (1 / 1.08)
+        img += (self.rng.random((H, W, 1)).astype(np.float32) - 0.5) * grain
+        return Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8), "RGB")
+
+
+# --------------------------------------------------------------------------- motifs
+# Each paints one card. 'c' is the card colour; A is the canvas width in y units.
+
+def lantern_flare(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c))
+    cv.ring(A * 0.5, 0.62, 0.28, 0.012, c, 1.2, squash=0.32)
+    cv.ring(A * 0.5, 0.62, 0.19, 0.008, c * 1.2, 0.8, squash=0.32)
+    cv.glow(A * 0.5, 0.5, 0.26, c, 0.9)
+    cv.ring(A * 0.5, 0.5, 0.2, 0.02, c, 0.7)
+    cv.boat(A * 0.5, 0.6, 0.109, c * 1.4, k_lantern=1.8)
+    cv.flare(A * 0.5, 0.54, 0.32, c * 1.2, 1.2, rays=4, angle=0.0)
+
+
+def wisp_orbit(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c))
+    cx, cy = A * 0.5, 0.6
+    cv.ring(cx, cy - 0.03, 0.24, 0.004, c, 0.5, squash=0.36)
+    for i in range(3):
+        a = i * math.tau / 3 + 0.5
+        px, py = cx + math.cos(a) * 0.24, cy - 0.03 + math.sin(a) * 0.24 * 0.36
+        # trailing arc
+        for j in range(14):
+            b = a - j * 0.06
+            qx, qy = cx + math.cos(b) * 0.24, cy - 0.03 + math.sin(b) * 0.24 * 0.36
+            cv.glow(qx, qy, 0.014 * (1 - j / 16), c, 0.7 * (1 - j / 14))
+        cv.glow(px, py, 0.05, c, 1.0)
+        cv.glow(px, py, 0.016, col(1, 1, 1), 1.5)
+    cv.boat(cx, cy, 0.109, c * 0.9 + col(0.4, 0.3, 0.1), k_lantern=1.0)
+
+
+def moonbeam(cv, c):
+    A = cv.aspect
+    cv.scene(c, moon=(A * 0.5, 0.13, 0.065, c * 1.1 + 0.15))
+    cx = A * 0.52
+    beam = np.exp(-((cv.x - cx) / (0.07 + 0.05 * cv.y)) ** 4) * smooth(0.08, 0.66, cv.y) * (cv.y < 0.7)
+    cv.add(beam, c, 0.75)
+    cv.ring(cx, 0.69, 0.11, 0.01, c * 1.3, 1.2, squash=0.25)
+    cv.glow(cx, 0.69, 0.13, c, 0.9, squash=0.3)
+    for i in range(24):
+        y = 0.18 + cv.rng.random() * 0.5
+        cv.glow(cx + (cv.rng.random() - 0.5) * 0.12, y, 0.004, col(1, 1, 1), 0.8)
+    cv.boat(A * 0.27, 0.76, 0.087, col(1.0, 0.8, 0.5), k_lantern=0.7)
+
+
+def starcall(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.62, c))
+    sx, sy, ex, ey = A * 0.16, 0.05, A * 0.62, 0.62
+    cv.line(sx, sy, ex, ey, 0.016, c, 1.1, taper="in")
+    cv.line(sx, sy, ex, ey, 0.005, col(1, 1, 1), 1.0, taper="in")
+    cv.line(sx + 0.05, sy + 0.02, ex - 0.02, ey - 0.06, 0.03, c * 0.6, 0.4, taper="in")
+    cv.flare(ex, ey, 0.22, c * 1.2, 1.4, rays=4, angle=0.3)
+    cv.ring(ex, ey + 0.02, 0.16, 0.01, c, 1.1, squash=0.28)
+    cv.ring(ex, ey + 0.02, 0.26, 0.006, c, 0.5, squash=0.28)
+    cv.sparkle_field(ex, ey - 0.04, 0.12, 30, c, 0.9)
+    cv.fin(ex + 0.12, 0.66, 0.05, flip=True)
+
+
+def glow_trail(cv, c):
+    A = cv.aspect
+    cv.scene(c)
+    pts = []
+    for i in range(60):
+        t = i / 59
+        px = A * (0.2 + 0.55 * t)
+        py = 0.86 - 0.24 * t + 0.05 * math.sin(t * 7)
+        pts.append((px, py))
+    for i, (px, py) in enumerate(pts[:-6]):
+        f = i / len(pts)
+        cv.glow(px, py, 0.02 + 0.03 * (1 - f), c, 0.55 * (0.4 + f))
+        if i % 3 == 0:
+            cv.glow(px + (cv.rng.random() - 0.5) * 0.06, py + (cv.rng.random() - 0.5) * 0.03, 0.006, col(1, 1, 1), 0.9)
+    bx, by = pts[-1]
+    cv.boat(bx, by - 0.01, 0.094, c * 0.8 + col(0.4, 0.3, 0.1))
+
+
+def bubble_shield(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c))
+    cx, cy, r = A * 0.5, 0.56, 0.2
+    cv.glow(cx, cy, r * 1.1, c, 0.18)
+    d = cv.dist(cx, cy)
+    shell = np.exp(-((d - r) / 0.03) ** 2) * 0.9 + smooth(r * 0.5, r, d) * (d < r) * 0.35
+    ang = np.arctan2(cv.y - cy, cv.x - cx)
+    irid = np.stack([0.5 + 0.5 * np.sin(ang * 2 + 0.0), 0.5 + 0.5 * np.sin(ang * 2 + 2.1), 0.5 + 0.5 * np.sin(ang * 2 + 4.2)], axis=-1)
+    cv.img += shell[..., None] * (c * 0.7 + irid * 0.5) * 0.9
+    cv.glow(cx - r * 0.45, cy - r * 0.5, 0.03, col(1, 1, 1), 0.9, squash=0.6)
+    cv.ring(cx, cy + r * 0.8, r * 0.9, 0.008, c, 0.6, squash=0.22)
+    cv.boat(cx, cy + 0.06, 0.102, col(1.0, 0.85, 0.6))
+
+
+def swift_sail(cv, c):
+    A = cv.aspect
+    cv.scene(c)
+    for i in range(16):
+        y = 0.25 + cv.rng.random() * 0.55
+        x0 = cv.rng.random() * A * 0.5
+        cv.line(x0, y, x0 + 0.25 + cv.rng.random() * 0.3, y, 0.003, c, 0.6 + cv.rng.random() * 0.6, taper="both")
+    cv.boat(A * 0.62, 0.62, 0.131, c * 0.6 + col(0.5, 0.4, 0.2), tilt=-0.08)
+    cv.line(A * 0.2, 0.69, A * 0.55, 0.67, 0.01, c, 0.8, taper="in")
+    cv.line(A * 0.25, 0.72, A * 0.56, 0.7, 0.006, c, 0.6, taper="in")
+
+
+def deep_lantern(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c), clouds=0.25)
+    cx, cy = A * 0.5, 0.42
+    cv.glow(cx, cy, 0.3, c, 0.8)
+    cv.halo(cx, cy, 0.06, c, 0.7)
+    frame = hexc("1a1208")
+    # cap, body glass, base
+    cv.poly([(cx - 0.05, cy - 0.12), (cx + 0.05, cy - 0.12), (cx + 0.075, cy - 0.09), (cx - 0.075, cy - 0.09)], frame, soft=0.002)
+    cv.ring(cx, cy - 0.15, 0.025, 0.004, c * 0.5, 0.8)
+    body = cv.poly([(cx - 0.065, cy - 0.09), (cx + 0.065, cy - 0.09), (cx + 0.055, cy + 0.08), (cx - 0.055, cy + 0.08)], c * 1.1, soft=0.002, mode="add", k=0.9)
+    cv.poly([(cx - 0.075, cy + 0.08), (cx + 0.075, cy + 0.08), (cx + 0.06, cy + 0.105), (cx - 0.06, cy + 0.105)], frame, soft=0.002)
+    for fx in (-0.065, 0.0, 0.065):
+        cv.line(cx + fx * 0.95, cy - 0.09, cx + fx * 0.85, cy + 0.08, 0.004, frame * 0 + col(0.02, 0.015, 0.01), 1.0)
+    cv.img *= 1 - (np.exp(-((cv.x - cx) / 0.003) ** 2) * ((cv.y > cy - 0.09) & (cv.y < cy + 0.08)) * 0.8)[..., None]
+    cv.glow(cx, cy, 0.035, col(1, 1, 0.9), 2.0, squash=1.5)
+    cv.line(cx, 0.0, cx, cy - 0.17, 0.002, c * 0.4, 0.8)
+    cv.reflection(cx, c, 0.7)
+
+
+def steady_hands(cv, c):
+    A = cv.aspect
+    cv.scene(c)
+    n = 7
+    prev = None
+    for i in range(n):
+        t = i / (n - 1)
+        px = A * (0.18 + 0.64 * t)
+        py = 0.5 - 0.16 * math.sin(t * math.pi)
+        if prev:
+            cv.line(prev[0], prev[1], px, py, 0.004, c, 0.9)
+        cv.glow(px, py, 0.04, c, 0.8)
+        cv.glow(px, py, 0.012, col(1, 1, 1), 1.4)
+        prev = (px, py)
+    cv.ring(A * 0.5, 0.42, 0.11, 0.006, c, 0.8)
+    cv.ring(A * 0.5, 0.42, 0.13, 0.002, c, 0.5, arc=lambda a: (np.sin(a * 12) > 0).astype(np.float32))
+    cv.boat(A * 0.5, 0.72, 0.087, c)
+
+
+def moon_magnet(cv, c):
+    A = cv.aspect
+    cv.scene(c, moon=(A * 0.5, 0.3, 0.09, c + 0.2), clouds=0.25)
+    cv.disc(A * 0.5 + 0.045, 0.28, 0.085, hexc("070a1c"), soft=0.004, mode="over")
+    for i in range(22):
+        a = i * 0.55
+        r = 0.12 + i * 0.012
+        px, py = A * 0.5 + math.cos(a) * r, 0.3 + math.sin(a) * r * 0.75
+        cv.glow(px, py, 0.012 + 0.0006 * i, col(0.5, 1.0, 0.9) * 0.6 + c * 0.4, 0.9)
+    cv.boat(A * 0.5, 0.74, 0.08, col(1, 0.8, 0.5))
+
+
+def starfall(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c))
+    for (sx, sy, s) in [(0.3, 0.2, 0.05), (0.6, 0.33, 0.07), (0.9, 0.16, 0.04), (1.15, 0.38, 0.055), (0.45, 0.45, 0.035)]:
+        cv.line(sx - 0.18, sy - 0.18, sx, sy, 0.01, c, 0.6, taper="in")
+        cv.glow(sx, sy, s * 1.4, c, 0.6)
+        cv.star_shape(sx, sy, s, c * 1.5, mode="add", k=1.0)
+        cv.glow(sx, sy, s * 0.3, col(1, 1, 1), 1.2)
+
+
+def close_call(cv, c):
+    A = cv.aspect
+    cv.scene(c)
+    cv.boat(A * 0.42, 0.66, 0.102, c * 0.6 + col(0.5, 0.4, 0.2))
+    cv.fin(A * 0.6, 0.7, 0.08)
+    cv.ring(A * 0.48, 0.64, 0.17, 0.008, c, 1.0, squash=0.45, arc=lambda a: smooth(-2.6, -0.4, a) * smooth(0.6, -0.2, a))
+    cv.sparkle_field(A * 0.52, 0.58, 0.08, 18, c, 1.0)
+    cv.flare(A * 0.53, 0.6, 0.09, c * 1.2, 1.0, rays=4, angle=0.78)
+
+
+def thick_paper(cv, c):
+    A = cv.aspect
+    cv.scene(c, clouds=0.25)
+    paper = hexc("f6e7c8")
+    cv.boat(A * 0.5, 0.6, 0.18, c * 0.8 + col(0.4, 0.3, 0.1), paper=paper)
+    for i in range(3):
+        cv.ring(A * 0.5, 0.67, 0.25 + i * 0.05, 0.004, c, 0.5 - i * 0.12, squash=0.25)
+    cv.ring(A * 0.5, 0.52, 0.27, 0.01, c, 0.5, arc=lambda a: (a < 0).astype(np.float32))
+
+
+def bright_wake(cv, c):
+    A = cv.aspect
+    cv.scene(c)
+    bx, by = A * 0.5, 0.6
+    for side in (-1, 1):
+        for j in range(3):
+            cv.line(bx, by + 0.02, bx + side * (0.6 - j * 0.12), 1.0, 0.012 - j * 0.003, c, 0.9 - j * 0.2, taper="out")
+    wake = np.exp(-((cv.x - bx) / (0.02 + (cv.y - by) * 0.5)) ** 2) * (cv.y > by)
+    cv.add(wake * fbm(cv.rng, 10, 3, stretch=0.4), c, 0.6)
+    cv.boat(bx, by, 0.102, c * 0.6 + col(0.5, 0.4, 0.2))
+
+
+def tidewalker(cv, c):
+    A = cv.aspect
+    cv.scene(c)
+    s = 0.1
+    cv.line(A * 0.1, 0.62, A * 0.7, 0.62, 0.014, c, 0.7, taper="in")
+    for i in range(4):
+        x = A * (0.2 + i * 0.17)
+        k = 0.2 + 0.22 * i
+        if i < 3:
+            cv.glow(x, 0.58, s * 0.9, c, 0.35 * k)
+            cv.poly([(x - s, 0.6), (x + s, 0.6), (x + 0.66 * s, 0.63), (x - 0.66 * s, 0.63)], c, mode="add", k=0.5 * k)
+            cv.poly([(x, 0.6), (x, 0.6 - s), (x - 0.68 * s, 0.6)], c, mode="add", k=0.6 * k)
+            cv.poly([(x + 0.04 * s, 0.6), (x + 0.04 * s, 0.6 - 0.86 * s), (x + 0.6 * s, 0.6)], c, mode="add", k=0.4 * k)
+        else:
+            cv.boat(x, 0.6, s, c * 0.7 + col(0.4, 0.3, 0.2))
+
+
+def plankton_sense(cv, c):
+    A = cv.aspect
+    cv.scene(c, specks=2.5)
+    cx, cy = A * 0.5, 0.66
+    for i in range(160):
+        a = i * 0.39
+        r = 0.02 + i * 0.0018
+        px, py = cx + math.cos(a) * r * 1.6, cy + math.sin(a) * r * 0.5
+        cv.glow(px, py, 0.006 + 0.00003 * i, c, 0.9)
+    cv.glow(cx, cy, 0.06, c, 0.9, squash=0.4)
+    cv.glow(cx, cy, 0.02, col(1, 1, 1), 1.2)
+
+
+def supernova(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c), clouds=0.5)
+    cx, cy = A * 0.5, 0.48
+    cv.glow(cx, cy, 0.45, c, 0.9)
+    for i, r in enumerate((0.12, 0.2, 0.3, 0.42)):
+        cv.ring(cx, cy, r, 0.012 - i * 0.002, c * 1.2, 1.1 - i * 0.2)
+    cv.flare(cx, cy, 0.5, c * 1.3, 1.6, rays=8, angle=0.2, thin=0.01)
+    cv.glow(cx, cy, 0.06, col(1, 1, 1), 2.5)
+    cv.sparkle_field(cx, cy, 0.35, 60, c, 1.0)
+
+
+def constellation(cv, c):
+    A = cv.aspect
+    cv.scene(c, specks=0.8)
+    cx, cy = A * 0.5, 0.42
+    pts = [(cx + math.cos(i * math.tau / 6 + 0.3) * 0.26, cy + math.sin(i * math.tau / 6 + 0.3) * 0.2) for i in range(6)]
+    for i in range(6):
+        a, b = pts[i], pts[(i + 1) % 6]
+        cv.line(a[0], a[1], b[0], b[1], 0.004, c, 1.0)
+        cv.line(a[0], a[1], b[0], b[1], 0.012, c, 0.25)
+    for p in pts:
+        cv.flare(p[0], p[1], 0.07, c * 1.3, 1.1, rays=4)
+        cv.glow(p[0], p[1], 0.008, col(1, 1, 1), 2.0)
+    cv.boat(cx, 0.68, 0.087, c * 0.6 + col(0.4, 0.3, 0.2))
+
+
+def meteor_shower(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.6, c))
+    for i in range(9):
+        ex = A * (0.15 + cv.rng.random() * 0.8)
+        ey = 0.25 + cv.rng.random() * 0.4
+        L = 0.15 + cv.rng.random() * 0.25
+        cv.line(ex - L, ey - L * 1.1, ex, ey, 0.008, c, 0.9, taper="in")
+        cv.glow(ex, ey, 0.025, c, 0.9)
+        cv.glow(ex, ey, 0.007, col(1, 1, 1), 1.5)
+    for i in range(3):
+        x = A * (0.3 + i * 0.22)
+        cv.ring(x, 0.68 + i * 0.04, 0.08, 0.006, c, 0.8, squash=0.25)
+
+
+def nautilus_shell(cv, c):
+    A = cv.aspect
+    cv.scene(c, clouds=0.3)
+    cx, cy = A * 0.5, 0.45
+    a_coef, b_coef = 0.012, 0.19
+    prev = None
+    for i in range(240):
+        th = i * 0.06
+        r = a_coef * math.exp(b_coef * th)
+        if r > 0.24:
+            break
+        px, py = cx + math.cos(th) * r, cy + math.sin(th) * r
+        if prev:
+            cv.line(prev[0], prev[1], px, py, 0.004 + r * 0.03, c, 0.8)
+        prev = (px, py)
+    cv.glow(cx, cy, 0.25, c, 0.4)
+    cv.glow(cx - 0.02, cy - 0.02, 0.04, col(1, 1, 1), 0.8)
+    cv.ring(cx, cy, 0.27, 0.01, c * 0.8 + col(0.3, 0.6, 0.9) * 0.3, 0.5)
+
+
+def full_moon(cv, c):
+    A = cv.aspect
+    cv.scene(c, moon=(A * 0.5, 0.2, 0.11, c + 0.2), clouds=0.2)
+    for side in (-1, 1):
+        x0 = A * 0.5 + side * 0.08
+        x1 = A * 0.5 - side * 0.3
+        cv.line(x0, 0.25, x1, 0.75, 0.05, c, 0.4, taper="both")
+        cv.line(x0, 0.25, x1, 0.75, 0.012, c, 0.6, taper="both")
+        cv.ring(x1, 0.75, 0.08, 0.008, c, 0.9, squash=0.25)
+    cv.boat(A * 0.5, 0.82, 0.072, col(1, 0.8, 0.5))
+
+
+def comet_tail(cv, c):
+    A = cv.aspect
+    cv.scene(c)
+    hx, hy = A * 0.72, 0.62
+    for i in range(40):
+        t = i / 39
+        px = hx - t * A * 0.6
+        py = hy - t * 0.3 + 0.04 * math.sin(t * 5)
+        cv.glow(px, py, 0.02 + 0.06 * t, c, 0.35 * (1 - t))
+    cv.boat(hx, hy, 0.102, c * 0.7 + col(0.4, 0.3, 0.2))
+    cv.sparkle_field(hx - 0.25, hy - 0.1, 0.18, 40, c, 0.9)
+
+
+def moonlit_gamble(cv, c):
+    A = cv.aspect
+    cv.scene(c, horizon_col=hexc("6a1430"), sky_top=hexc("0a0410"), moon=(A * 0.5, 0.3, 0.12, col(1.0, 0.75, 0.75)))
+    cv.disc(A * 0.5, 0.3, 0.118, hexc("0b0208"), soft=0.003, mode="over")
+    cv.ring(A * 0.5, 0.3, 0.12, 0.008, c * 1.4, 1.5)
+    cv.ring(A * 0.5, 0.3, 0.135, 0.03, c, 0.6)
+    cv.flare(A * 0.5 - 0.09, 0.22, 0.12, col(1, 0.6, 0.7), 1.2, rays=4, angle=0.4)
+    cv.reflection(A * 0.5, c, 0.6)
+
+
+def reckless_current(cv, c):
+    A = cv.aspect
+    cv.scene(c, horizon_col=hexc("7a2a14"), sky_top=hexc("0c0508"))
+    for i in range(10):
+        y = 0.62 + i * 0.035
+        ph = cv.rng.random() * 6
+        prev = None
+        for j in range(40):
+            t = j / 39
+            px = t * A
+            py = y + 0.015 * math.sin(t * 12 + ph)
+            if prev:
+                cv.line(prev[0], prev[1], px, py, 0.003, c, 0.7 * (0.3 + t))
+            prev = (px, py)
+    cv.boat(A * 0.55, 0.64, 0.102, c * 0.8 + col(0.3, 0.2, 0.1), tilt=-0.2)
+
+
+def plankton_feast(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c), specks=2.0)
+    for i in range(26):
+        a = cv.rng.random() * math.tau
+        r = 0.18 * math.sqrt(cv.rng.random())
+        px, py = A * 0.5 + math.cos(a) * r * 1.5, 0.52 + math.sin(a) * r
+        s = 0.012 + cv.rng.random() * 0.02
+        cv.glow(px, py, s * 2, c, 0.6)
+        cv.glow(px, py, s * 0.5, col(1, 1, 1), 1.2)
+
+
+def route_calm_waters(cv, c):
+    A = cv.aspect
+    cv.scene(c, moon=(A * 0.5, 0.2, 0.06, col(1, 0.97, 0.9)), sea_glow=(A * 0.5, col(0.8, 0.85, 1.0)), clouds=0.15, specks=0.5)
+    cv.boat(A * 0.36, 0.72, 0.072, col(1, 0.8, 0.5))
+
+
+def route_plankton_drift(cv, c):
+    A = cv.aspect
+    cv.scene(c, specks=4.0)
+    for i in range(70):
+        px = cv.rng.random() * A
+        py = 0.6 + cv.rng.random() * 0.4
+        cv.glow(px, py, 0.008, c, 0.8)
+    cv.boat(A * 0.5, 0.7, 0.072, c)
+
+
+def route_moon_current(cv, c):
+    A = cv.aspect
+    cv.scene(c, moon=(A * 0.72, 0.18, 0.07, col(0.9, 0.95, 1.0)))
+    prev = None
+    for j in range(60):
+        t = j / 59
+        px = A * (0.1 + 0.8 * t)
+        py = 0.95 - 0.36 * t + 0.03 * math.sin(t * 9)
+        if prev:
+            cv.line(prev[0], prev[1], px, py, 0.012 * (1 - t) + 0.002, c, 0.9)
+        prev = (px, py)
+    cv.boat(A * 0.35, 0.82, 0.072, col(1, 0.8, 0.5))
+
+
+def route_storm_lane(cv, c):
+    A = cv.aspect
+    cv.scene(c, horizon_col=hexc("3a1a3e"), sky_top=hexc("06040c"), clouds=0.6)
+    pts = [(A * 0.55, 0.0), (A * 0.5, 0.18), (A * 0.57, 0.22), (A * 0.47, 0.42), (A * 0.53, 0.45), (A * 0.44, 0.58)]
+    for i in range(len(pts) - 1):
+        a, b = pts[i], pts[i + 1]
+        cv.line(a[0], a[1], b[0], b[1], 0.012, c, 1.0)
+        cv.line(a[0], a[1], b[0], b[1], 0.003, col(1, 1, 1), 1.4)
+    cv.glow(A * 0.5, 0.25, 0.4, c, 0.3)
+    cv.fin(A * 0.3, 0.72, 0.05)
+    cv.fin(A * 0.72, 0.68, 0.04, flip=True)
+
+
+def route_dark_water(cv, c):
+    A = cv.aspect
+    cv.scene(c, horizon_col=hexc("2a1240"), sky_top=hexc("030208"), specks=0.4, clouds=0.2)
+    for (x, y) in [(0.38, 0.72), (0.74, 0.8)]:
+        for dx in (-0.025, 0.025):
+            cv.glow(A * x + dx, y, 0.012, c * 1.3, 1.2, squash=0.5)
+            cv.glow(A * x + dx, y, 0.03, c, 0.4)
+    cv.boat(A * 0.55, 0.62, 0.072, col(1, 0.75, 0.45), k_lantern=0.6)
+
+
+def route_hunting_grounds(cv, c):
+    A = cv.aspect
+    cv.scene(c, horizon_col=hexc("5a1a20"), sky_top=hexc("070308"))
+    for (x, y, s, f) in [(0.25, 0.7, 0.06, False), (0.55, 0.64, 0.045, True), (0.8, 0.76, 0.07, True), (0.4, 0.86, 0.08, False)]:
+        cv.fin(A * x, y, s, flip=f)
+        cv.ring(A * x, y + 0.005, s * 1.5, 0.006, c, 0.7, squash=0.2)
+
+
+MOTIFS = {
+    "lantern_flare": (lantern_flare, (1.0, 0.75, 0.35)),
+    "wisp_orbit": (wisp_orbit, (0.5, 0.95, 1.0)),
+    "moonbeam": (moonbeam, (0.75, 0.85, 1.0)),
+    "starcall": (starcall, (1.0, 0.92, 0.55)),
+    "glow_trail": (glow_trail, (0.45, 1.0, 0.8)),
+    "bubble_shield": (bubble_shield, (0.45, 0.75, 1.0)),
+    "swift_sail": (swift_sail, (0.45, 0.85, 1.0)),
+    "deep_lantern": (deep_lantern, (1.0, 0.82, 0.45)),
+    "steady_hands": (steady_hands, (1.0, 0.7, 0.35)),
+    "moon_magnet": (moon_magnet, (0.75, 0.8, 1.0)),
+    "starfall": (starfall, (1.0, 0.9, 0.4)),
+    "close_call": (close_call, (0.6, 1.0, 0.75)),
+    "thick_paper": (thick_paper, (0.9, 0.75, 0.6)),
+    "bright_wake": (bright_wake, (0.55, 0.95, 0.95)),
+    "tidewalker": (tidewalker, (0.7, 0.6, 1.0)),
+    "plankton_sense": (plankton_sense, (0.5, 1.0, 0.6)),
+    "supernova": (supernova, (1.0, 0.9, 0.6)),
+    "constellation": (constellation, (0.7, 0.95, 1.0)),
+    "meteor_shower": (meteor_shower, (1.0, 0.85, 0.45)),
+    "nautilus_shell": (nautilus_shell, (1.0, 0.8, 0.85)),
+    "full_moon": (full_moon, (0.85, 0.9, 1.0)),
+    "comet_tail": (comet_tail, (0.55, 1.0, 0.85)),
+    "moonlit_gamble": (moonlit_gamble, (1.0, 0.45, 0.6)),
+    "reckless_current": (reckless_current, (1.0, 0.5, 0.35)),
+    "plankton_feast": (plankton_feast, (0.4, 1.0, 0.9)),
+    "route_calm_waters": (route_calm_waters, (0.55, 0.9, 1.0)),
+    "route_plankton_drift": (route_plankton_drift, (0.45, 1.0, 0.75)),
+    "route_moon_current": (route_moon_current, (0.75, 0.85, 1.0)),
+    "route_storm_lane": (route_storm_lane, (0.85, 0.7, 1.0)),
+    "route_dark_water": (route_dark_water, (0.75, 0.45, 1.0)),
+    "route_hunting_grounds": (route_hunting_grounds, (1.0, 0.45, 0.4)),
+}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sheet", help="also write a contact sheet to this path")
+    ap.add_argument("--only", nargs="*", help="card ids to paint")
+    args = ap.parse_args()
+    os.makedirs(OUT, exist_ok=True)
+    painted = []
+    for i, (cid, (fn, rgb)) in enumerate(MOTIFS.items()):
+        if args.only and cid not in args.only:
+            continue
+        cv = Canvas(1000 + i * 17)
+        c = col(*rgb)
+        fn(cv, c)
+        img = cv.finish(c)
+        img.save(os.path.join(OUT, cid + ".jpg"), quality=90, optimize=True)
+        painted.append((cid, img))
+        print("painted", cid, file=sys.stderr)
+    if args.sheet and painted:
+        cols = 6
+        tw, th = W // 2, H // 2
+        rows = (len(painted) + cols - 1) // cols
+        sheet = Image.new("RGB", (cols * tw, rows * th))
+        for i, (_, img) in enumerate(painted):
+            sheet.paste(img.resize((tw, th), Image.LANCZOS), ((i % cols) * tw, (i // cols) * th))
+        sheet.save(args.sheet)
+
+
+if __name__ == "__main__":
+    main()

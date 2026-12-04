@@ -4,6 +4,8 @@
 // you. Its reflection then drifts down the lane. Catch it and Starburst starts:
 // - the whole sea lights up for 5 seconds
 // - every point you earn is doubled
+// - a trail of golden orbs falls just ahead of you, timed so all of it
+//   arrives before Starburst ends, and nearby orbs drift into the boat
 // Plain white shooting stars also cross the sky now and then, just for beauty.
 
 using System;
@@ -148,6 +150,7 @@ namespace StarlitTides
             if (ScoreManager.Instance != null) ScoreManager.Instance.powerUpMultiplier = scoreMultiplier;
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(starburstBurstVfx, position);
             if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.25f, 0.4f);
+            if (OrbSpawner.Instance != null) OrbSpawner.Instance.SpawnStarTrail(StarburstDuration);
             if (OnStarburstStarted != null) OnStarburstStarted();
         }
 

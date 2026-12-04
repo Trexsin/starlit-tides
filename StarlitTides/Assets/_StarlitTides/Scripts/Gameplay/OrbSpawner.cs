@@ -35,6 +35,12 @@
 //     more orb's light.
 //   - A gentle safety net: with the light under 25% chains come a little
 //     closer together sideways; over 85% a little further apart.
+//   - One orb budget: orbs that sea events, bosses and creatures hand out
+//     (NoteBonusOrbs) are taken off the next chains, so a busy event doesn't
+//     flood the sea on top of the normal chains. Below 30% light the debt is
+//     forgiven. Event orbs also stop at a cap (EventOrbCap) on screen.
+//   - Starburst: a trail of golden orbs falls just ahead of the boat, placed
+//     so every one arrives while the double points last (SpawnStarTrail).
 
 using UnityEngine;
 
@@ -67,6 +73,15 @@ namespace StarlitTides
         public int rewardChainBonus = 3;
         [Tooltip("Perfect Chain bonus, in orbs' worth of light.")]
         public float perfectChainBonus = 1f;
+
+        /// <summary>Events stop handing out orbs while this many are already in the sea.</summary>
+        public const int EventOrbCap = 11;
+        [Tooltip("Share of each event/creature orb taken off the next chains.")]
+        [Range(0f, 1f)] public float bonusDebtShare = 0.8f;
+        [Tooltip("Golden orbs in the Starburst trail.")]
+        public int starTrailCount = 10;
+
+        float bonusDebt;        // orbs' worth already handed out by events, owed back by the chains
 
         float metresLeft;   // sea still to pass before the next orb (or group)
         int chainLeft;
@@ -108,6 +123,7 @@ namespace StarlitTides
         {
             chainLeft = 0;
             rewardNext = false;
+            bonusDebt = 0f;
             metresLeft = 4f;
             for (int i = 0; i < chains.Length; i++) chains[i] = new ChainInfo();
         }
@@ -136,6 +152,48 @@ namespace StarlitTides
             chains[slot].collected = -999;   // only once
         }
 
+        /// <summary>Events, bosses and creatures call this when they hand out orbs (in orbs' worth):
+        /// the chains bring that many fewer, so the total stays even.</summary>
+        public void NoteBonusOrbs(float orbsWorth)
+        {
+            bonusDebt = Mathf.Min(8f, bonusDebt + Mathf.Max(0f, orbsWorth) * bonusDebtShare);
+        }
+
+        /// <summary>Starburst: golden orbs just ahead of the boat in a gentle weave, spaced in time so
+        /// every one reaches the boat before the double points run out.</summary>
+        public void SpawnStarTrail(float seconds)
+        {
+            BoatController boat = BoatController.Instance;
+            if (orbPrefab == null || boat == null) return;
+            float tide = Mathf.Max(4f, OceanController.Instance != null ? OceanController.Instance.tideSpeed : Reference());
+            Vector3 b = boat.transform.position;
+            float half = PlayArea.OrbHalfWidth;
+            float steer = boat.lateralSpeed * boat.Handling;
+            float value = (DifficultyManager.Instance != null ? DifficultyManager.Instance.OrbValue : 0.1f) * 0.5f;
+            int count = Mathf.Max(4, starTrailCount);
+            float first = 1.1f, last = Mathf.Max(first + 1.5f, seconds - 0.6f);
+            float x = b.x, dir = b.x > 0f ? -1f : 1f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = Mathf.Lerp(first, last, i / (float)(count - 1));
+                if (i > 0)
+                {
+                    // Half of what the boat can steer between two orbs: an easy, flowing weave.
+                    float gap = (last - first) / (count - 1);
+                    x += dir * steer * gap * GameRandom.Spawn.Range(0.25f, 0.45f);
+                    if (Mathf.Abs(x) > half * 0.85f) { dir = -dir; x = Mathf.Clamp(x, -half * 0.85f, half * 0.85f); }
+                    if (GameRandom.Spawn.Value < 0.2f) dir = -dir;
+                }
+                Vector3 p = new Vector3(x, 0f, b.z + tide * t);
+                GameObject spawned = PoolManager.Spawn(orbPrefab, p, Quaternion.identity);
+                Orb orb = spawned != null ? spawned.GetComponent<Orb>() : null;
+                if (orb == null) continue;
+                orb.lightValue = value;
+                orb.SetGolden(true);
+                AbilityFx.Flare(p + Vector3.up * 0.9f, 1.8f, new Color(2.4f, 1.7f, 0.6f), 0.45f);   // each one lands as a spark of starlight
+            }
+        }
+
         /// <summary>Makes the next chain a long, easy reward chain (a breather in the pacing).</summary>
         public void RequestRewardChain() { rewardNext = true; }
 
@@ -145,6 +203,8 @@ namespace StarlitTides
         {
             if (orbPrefab == null) return;
             float value = DifficultyManager.Instance != null ? DifficultyManager.Instance.OrbValue * 0.5f : 0.06f;
+            count = Mathf.Min(count, Mathf.Max(0, EventOrbCap + 2 - ActiveOrbs()));
+            NoteBonusOrbs(count * 0.5f);
             for (int i = 0; i < count; i++)
             {
                 Vector3 p = at + new Vector3(UnityEngine.Random.Range(-2.2f, 2.2f), 0f, 3f + i * 2.4f + UnityEngine.Random.Range(0f, 1.2f));
@@ -265,6 +325,22 @@ namespace StarlitTides
                     length = Mathf.Max(3, length - 1);   // the creature is the challenge
                 }
 
+                // Pay back orbs that events already handed out (forgiven when the light runs low).
+                if (LightShare() < 0.3f) bonusDebt = 0f;
+                int owed = Mathf.Min(Mathf.FloorToInt(bonusDebt), length);
+                if (owed > 0)
+                {
+                    bonusDebt -= owed;
+                    length -= owed;
+                    if (length < 2)
+                    {
+                        // Nothing worth a chain left: skip it, just a calm break.
+                        bonusDebt = Mathf.Max(0f, bonusDebt - length);
+                        metresLeft = GameRandom.Spawn.Range(breaks.x, breaks.y) * Reference();
+                        return;
+                    }
+                }
+
                 chainLeft = length;
                 chainId++;
                 chains[chainId % chains.Length] = new ChainInfo { id = chainId, value = difficulty.OrbValue };
@@ -310,6 +386,13 @@ namespace StarlitTides
             }
         }
 
+        static float LightShare()
+        {
+            GameManager game = GameManager.Instance;
+            if (game == null || game.lightMeter == null) return 1f;
+            return game.lightMeter.Value / Mathf.Max(0.01f, game.lightMeter.MaxValue);
+        }
+
         // Light under 25%: orbs a little closer together sideways. Over 85%: a little further apart.
         static float SafetyNet()
         {
@@ -336,7 +419,7 @@ namespace StarlitTides
             chains[chainId % chains.Length].spawned++;
         }
 
-        static int ActiveOrbs()
+        public static int ActiveOrbs()
         {
             int n = 0;
             foreach (DriftingObject thing in DriftingObject.Active)

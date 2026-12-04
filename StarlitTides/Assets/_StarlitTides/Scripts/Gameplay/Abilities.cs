@@ -92,7 +92,7 @@ namespace StarlitTides
                 burst.transform.position = new Vector3(p.x, AbilitySystem.WaterHeight(p), p.z);
                 burst.transform.localScale = Vector3.one * Mathf.Lerp(1f, Radius * 2f, EaseOut(t));
                 mat.SetFloat(AbilitySystem.FadeId, Mathf.Pow(1f - t, 1.5f));
-                light.intensity = 7f * (1f - t);
+                light.intensity = 2.2f * (1f - t) * (1f - t);
                 if (burstT >= 1f) { burstT = -1f; burst.SetActive(false); }
             }
         }
@@ -104,7 +104,7 @@ namespace StarlitTides
             int stunned = AbilitySystem.StunAround(p, Radius, Evolved ? 3f : R(1.5f, 1.7f, 1.9f, 2.2f, 2.5f));
             if (burst == null)
             {
-                mat = sys.Glow(Warm, 0.05f, 2.4f, 3f, 0f, 0.2f);
+                mat = sys.Glow(Warm, 0.03f, 1.2f, 1.6f, 0f, 0.2f);
                 burst = sys.Shape("Lantern Flare", mat);
                 light = sys.PointLight(burst, new Color(1f, 0.8f, 0.5f), 14f, 0f);
             }
@@ -119,8 +119,17 @@ namespace StarlitTides
             light.range = Radius * 2.2f;
             burst.SetActive(true);
             burstT = 0f;
-            AbilitySystem.Ripple(p, Radius, 3.5f, 0.8f);
+            AbilitySystem.Ripple(p, Radius, 1.1f, 0.8f);
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p + Vector3.up * 0.4f);
+
+            // Flash, two shockwaves (a fast bright one and a wide soft one), sparks, then motes.
+            Color fx = Evolved ? new Color(3f, 2.6f, 1.8f) : new Color(2.8f, 1.7f, 0.6f);
+            AbilityFx.Flare(p + Vector3.up * 0.9f, Evolved ? 10f : 5f, fx * 0.7f, Evolved ? 0.4f : 0.28f);
+            AbilityFx.Shockwave(p, Radius, fx * 0.55f, 0.5f);
+            AbilityFx.Shockwave(p, Radius * 0.75f, fx * 0.18f, 0.75f);
+            if (Evolved) AbilityFx.Shockwave(p, Radius * 1.25f, fx * 0.35f, 0.9f);
+            AbilityFx.Sparks(p + Vector3.up * 0.5f, Evolved ? 80 : 36, fx * 0.8f, Radius * 1.5f, 0.3f);
+            AbilityFx.Motes(p, Evolved ? 30 : 14, fx * 0.35f, Radius * 0.55f, 1.4f);
         }
 
         public override void Hide()
@@ -145,6 +154,8 @@ namespace StarlitTides
             public GameObject go;
             public Material mat;
             public Light light;
+            public MeshRenderer halo;
+            public TrailRenderer trail;
             public float recharge;
         }
 
@@ -181,6 +192,8 @@ namespace StarlitTides
                 w.light = sys.PointLight(w.go, new Color(0.6f, 0.9f, 1f), 4.5f, 1.6f);
                 WaterDisturber glow = w.go.AddComponent<WaterDisturber>();
                 glow.radius = 1.4f; glow.strength = 1f; glow.maxHeightAboveWater = 2.5f;
+                w.halo = AbilityFx.Halo(w.go.transform, 3f, Cool * 0.35f);
+                w.trail = AddTrail(w.go, Cool);
                 wisps.Add(w);
             }
 
@@ -204,15 +217,38 @@ namespace StarlitTides
                 w.go.transform.localScale = Vector3.one * Mathf.Lerp(0.26f, 0.5f, ready ? 1f : charge * 0.6f);
                 w.mat.SetFloat(AbilitySystem.FadeId, ready ? 1f : 0.3f);
                 w.light.intensity = ready ? 1.6f : 0.35f;
+                AbilityFx.SetHalo(w.halo, Cool * (ready ? 0.35f : 0.1f));
+                w.trail.emitting = ready;
 
                 if (playing && ready && AbilitySystem.StunAround(p, 1.1f, stun) > 0)
                 {
                     w.recharge = cooldown;
                     LastFired = Time.time;
-                    AbilitySystem.Ripple(p, 2f, 2.5f, 0.6f);
+                    AbilitySystem.Ripple(p, 2f, 1.1f, 0.6f);
+                    AbilityFx.Flare(p, 3f, Cool * 1.4f, 0.22f);
+                    AbilityFx.Shockwave(p, 2.4f, Cool, 0.4f);
+                    AbilityFx.Sparks(p, 14, Cool * 1.3f, 6f, 0.4f, 0.18f);
                 }
             }
             UpdateThreads(count, playing);
+        }
+
+        static TrailRenderer AddTrail(GameObject go, Color color)
+        {
+            TrailRenderer t = go.AddComponent<TrailRenderer>();
+            t.sharedMaterial = AbilityFx.RibbonMaterial;
+            t.time = 0.32f;
+            t.minVertexDistance = 0.12f;
+            t.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
+            t.widthMultiplier = 0.42f;
+            Gradient g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(color * 0.5f, 0f), new GradientColorKey(color * 0.35f, 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            t.colorGradient = g;
+            t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            t.receiveShadows = false;
+            t.numCapVertices = 2;
+            return t;
         }
 
         // Constellation: a thread of light between neighbouring wisps; crossing one stuns.
@@ -221,15 +257,18 @@ namespace StarlitTides
             int needed = Evolved ? count : 0;
             while (threads.Count < needed)
             {
-                if (threadMat == null) threadMat = sys.Glow(new Color(0.8f, 1.5f, 2.4f), 1.4f, 0f, 0f, 0f, 0.6f);
+                if (threadMat == null) threadMat = AbilityFx.RibbonMaterial;
                 GameObject go = new GameObject("Constellation Thread");
                 go.transform.SetParent(sys.transform, false);
                 LineRenderer line = go.AddComponent<LineRenderer>();
                 line.sharedMaterial = threadMat;
                 line.positionCount = 2;
                 line.useWorldSpace = true;
-                line.widthMultiplier = 0.09f;
+                line.widthMultiplier = 0.3f;
                 line.numCapVertices = 2;
+                line.textureMode = LineTextureMode.Stretch;
+                Color tc = new Color(0.5f, 0.9f, 1.4f);
+                line.startColor = tc; line.endColor = tc;
                 line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 line.receiveShadows = false;
                 threads.Add(line);
@@ -244,7 +283,7 @@ namespace StarlitTides
                 Vector3 pa = a.go.transform.position, pb = b.go.transform.position;
                 line.SetPosition(0, pa);
                 line.SetPosition(1, pb);
-                line.widthMultiplier = live ? 0.09f : 0.03f;
+                line.widthMultiplier = live ? 0.3f + 0.05f * Mathf.Sin(Time.time * 7f + i) : 0.08f;
                 if (!playing || !live) continue;
 
                 targets.Clear();
@@ -259,6 +298,7 @@ namespace StarlitTides
                 foreach (Obstacle o in targets)
                 {
                     o.Stun(1.5f, Vector3.Lerp(pa, pb, 0.5f));
+                    AbilityFx.StunBurst(o.transform.position);
                     threadHits[o] = Time.time;
                     LastFired = Time.time;
                 }
@@ -275,7 +315,7 @@ namespace StarlitTides
 
         public override void Hide()
         {
-            foreach (Wisp w in wisps) w.go.SetActive(false);
+            foreach (Wisp w in wisps) { w.go.SetActive(false); if (w.trail != null) w.trail.Clear(); }
             foreach (LineRenderer line in threads) line.gameObject.SetActive(false);
         }
 
@@ -288,16 +328,31 @@ namespace StarlitTides
     // ------------------------------------------------------------------------ Moonbeam
     // A column of moonlight drops onto the sea ahead and sweeps across the
     // lane, stunning everything it passes over.
+    //
+    // The look, in layers: a crescent moon hangs over the beam; a hot narrow
+    // core of light falls from it inside a soft curtain of moonlight; thin
+    // shafts circle inside the curtain; where it meets the sea an eight-petal
+    // moon sigil turns slowly, motes drift up and the water glows. The beam
+    // lands wide and narrows to its width (it "falls" into place), then fades.
     public class Moonbeam : Ability
     {
         public Moonbeam(AbilitySystem s) : base(s) { }
         public override string Id { get { return "moonbeam"; } }
 
         static readonly Color Moon = new Color(1.1f, 1.35f, 2.2f);
-        const float Depth = 8f, Ahead = 7f, Duration = 1.3f, Height = 34f;
+        const float Depth = 8f, Ahead = 7f, Duration = 1.3f, Height = 34f, MoonHigh = 10.5f;
+        const int Rays = 6;
 
-        GameObject beam, beam2;
-        Material mat;
+        class Rig
+        {
+            public GameObject root;
+            public Transform outer, core, moon, sigil;
+            public readonly Transform[] rays = new Transform[Rays];
+        }
+
+        Rig rig, rig2;
+        readonly List<Material> mats = new List<Material>();
+        float moteTimer;
         Light light;
         float sweepT = -1f;
         float dir = 1f;
@@ -321,20 +376,19 @@ namespace StarlitTides
             float s = t * t * (3f - 2f * t);
             Vector3 c = new Vector3(Mathf.Lerp(-half * dir, half * dir, s), 0f, b.z + Ahead);
             c.y = AbilitySystem.WaterHeight(c) - 0.6f;
-            beam.transform.position = c;
-            beam.transform.localScale = new Vector3(Width, Height, Depth);
             // Full Moon: a second beam comes in from the other side and crosses the first.
             Vector3 c2 = new Vector3(-c.x, 0f, c.z);
             c2.y = AbilitySystem.WaterHeight(c2) - 0.6f;
-            if (beam2 != null)
-            {
-                beam2.SetActive(Evolved);
-                beam2.transform.position = c2;
-                beam2.transform.localScale = new Vector3(Width, Height, Depth);
-            }
+
             float fade = Mathf.Sqrt(Mathf.Sin(t * Mathf.PI));
-            mat.SetFloat(AbilitySystem.FadeId, fade);
-            light.intensity = 4f * fade;
+            foreach (Material m in mats) m.SetFloat(AbilitySystem.FadeId, fade);
+            Place(rig, c, t, fade, dir);
+            if (rig2 != null)
+            {
+                rig2.root.SetActive(Evolved);
+                if (Evolved) Place(rig2, c2, t, fade, -dir);
+            }
+            light.intensity = 6f * fade;
             light.transform.position = c + Vector3.up * 3f;
 
             if (playing)
@@ -347,16 +401,62 @@ namespace StarlitTides
                     if (o == null || !o.Stunnable || hit.Contains(o)) continue;
                     if (InBeam(o, c) || (Evolved && InBeam(o, c2))) targets.Add(o);
                 }
-                foreach (Obstacle o in targets) { o.Stun(stun, c); hit.Add(o); }
+                foreach (Obstacle o in targets) { o.Stun(stun, c); hit.Add(o); AbilityFx.StunBurst(o.transform.position); }
+
+                // Motes of moonlight drifting up inside the beam, a glow where it meets the sea, a halo round the moon.
+                moteTimer -= dt;
+                if (moteTimer <= 0f)
+                {
+                    moteTimer = 0.035f;
+                    Emit(c, fade);
+                    if (Evolved) Emit(c2, fade);
+                }
 
                 rippleTimer -= dt;
                 if (rippleTimer <= 0f)
                 {
                     rippleTimer = 0.06f;
-                    AbilitySystem.Ripple(c + new Vector3(0f, 0f, Random.Range(-Depth, Depth) * 0.7f), Width * 1.2f, 2.6f, 0.5f);
+                    AbilitySystem.Ripple(c + new Vector3(0f, 0f, Random.Range(-Depth, Depth) * 0.7f), Width * 1.2f, 1.2f, 0.5f);
                 }
             }
             if (sweepT >= 1f) Hide();
+        }
+
+        void Emit(Vector3 c, float fade)
+        {
+            Color mc = new Color(1f, 1.2f, 2f) * fade;
+            float water = AbilitySystem.WaterHeight(c);
+            AbilityFx.Motes(c + new Vector3(0f, 0f, Random.Range(-Depth, Depth) * 0.6f), 2, mc, Width * 0.7f, 2.4f, 0.35f);
+            AbilityFx.Glow(new Vector3(c.x, water + 0.3f, c.z), Width * 3.2f, new Color(0.35f, 0.45f, 0.9f) * fade, 0.12f);
+            AbilityFx.Glow(new Vector3(c.x, water + MoonHigh, c.z), Width * 3.6f, new Color(0.3f, 0.38f, 0.8f) * fade, 0.12f);
+        }
+
+        void Place(Rig r, Vector3 c, float t, float fade, float side)
+        {
+            float land = Mathf.Clamp01(t / 0.2f);
+            float w = Mathf.Lerp(2.2f, 1f, 1f - (1f - land) * (1f - land));   // lands wide, narrows into place
+            float width = Width * w;
+            float time = Time.time;
+            r.outer.position = c;
+            r.outer.localScale = new Vector3(width, Height, Depth * 0.7f * w);
+            float flicker = 1f + Mathf.Sin(time * 23f) * 0.05f;
+            r.core.position = c;
+            r.core.localScale = new Vector3(Width * 0.2f * flicker, Height, Width * 0.2f * flicker);
+            for (int i = 0; i < Rays; i++)
+            {
+                float a = i / (float)Rays * Mathf.PI * 2f + time * 1.4f * side;
+                float reach = 0.55f + 0.35f * Mathf.Sin(time * 2.3f + i * 1.7f);
+                r.rays[i].position = c + new Vector3(Mathf.Cos(a) * width * 0.7f * reach, 0f, Mathf.Sin(a) * Depth * 0.5f * reach * w);
+                r.rays[i].localScale = new Vector3(0.07f, Height * (0.75f + 0.1f * Mathf.Sin(time * 3f + i)), 0.07f);
+            }
+            float water = c.y + 0.6f;
+            Camera cam = Camera.main;
+            r.moon.position = new Vector3(c.x, water + MoonHigh + Mathf.Sin(time * 1.5f) * 0.25f, c.z);
+            r.moon.rotation = (cam != null ? cam.transform.rotation : Quaternion.identity) * Quaternion.Euler(0f, 0f, 22f * side);
+            r.moon.localScale = Vector3.one * Width * 1.6f * (0.7f + 0.3f * fade);
+            r.sigil.position = new Vector3(c.x, water + 0.1f, c.z);
+            r.sigil.rotation = Quaternion.Euler(0f, time * 40f * side, 0f);
+            r.sigil.localScale = Vector3.one * Width * 2.6f * (0.6f + 0.4f * land);
         }
 
         bool InBeam(Obstacle o, Vector3 c)
@@ -379,6 +479,41 @@ namespace StarlitTides
             return false;
         }
 
+        Material Mat(Color color, float core, float rim, float edge, float beam, float shimmer)
+        {
+            Material m = sys.Glow(color, core, rim, edge, beam, shimmer);
+            mats.Add(m);
+            return m;
+        }
+
+        Rig Build(string name)
+        {
+            if (mats.Count == 0)
+            {
+                Mat(new Color(0.55f, 0.7f, 1.25f), 0.22f, 1.5f, 2f, 1f, 0.35f);    // 0 curtain
+                Mat(new Color(1.6f, 1.8f, 2.6f), 1.6f, 0.2f, 3f, 1f, 0.25f);       // 1 core
+                Mat(new Color(1.1f, 1.3f, 2.3f), 1.1f, 0f, 0f, 1f, 0.6f);          // 2 shafts
+                Mat(new Color(1.8f, 2.0f, 2.8f), 1.6f, 0f, 0f, 0f, 0.15f);         // 3 crescent
+                Mat(new Color(0.45f, 0.6f, 1.25f), 0.7f, 0f, 0f, 0f, 0.5f);        // 4 sigil
+            }
+            var r = new Rig { root = new GameObject(name) };
+            r.root.transform.SetParent(sys.transform, false);
+            r.outer = Part(sys.Shape("Curtain", mats[0], true), r.root.transform);
+            r.core = Part(sys.Shape("Core", mats[1], true), r.root.transform);
+            for (int i = 0; i < Rays; i++) r.rays[i] = Part(sys.Shape("Shaft", mats[2], true), r.root.transform);
+            r.moon = PropLook.Child(r.root.transform, "Crescent", PropMeshes.Crescent, mats[3]).transform;
+            r.sigil = PropLook.Child(r.root.transform, "Moon Sigil", PropMeshes.Rosette, mats[4]).transform;
+            r.root.SetActive(false);
+            return r;
+        }
+
+        static Transform Part(GameObject go, Transform parent)
+        {
+            go.transform.SetParent(parent, true);
+            go.SetActive(true);
+            return go.transform;
+        }
+
         void Begin()
         {
             wait = cooldown;
@@ -386,23 +521,33 @@ namespace StarlitTides
             dir = -dir;
             hit.Clear();
             sweepT = 0f;
-            if (beam == null)
+            if (rig == null)
             {
-                mat = sys.Glow(Moon, 1.1f, 0.7f, 2.5f, 1f, 0.35f);
-                beam = sys.Shape("Moonbeam", mat, true);
-                beam2 = sys.Shape("Moonbeam (Full Moon)", mat, true);
+                rig = Build("Moonbeam");
+                rig2 = Build("Moonbeam (Full Moon)");
                 GameObject lightGo = new GameObject("Moonbeam Light");
                 lightGo.transform.SetParent(sys.transform, false);
-                light = sys.PointLight(lightGo, new Color(0.7f, 0.8f, 1f), 14f, 0f);
+                light = sys.PointLight(lightGo, new Color(0.7f, 0.8f, 1f), 16f, 0f);
             }
-            beam.SetActive(true);
+            rig.root.SetActive(true);
             light.enabled = true;
+            BoatController boat = BoatController.Instance;
+            if (boat != null)
+            {
+                float half = PlayArea.ObstacleHalfWidth + 2f;
+                Vector3 start = new Vector3(-half * dir, 0f, boat.transform.position.z + Ahead);
+                float water = AbilitySystem.WaterHeight(start);
+                AbilityFx.Shockwave(start, Width * 2.5f, new Color(1f, 1.3f, 2.2f), 0.6f);
+                AbilityFx.Flare(new Vector3(start.x, water + 1f, start.z), 6f, new Color(1.2f, 1.5f, 2.6f), 0.3f);
+                AbilityFx.Flare(new Vector3(start.x, water + MoonHigh, start.z), 9f, new Color(1.1f, 1.3f, 2.4f), 0.45f);
+                AbilityFx.Pillar(start, Height * 0.6f, Width * 0.5f, new Color(1.2f, 1.4f, 2.4f), 0.35f);
+            }
         }
 
         public override void Hide()
         {
-            if (beam != null) beam.SetActive(false);
-            if (beam2 != null) beam2.SetActive(false);
+            if (rig != null) rig.root.SetActive(false);
+            if (rig2 != null) rig2.root.SetActive(false);
             if (light != null) light.enabled = false;
             sweepT = -1f;
         }
@@ -477,7 +622,11 @@ namespace StarlitTides
                 Vector3 from = to + new Vector3(side * 35f, 70f, 45f);
                 GameObject go = PoolManager.Spawn(prefab, from, Quaternion.identity);
                 star = go != null ? go.GetComponent<ShootingStar>() : null;
-                if (star != null) star.Launch(from, to, 0.55f, StarColor, () => Impact(target, to));
+                if (star != null)
+                {
+                    star.Launch(from, to, 0.55f, StarColor, () => Impact(target, to));
+                    AbilityFx.Reticle(to, R(3f, 3.4f, 3.8f, 4.2f, 4.8f), new Color(2.2f, 1.9f, 1f), 0.55f);
+                }
             }
             if (star == null) Impact(target, to);
         }
@@ -488,12 +637,19 @@ namespace StarlitTides
             p.y = AbilitySystem.WaterHeight(p);
             float radius = R(3f, 3.4f, 3.8f, 4.2f, 4.8f);
             AbilitySystem.StunAround(p, radius, R(2.5f, 2.7f, 3f, 3.2f, 3.5f));
-            AbilitySystem.Ripple(p, radius, 4f, 1f);
+            AbilitySystem.Ripple(p, radius, 1.4f, 1f);
             if (VfxLibrary.Instance != null)
             {
                 VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, p);
                 VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p + Vector3.up * 0.5f);
             }
+            Color hot = new Color(3f, 2.6f, 1.4f);
+            AbilityFx.Flare(p + Vector3.up * 1.2f, 10f, hot, 0.35f);
+            AbilityFx.Pillar(p, 16f, 2.4f, hot * 0.8f, 0.5f);
+            AbilityFx.Shockwave(p, radius * 1.3f, hot, 0.55f);
+            AbilityFx.Shockwave(p, radius * 0.8f, hot * 0.4f, 0.8f);
+            AbilityFx.Sparks(p + Vector3.up * 0.4f, 44, hot, 11f, 0.75f);
+            AbilityFx.Motes(p, 14, hot * 0.5f, radius * 0.6f, 1.8f);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.MediumSplash, p, 0.8f);
         }
     }
@@ -581,6 +737,8 @@ namespace StarlitTides
             m.age = 0f;
             m.hit.Clear();
             m.go.SetActive(true);
+            AbilityFx.Shockwave(at, Evolved ? 1.8f : 1.3f, Plankton * 0.6f, 0.45f);
+            AbilityFx.Motes(at, 2, Plankton * 0.7f, 0.6f, 0.8f, 0.3f);
         }
 
         public override void Hide()
@@ -627,15 +785,19 @@ namespace StarlitTides
                     charges++;
                     wait = cooldown;
                     if (charges == 1) growT = 0f; else innerGrowT = 0f;
-                    AbilitySystem.Ripple(b, 2.5f, 2f, 0.6f);
+                    AbilitySystem.Ripple(b, 2.5f, 1f, 0.6f);
+                    AbilityFx.Shockwave(b, Size * 0.75f, Bubble, 0.5f);
+                    AbilityFx.Motes(b, 8, Bubble * 0.8f, 1.6f, 1f, 0.3f);
                 }
             }
 
             if (outer == null)
             {
                 outerMat = sys.Glow(Bubble, 0.03f, 2f, 3.2f, 0f, 0.35f);
+                outerMat.SetFloat("_Iridescence", 0.7f);
                 outer = sys.Shape("Bubble Shield", outerMat);
                 innerMat = sys.Glow(Pearl, 0.02f, 1.6f, 2f, 0f, 0.5f);
+                innerMat.SetFloat("_Iridescence", 0.45f);
                 inner = sys.Shape("Nautilus Shell", innerMat);
             }
             outerMat.SetColor("_Color", Evolved ? Color.Lerp(Bubble, Pearl, 0.4f) : Bubble);
@@ -690,13 +852,17 @@ namespace StarlitTides
             if (boat != null)
             {
                 Vector3 p = boat.transform.position;
-                AbilitySystem.Ripple(p, 3.5f, 3.5f, 0.8f);
+                AbilitySystem.Ripple(p, 3.5f, 1.2f, 0.8f);
                 if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, p);
+                Color shell = Evolved ? new Color(2.4f, 1.8f, 2f) : new Color(1f, 1.8f, 2.6f);
+                AbilityFx.Flare(p + Vector3.up * 0.8f, 6f, shell, 0.25f);
+                AbilityFx.Shockwave(p, 4.5f, shell, 0.45f);
+                AbilityFx.Sparks(p + Vector3.up * 0.8f, 34, shell, 7f, 0.55f, 0.2f);
                 if (Evolved)
                 {
                     // The shell bursts into a flare.
                     AbilitySystem.StunAround(p, 6f, 2f);
-                    AbilitySystem.Ripple(p, 6f, 3.5f, 0.8f);
+                    AbilitySystem.Ripple(p, 6f, 1.2f, 0.8f);
                     if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p + Vector3.up * 0.4f);
                 }
             }

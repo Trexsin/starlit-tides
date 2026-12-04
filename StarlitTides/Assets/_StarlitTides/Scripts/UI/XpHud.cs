@@ -1,12 +1,19 @@
-// XpHud: level, XP bar and the cards you hold, beside the light meter.
+// XpHud: level, XP, the blessings you hold, and the ability bar.
 //
-//   LEVEL 4                 12 / 18
-//   [=============-------]
-//   (S)(L)(M) ...           one emblem per card held, rank as small pips
+//   (light)  LEVEL 4                12 / 18 XP        beside the light meter
+//   (meter)  [=============>------]
+//            (o)(o)(o)                                blessings and bargains, rank pips under each
 //
-// Added at runtime under the HUD canvas (so it shows and hides with the HUD),
-// using the HUD's own fonts and sprites. The bar fills smoothly; on a level-up
-// it fills to the end, flashes, and starts again.
+//                 [ab][ab][ab][ab]  |  [dash]         bottom centre
+//
+// Ability slots show the card's painting; a dark sweep runs round while it
+// recharges, the frame lights up when it's ready, and the slot flashes and
+// pops when it fires. Evolved abilities get a gold frame. The dash slot works
+// the same way from the boat's dash cooldown.
+//
+// Added at runtime under the HUD canvas (so it shows and hides with the HUD).
+// The XP bar fills smoothly; on a level-up it runs to the end, flashes, and
+// starts again.
 
 using System.Collections.Generic;
 using TMPro;
@@ -17,24 +24,37 @@ namespace StarlitTides
 {
     public class XpHud : MonoBehaviour
     {
-        static readonly Color Gold = new Color(1f, 0.82f, 0.5f);
-        static readonly Color Muted = new Color(0.56f, 0.64f, 0.78f);
-        static readonly Color BarColor = new Color(0.55f, 1f, 0.75f);
+        static readonly Color BarColor = new Color(0.55f, 1f, 0.78f);
+        static readonly Color AbilityTone = new Color(0.62f, 0.9f, 1f);
+        static readonly Color EvolvedTone = new Color(1f, 0.84f, 0.42f);
+        const float BarWidth = 300f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f;
 
-        RectTransform root;
+        class Slot
+        {
+            public RectTransform root;
+            public Image glow, back, frame, sweep, flash;
+            public RawImage art;
+            public TextMeshProUGUI glyph, label;
+            public Image[] pips;
+            public Card card;
+            public float pop;
+            public bool wasReady;
+        }
+
+        RectTransform root, barClip, barTip, chipRow, abilityRow;
+        CanvasGroup abilityGroup;
         TextMeshProUGUI levelText, xpText;
-        Image barFill, barGlow;
-        readonly List<Image> icons = new List<Image>();
-        readonly List<TextMeshProUGUI> iconLetters = new List<TextMeshProUGUI>();
-        readonly List<Image[]> iconPips = new List<Image[]>();
-        readonly List<Card> iconCards = new List<Card>();
-        TMP_FontAsset titleFont, bodyFont;
-        Sprite rounded, glow;
+        Image barFill, barGlow, barTipGlow;
+        readonly List<Slot> chips = new List<Slot>();
+        readonly List<Slot> abilitySlots = new List<Slot>();
+        Slot dash;
+        Image divider;
 
         float shown;          // displayed fill (0..1, can run past 1 while catching up a level)
-        int shownLevel = 1;
+        int shownLevel = 1, levelTextShown = -1, xpShown = -1, xpNextShown = -1;
         float flash;
         bool iconsDirty = true;
+        float lastDash = 1f;
 
         void OnEnable() { RunCards.OnChanged += MarkDirty; LevelSystem.OnLevelUp += HandleLevelUp; }
         void OnDisable() { RunCards.OnChanged -= MarkDirty; LevelSystem.OnLevelUp -= HandleLevelUp; }
@@ -46,148 +66,248 @@ namespace StarlitTides
             if (root == null && !TryBuild()) return;
             LevelSystem levels = LevelSystem.Instance;
             if (levels == null) return;
+            float dt = Time.unscaledDeltaTime;
 
             // The fill catches up smoothly; a level-up runs it to the end before it wraps.
             float target = levels.Progress01 + (levels.Level - shownLevel);
-            shown = Mathf.MoveTowards(shown, target, Time.unscaledDeltaTime * Mathf.Max(0.6f, Mathf.Abs(target - shown) * 4f));
+            shown = Mathf.MoveTowards(shown, target, dt * Mathf.Max(0.6f, Mathf.Abs(target - shown) * 4f));
             while (shown >= 1f && shownLevel < levels.Level) { shown -= 1f; shownLevel++; }
             if (levels.Level < shownLevel) { shownLevel = levels.Level; shown = levels.Progress01; }   // a new run
 
-            barFill.fillAmount = Mathf.Clamp01(shown);
-            flash = Mathf.MoveTowards(flash, 0f, Time.unscaledDeltaTime * 1.5f);
-            Color g = BarColor; g.a = 0.55f * flash;   // only glows as a level comes up
-            barGlow.color = g;
+            float fill = Mathf.Clamp01(shown);
+            barClip.sizeDelta = new Vector2(BarWidth * fill, barClip.sizeDelta.y);
+            barTip.anchoredPosition = new Vector2(BarWidth * fill, 0f);
+            flash = Mathf.MoveTowards(flash, 0f, dt * 1.5f);
+            barGlow.color = UiKit.Alpha(BarColor, 0.5f * flash);
             barFill.color = Color.Lerp(BarColor, Color.white, flash * 0.7f);
-            levelText.text = "LEVEL " + shownLevel;
-            xpText.text = Mathf.FloorToInt(levels.Xp) + " / " + Mathf.RoundToInt(levels.XpToNext) + " XP";
+            barTipGlow.color = UiKit.Alpha(Color.Lerp(BarColor, Color.white, 0.4f), fill > 0.01f ? 0.55f + 0.25f * Mathf.Sin(Time.unscaledTime * 4f) : 0f);
+            if (shownLevel != levelTextShown)
+            {
+                levelTextShown = shownLevel;
+                levelText.text = "LEVEL <size=130%>" + shownLevel + "</size>";
+            }
+            int xp = Mathf.FloorToInt(levels.Xp), next = Mathf.RoundToInt(levels.XpToNext);
+            if (xp != xpShown || next != xpNextShown)
+            {
+                xpShown = xp; xpNextShown = next;
+                xpText.text = xp + " <color=#7F8AA8>/ " + next + " XP</color>";
+            }
 
             if (iconsDirty) RefreshIcons();
-            UpdateAbilityIcons();
+            UpdateAbilities(dt);
         }
 
-        // Abilities: the emblem dims while recharging and pops when it fires.
-        void UpdateAbilityIcons()
+        // ------------------------------------------------------------------ live state
+
+        void UpdateAbilities(float dt)
         {
+            GameManager game = GameManager.Instance;
+            bool show = game != null && (game.IsPlaying || game.State == GameState.Paused || game.State == GameState.LevelUp);
+            abilityGroup.alpha = Mathf.MoveTowards(abilityGroup.alpha, show ? 1f : 0f, dt * 3f);
+
             AbilitySystem abilities = AbilitySystem.Instance;
-            if (abilities == null) return;
-            for (int i = 0; i < iconCards.Count && i < icons.Count; i++)
+            float now = Time.unscaledTime;
+            for (int i = 0; i < abilitySlots.Count; i++)
             {
-                Card card = iconCards[i];
-                if (card.kind != CardKind.Ability) continue;
-                float ready = abilities.Cooldown01(card.id);
-                float fired = Mathf.Clamp01(1f - abilities.SinceFired(card.id) / 0.35f);
-                Color c = card.color; c.a = Mathf.Lerp(0.25f, 0.9f, ready) + 0.1f * fired;
-                icons[i].color = c;
-                icons[i].rectTransform.localScale = Vector3.one * (1f + 0.35f * fired + (ready >= 1f ? 0.04f * Mathf.Sin(Time.unscaledTime * 4f + i) : 0f));
+                Slot s = abilitySlots[i];
+                if (s.card == null || !s.root.gameObject.activeSelf) continue;
+                float ready = abilities != null ? abilities.Cooldown01(s.card.id) : 1f;
+                bool fired = abilities != null && abilities.SinceFired(s.card.id) < 0.05f;
+                Card evo = Cards.EvolutionOf(s.card.id);
+                bool evolved = evo != null && RunCards.Rank(evo) > 0;
+                Animate(s, ready, fired, evolved ? EvolvedTone : AbilityTone, s.card.color, now, dt, i);
+            }
+
+            BoatController boat = BoatController.Instance;
+            float d = boat != null ? boat.DashCooldown01 : 1f;
+            bool dashed = d < lastDash - 0.2f;
+            lastDash = d;
+            Animate(dash, d, dashed, UiKit.Gold, new Color(1f, 0.85f, 0.55f), now, dt, 9);
+        }
+
+        static void Animate(Slot s, float ready, bool fired, Color tone, Color glowColor, float now, float dt, int i)
+        {
+            bool isReady = ready >= 0.999f;
+            if (fired) s.pop = 1f;
+            if (isReady && !s.wasReady && !fired) s.pop = Mathf.Max(s.pop, 0.45f);   // a small "ready" blink
+            s.wasReady = isReady;
+            s.pop = Mathf.MoveTowards(s.pop, 0f, dt * 2.8f);
+
+            s.sweep.fillAmount = isReady ? 0f : 1f - ready;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(now * 3f + i);
+            s.frame.color = UiKit.Alpha(Color.Lerp(tone, Color.white, s.pop * 0.6f), isReady ? 0.85f + 0.15f * pulse : 0.35f);
+            s.glow.color = UiKit.Alpha(glowColor, (isReady ? 0.22f + 0.12f * pulse : 0f) + 0.6f * s.pop);
+            s.art.color = isReady ? Color.white : new Color(0.62f, 0.66f, 0.78f);
+            s.flash.color = UiKit.Alpha(Color.white, 0.6f * s.pop * s.pop);
+            float scale = 1f + 0.16f * s.pop * s.pop;
+            s.root.localScale = new Vector3(scale, scale, 1f);
+        }
+
+        // ------------------------------------------------------------------ cards held
+
+        void RefreshIcons()
+        {
+            iconsDirty = false;
+            int chip = 0, ability = 0;
+            foreach (KeyValuePair<Card, int> held in RunCards.Held)
+            {
+                Card card = held.Key;
+                if (card.kind == CardKind.Evolution) continue;   // shown as a gold frame on its ability
+                if (card.kind == CardKind.Ability)
+                {
+                    if (ability >= Cards.MaxAbilities) continue;
+                    Slot s = EnsureAbility(ability++);
+                    Show(s, card, held.Value);
+                }
+                else
+                {
+                    if (chip >= 8) continue;
+                    Slot s = EnsureChip(chip++);
+                    Show(s, card, held.Value);
+                    s.frame.color = UiKit.Alpha(card.kind == CardKind.Bargain ? new Color(1f, 0.45f, 0.55f) : UiKit.Gold, 0.75f);
+                    s.glow.color = UiKit.Alpha(card.color, 0.25f);
+                }
+            }
+            for (int i = ability; i < abilitySlots.Count; i++) { abilitySlots[i].root.gameObject.SetActive(false); abilitySlots[i].card = null; }
+            for (int i = chip; i < chips.Count; i++) { chips[i].root.gameObject.SetActive(false); chips[i].card = null; }
+
+            // Centre the ability row with the dash slot at its right end.
+            float width = ability * SlotSize + Mathf.Max(0, ability - 1) * SlotGap;
+            float total = width + (ability > 0 ? 34f : 0f) + SlotSize;
+            float x = -total * 0.5f + SlotSize * 0.5f;
+            for (int i = 0; i < ability; i++) { abilitySlots[i].root.anchoredPosition = new Vector2(x, 0f); x += SlotSize + SlotGap; }
+            divider.enabled = ability > 0;
+            if (ability > 0) { x += 34f - SlotGap; divider.rectTransform.anchoredPosition = new Vector2(x - SlotSize * 0.5f - 17f, 0f); }
+            dash.root.anchoredPosition = new Vector2(x, 0f);
+        }
+
+        static void Show(Slot s, Card card, int rank)
+        {
+            s.card = card;
+            s.root.gameObject.SetActive(true);
+            Texture2D art = UiKit.CardArt(card);
+            s.art.texture = art;
+            s.art.enabled = art != null;
+            s.glyph.enabled = art == null;
+            s.glyph.text = card.glyph;
+            s.glyph.color = card.color;
+            for (int p = 0; p < s.pips.Length; p++)
+            {
+                bool used = (card.kind == CardKind.Blessing || card.kind == CardKind.Ability) && p < card.maxRank;
+                s.pips[p].gameObject.SetActive(used);
+                s.pips[p].color = p < rank ? Color.Lerp(card.color, Color.white, 0.3f) : new Color(0.3f, 0.35f, 0.48f, 0.8f);
+                int n = Mathf.Min(card.maxRank, s.pips.Length);
+                float step = s.pips[p].rectTransform.sizeDelta.x + 3f;
+                s.pips[p].rectTransform.anchoredPosition = new Vector2((p - (n - 1) * 0.5f) * step, s.pips[p].rectTransform.anchoredPosition.y);
             }
         }
+
+        // ------------------------------------------------------------------ building
 
         bool TryBuild()
         {
             HudView hud = HudView.Instance;
             if (hud == null) return false;
-            titleFont = hud.bestText != null ? hud.bestText.font : TMP_Settings.defaultFontAsset;
-            bodyFont = hud.scoreText != null ? hud.scoreText.font : titleFont;
-            rounded = hud.comboBar != null ? hud.comboBar.sprite : null;
-            glow = hud.meterGlow != null ? hud.meterGlow.sprite : null;
-
             Vector2 topLeft = new Vector2(0f, 1f);
-            root = Rect("XP", hud.transform, topLeft, new Vector2(252, -78), new Vector2(340, 110));
-            levelText = Label("Level", root, "LEVEL 1", titleFont, 26, Gold, TextAlignmentOptions.Left, topLeft, Vector2.zero, new Vector2(200, 36));
-            levelText.characterSpacing = 6f;
-            xpText = Label("XP", root, "", bodyFont, 18, Muted, TextAlignmentOptions.Right, new Vector2(1f, 1f), new Vector2(0, -6), new Vector2(160, 28));
+            Vector2 left = new Vector2(0f, 0.5f);
 
-            barGlow = Picture("Bar Glow", root, glow, BarColor, topLeft, new Vector2(-20, -28), new Vector2(380, 36));
-            Image track = Picture("Bar Track", root, rounded, new Color(1f, 1f, 1f, 0.15f), topLeft, new Vector2(0, -40), new Vector2(340, 9));
-            track.type = Image.Type.Sliced;
-            barFill = Picture("Bar", root, rounded, BarColor, topLeft, new Vector2(0, -40), new Vector2(340, 9));
-            barFill.type = Image.Type.Filled;
-            barFill.fillMethod = Image.FillMethod.Horizontal;
-            barFill.fillAmount = 0f;
+            // Beside the light meter (HudSkin puts the meter at 40, -30, 150 wide).
+            root = UiKit.Rect("Level", hud.transform, topLeft, new Vector2(HudSkin.Margin + 170f, -48f), new Vector2(BarWidth, 110f));
+            Image shade = UiKit.Image("Shade", root, UiKit.Glow, new Color(0.01f, 0.01f, 0.05f, 0.38f), new Vector2(0.4f, 0.5f), new Vector2(-40f, 0f), new Vector2(BarWidth + 340f, 260f));
+            shade.transform.SetAsFirstSibling();
+            levelText = UiKit.Text("Level", root, "LEVEL 1", true, 20, UiKit.Gold, TextAlignmentOptions.BottomLeft, topLeft, Vector2.zero, new Vector2(200, 34), 5f);
+            UiKit.Shadow(levelText);
+            xpText = UiKit.Text("XP", root, "", false, 15, UiKit.Ink, TextAlignmentOptions.BottomRight, new Vector2(1f, 1f), new Vector2(0f, -4f), new Vector2(170, 28), 1f);
+            UiKit.Shadow(xpText);
+
+            // XP bar: a dark pill track, a clipped bright fill with round ends, a glowing tip.
+            RectTransform bar = UiKit.Rect("Bar", root, topLeft, new Vector2(0f, -42f), new Vector2(BarWidth, 10f));
+            barGlow = UiKit.Image("Glow", bar, UiKit.Glow, Color.clear, left, new Vector2(-30f, 0f), new Vector2(BarWidth + 60f, 44f));
+            barGlow.rectTransform.pivot = new Vector2(0f, 0.5f);
+            UiKit.Image("Track", bar, UiKit.Pill, new Color(0.01f, 0.02f, 0.06f, 0.7f), left, Vector2.zero, new Vector2(BarWidth, 10f), true, 3.2f).rectTransform.pivot = new Vector2(0f, 0.5f);
+            UiKit.Image("Track Edge", bar, UiKit.OutlineThin, new Color(1f, 1f, 1f, 0.12f), left, Vector2.zero, new Vector2(BarWidth, 10f), true, 2f).rectTransform.pivot = new Vector2(0f, 0.5f);
+            barClip = UiKit.Rect("Fill Clip", bar, left, Vector2.zero, new Vector2(0f, 10f));
+            barClip.pivot = new Vector2(0f, 0.5f);
+            barClip.gameObject.AddComponent<RectMask2D>();
+            barFill = UiKit.Image("Fill", barClip, UiKit.Pill, BarColor, left, Vector2.zero, new Vector2(BarWidth, 10f), true, 3.2f);
+            barFill.rectTransform.pivot = new Vector2(0f, 0.5f);
+            Image sheen = UiKit.Image("Sheen", barClip, UiKit.FadeDown, new Color(1f, 1f, 1f, 0.35f), left, new Vector2(0f, 1.5f), new Vector2(BarWidth, 5f));
+            sheen.rectTransform.pivot = new Vector2(0f, 0.5f);
+            barTip = UiKit.Rect("Tip", bar, left, Vector2.zero, new Vector2(30f, 30f));
+            barTipGlow = UiKit.Image("Glow", barTip, UiKit.Sparkle, Color.clear, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26f, 26f));
+
+            chipRow = UiKit.Rect("Blessings", root, topLeft, new Vector2(0f, -62f), new Vector2(BarWidth, ChipSize + 12f));
+
+            // The ability bar, bottom centre.
+            abilityRow = UiKit.Rect("Abilities", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 46f + SlotSize * 0.5f), new Vector2(600f, SlotSize));
+            abilityRow.pivot = new Vector2(0.5f, 0.5f);
+            abilityGroup = abilityRow.gameObject.AddComponent<CanvasGroup>();
+            abilityGroup.alpha = 0f;
+            abilityGroup.blocksRaycasts = false;
+            Image rowShade = UiKit.Image("Shade", abilityRow, UiKit.Glow, new Color(0.01f, 0.01f, 0.05f, 0.45f), new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(900f, 230f));
+            rowShade.transform.SetAsFirstSibling();
+            divider = UiKit.Image("Divider", abilityRow, UiKit.Diamond, UiKit.Alpha(UiKit.Gold, 0.6f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(9f, 9f));
+            dash = BuildSlot(abilityRow, "Dash", SlotSize, false);
+            dash.art.texture = UiKit.CardArt(Cards.Find("swift_sail"));
+            dash.art.enabled = dash.art.texture != null;
+            dash.glyph.enabled = dash.art.texture == null;
+            dash.glyph.text = "»";
+            dash.label.text = "SPACE";
+            foreach (Image p in dash.pips) p.gameObject.SetActive(false);
             return true;
         }
 
-        void RefreshIcons()
+        Slot EnsureAbility(int index)
         {
-            iconsDirty = false;
-            int i = 0;
-            foreach (KeyValuePair<Card, int> held in RunCards.Held)
+            while (abilitySlots.Count <= index) abilitySlots.Add(BuildSlot(abilityRow, "Ability " + (abilitySlots.Count + 1), SlotSize, true));
+            return abilitySlots[index];
+        }
+
+        Slot EnsureChip(int index)
+        {
+            while (chips.Count <= index)
             {
-                if (i >= 12) break;
-                EnsureIcon(i);
-                Card card = held.Key;
-                Color c = card.color; c.a = 0.85f;
-                icons[i].color = c;
-                icons[i].gameObject.SetActive(true);
-                iconLetters[i].text = card.glyph;
-                Image[] pips = iconPips[i];
-                for (int p = 0; p < pips.Length; p++)
-                {
-                    bool used = (card.kind == CardKind.Blessing || card.kind == CardKind.Ability) && p < card.maxRank;
-                    pips[p].gameObject.SetActive(used);
-                    Color pc = card.color; pc.a = p < held.Value ? 0.95f : 0.2f;
-                    pips[p].color = pc;
-                }
-                i++;
+                Slot s = BuildSlot(chipRow, "Blessing " + (chips.Count + 1), ChipSize, true);
+                s.root.anchorMin = s.root.anchorMax = new Vector2(0f, 0.5f);
+                s.root.anchoredPosition = new Vector2(ChipSize * 0.5f + chips.Count * (ChipSize + 8f), 2f);
+                chips.Add(s);
             }
-            for (; i < icons.Count; i++) icons[i].gameObject.SetActive(false);
-            iconCards.Clear();
-            foreach (KeyValuePair<Card, int> held in RunCards.Held) { if (iconCards.Count >= 12) break; iconCards.Add(held.Key); }
+            return chips[index];
         }
 
-        void EnsureIcon(int index)
+        static Slot BuildSlot(Transform parent, string name, float size, bool pips)
         {
-            while (icons.Count <= index)
+            Slot s = new Slot();
+            Vector2 c = new Vector2(0.5f, 0.5f);
+            bool small = size < 50f;
+            float ppu = small ? 1.6f : 1f;
+            s.root = UiKit.Rect(name, parent, c, Vector2.zero, new Vector2(size, size));
+            s.glow = UiKit.Image("Glow", s.root, UiKit.Glow, Color.clear, c, Vector2.zero, new Vector2(size * 2.1f, size * 2.1f));
+            s.back = UiKit.Image("Back", s.root, UiKit.RoundedSmall, new Color(0.015f, 0.02f, 0.06f, 0.85f), c, Vector2.zero, new Vector2(size, size), true, ppu);
+            float inset = small ? 3f : 4f;
+            RectTransform mask = UiKit.Mask("Picture", s.root, UiKit.RoundedSmall, c, Vector2.zero, new Vector2(size - inset * 2f, size - inset * 2f), ppu);
+            s.art = UiKit.Raw("Art", mask, null, c, Vector2.zero, new Vector2(size - inset * 2f, size - inset * 2f));
+            s.art.uvRect = UiKit.IconCrop;
+            s.glyph = UiKit.Text("Glyph", mask, "", true, size * 0.4f, Color.white, TextAlignmentOptions.Center, c, Vector2.zero, new Vector2(size, size));
+            s.sweep = UiKit.Image("Recharge", mask, UiKit.Circle, new Color(0.01f, 0.015f, 0.05f, 0.72f), c, Vector2.zero, new Vector2(size * 1.5f, size * 1.5f));
+            s.sweep.type = Image.Type.Filled;
+            s.sweep.fillMethod = Image.FillMethod.Radial360;
+            s.sweep.fillOrigin = (int)Image.Origin360.Top;
+            s.sweep.fillClockwise = false;
+            s.sweep.fillAmount = 0f;
+            s.flash = UiKit.Image("Flash", mask, null, Color.clear, c, Vector2.zero, new Vector2(size, size));
+            s.frame = UiKit.Image("Frame", s.root, UiKit.OutlineThin, Color.white, c, Vector2.zero, new Vector2(size, size), true, small ? 1.2f : 0.8f);
+
+            s.pips = new Image[5];
+            float pip = small ? 5f : 7f;
+            for (int p = 0; p < 5; p++)
             {
-                int n = icons.Count;
-                Vector2 topLeft = new Vector2(0f, 1f);
-                Image icon = Picture("Card " + n, root, glow, Color.white, topLeft, new Vector2(-6 + n * 30f, -56), new Vector2(40, 40));
-                TextMeshProUGUI letter = Label("Glyph", icon.rectTransform, "", titleFont, 18, Color.white, TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(40, 30));
-                Image[] pips = new Image[5];
-                for (int p = 0; p < 5; p++)
-                {
-                    pips[p] = Picture("Pip", icon.rectTransform, rounded, Color.white, new Vector2(0.5f, 0f), new Vector2((p - 2) * 6f, 1f), new Vector2(4, 3));
-                }
-                icons.Add(icon);
-                iconLetters.Add(letter);
-                iconPips.Add(pips);
+                s.pips[p] = UiKit.Image("Rank", s.root, UiKit.Diamond, Color.white, new Vector2(0.5f, 0f), new Vector2(0f, -pip - 3f), new Vector2(pip, pip));
+                s.pips[p].gameObject.SetActive(false);
             }
-        }
-
-        static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
-        {
-            GameObject go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            RectTransform rt = (RectTransform)go.transform;
-            rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
-            rt.anchoredPosition = position;
-            rt.sizeDelta = size;
-            return rt;
-        }
-
-        static TextMeshProUGUI Label(string name, Transform parent, string text, TMP_FontAsset font, float size, Color color,
-                                     TextAlignmentOptions align, Vector2 anchor, Vector2 position, Vector2 box)
-        {
-            RectTransform rt = Rect(name, parent, anchor, position, box);
-            TextMeshProUGUI t = rt.gameObject.AddComponent<TextMeshProUGUI>();
-            if (font != null) t.font = font;
-            t.text = text;
-            t.fontSize = size;
-            t.color = color;
-            t.alignment = align;
-            t.textWrappingMode = TextWrappingModes.NoWrap;
-            t.raycastTarget = false;
-            return t;
-        }
-
-        static Image Picture(string name, Transform parent, Sprite sprite, Color color, Vector2 anchor, Vector2 position, Vector2 size)
-        {
-            RectTransform rt = Rect(name, parent, anchor, position, size);
-            Image img = rt.gameObject.AddComponent<Image>();
-            img.sprite = sprite;
-            img.color = color;
-            img.raycastTarget = false;
-            return img;
+            s.label = UiKit.Text("Label", s.root, "", false, 12, UiKit.Muted, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -14f), new Vector2(100f, 18f), 3f);
+            if (!pips) foreach (Image p in s.pips) p.enabled = false;
+            return s;
         }
     }
 }
