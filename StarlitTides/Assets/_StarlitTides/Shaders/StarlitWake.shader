@@ -1,21 +1,30 @@
-// StarlitWake: the foam of the boat's wake (used by BoatSplash).
+// StarlitWake: the boat's wake (the sheet BoatSplash lays on the water).
 //
-// BoatSplash builds ribbons lying on the water: the two arms of the Kelvin V,
-// the churned band behind the stern, and curved crests inside the V. This
-// shader turns each ribbon into broken white foam:
-//   - soft edges across the ribbon (uv.y: 0 one edge, 1 the other)
-//   - noise along it (uv.x is metres along the wake, so the pattern stays put
-//     on the water instead of swimming)
-//   - the foam breaks up as it ages (uv2.x = age 0..1), like real wake foam
-//   - a faint glow of stirred-up plankton underneath (this is a night sea)
-// Premultiplied alpha: white foam covers the water, the glow adds light.
+// A small boat's wake (think a paddle boat on a calm lake): short, narrow and
+// soft, one shape rather than separate lines.
+//   - right behind the boat it is one patch of stirred water, as wide as the
+//     V; as it ages the middle settles and what is left opens into the two
+//     sides of a narrow V, which then fade into the sea
+//   - nothing has a hard edge: every profile is a soft falloff, the sides are
+//     broken into patches by noise (like real wave crests), and a faint
+//     stirred wash fills the V, so it blends into the water
+//   - it is made of glitter: glints fixed to the water in ice blue, white,
+//     pale gold and rose, each flashing at its own moment, the bigger ones
+//     flaring into four-point stars, thickest where the water is stirred
+//   - white lace only in the freshest water; a soft blue glow at night
+//
+// Inputs per vertex: uv.x = metres along the wake (the pattern stays put on
+// the water), uv.y = -1..1 across it, uv2.x = age 0..1, uv2.y = the sheet's
+// half width in metres, colour alpha = strength (speed; 0 fades a broken end).
+// Premultiplied alpha: foam covers the water, glow and sparkles add light.
 
 Shader "StarlitTides/Wake"
 {
     Properties
     {
-        _FoamColor  ("Foam Colour", Color) = (0.86, 0.95, 1.0, 1)
-        [HDR] _GlowColor ("Plankton Glow (HDR)", Color) = (0.2, 1.1, 1.4, 1)
+        _FoamColor  ("Foam Colour", Color) = (0.88, 0.96, 1.0, 1)
+        [HDR] _GlowColor ("Bioluminescent Glow (HDR)", Color) = (0.15, 0.8, 1.3, 1)
+        [HDR] _SparkleColor ("Glitter (HDR)", Color) = (1.6, 1.8, 2.0, 1)
         _NoiseScale ("Foam Noise Scale (per metre)", Float) = 0.9
         _Glow       ("Glow Amount", Range(0, 2)) = 0.2
     }
@@ -38,7 +47,7 @@ Shader "StarlitTides/Wake"
             #include "StarlitNoise.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _FoamColor, _GlowColor;
+                float4 _FoamColor, _GlowColor, _SparkleColor;
                 float _NoiseScale, _Glow;
             CBUFFER_END
 
@@ -56,26 +65,120 @@ Shader "StarlitTides/Wake"
                 return OUT;
             }
 
+            float Hash21(float2 p)
+            {
+                p = frac(p * float2(123.34, 456.21));
+                p += dot(p, p + 45.32);
+                return frac(p.x * p.y);
+            }
+
+            float2 Hash22(float2 p) { return float2(Hash21(p), Hash21(p + 17.31)); }
+
+            // Foam veins: 1 on the borders between cells of a jittered grid, 0 in the middle of a cell.
+            float Veins(float2 p)
+            {
+                float2 g = floor(p), f = frac(p);
+                float d1 = 8.0, d2 = 8.0;
+                [unroll] for (int y = -1; y <= 1; y++)
+                [unroll] for (int x = -1; x <= 1; x++)
+                {
+                    float2 o = float2(x, y);
+                    float2 r = o + Hash22(g + o) - f;
+                    float d = dot(r, r);
+                    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+                }
+                return 1.0 - saturate((sqrt(d2) - sqrt(d1)) * 1.7);
+            }
+
+            // Glitter: a layer of tiny glints fixed to the water, each its own colour (ice blue, white,
+            // pale gold, soft rose), flashing at its own moment. 'cell' sets how dense; the brightest few
+            // become four-point stars with long thin rays.
+            float3 Glitter(float2 m, float age, float cell, float keep, float seed)
+            {
+                float2 g = floor(m / cell);
+                float3 sum = 0;
+                [unroll] for (int y = -1; y <= 1; y++)
+                [unroll] for (int x = -1; x <= 1; x++)
+                {
+                    float2 c = g + float2(x, y) + seed;
+                    float h = Hash21(c);
+                    if (h > keep) continue;
+                    float2 r = m - (c - seed + Hash22(c + 7.1)) * cell;
+                    float speed = 2.5 + Hash21(c + 4.4) * 7.0;
+                    float flash = pow(saturate(sin(_Time.y * speed + h * 91.0) * 0.5 + 0.5), 14.0);
+                    float born = Hash21(c + 9.2) * 0.45;
+                    float life = saturate((age - born) * 10.0) * saturate(1.0 - (age - born) * 1.5);   // lights up, then fades
+                    float size = cell * (0.22 + 0.14 * Hash21(c + 1.7));
+                    float d = length(r) / size;
+                    float dotGlint = saturate(1.0 - d);
+                    float halo = exp(-d * d * 0.7);                               // soft bloom round each glint
+                    float rays = saturate(1.0 - abs(r.x) / (size * 0.12)) * saturate(1.0 - abs(r.y) / (size * 3.5))
+                               + saturate(1.0 - abs(r.y) / (size * 0.12)) * saturate(1.0 - abs(r.x) / (size * 3.5));
+                    float star = h < keep * 0.35 ? rays * (0.25 + flash) : 0.0;           // only the brightest flash into stars
+                    float hue = Hash21(c + 2.9);
+                    float3 tint = hue < 0.4 ? float3(0.75, 1.15, 1.35)             // ice blue
+                                : hue < 0.65 ? float3(1.15, 1.15, 1.15)             // white
+                                : hue < 0.85 ? float3(1.5, 1.05, 0.45)              // pale gold
+                                :              float3(1.5, 0.65, 1.1);              // soft rose
+                    sum += tint * (dotGlint * sqrt(dotGlint) * (1.0 + flash * 4.0) + halo * (0.12 + flash * 0.5) + star * 3.0) * life;
+                }
+                return sum;
+            }
+
             half4 Frag(Varyings IN) : SV_Target
             {
-                float across = abs(IN.uv.y * 2.0 - 1.0);          // 0 in the middle, 1 at the edges
+                float u = IN.uv.y;
+                float along = IN.uv.x;                   // metres along the wake
                 float age = saturate(IN.uv2.x);
+                float halfW = max(IN.uv2.y, 0.05);
                 float t = _Time.y;
-                float seed = IN.uv2.y;
-                // Big patches, long streaks running along the ribbon, and fine bubbles.
-                float n       = SN_Fbm2(float2(IN.uv.x * _NoiseScale, IN.uv.y * 1.7 + seed) + float2(0.0, t * 0.12), 3);
-                float streak  = SN_Noise2(float2(IN.uv.x * _NoiseScale * 0.35, IN.uv.y * 9.0 + seed * 3.0));
-                float bubbles = SN_Noise2(float2(IN.uv.x * _NoiseScale * 4.0, IN.uv.y * 6.0 + seed) - t * 0.4);
-                // Frayed edges: the noise pushes the edge in and out.
-                float edge = across + (n - 0.5) * 0.6;
-                float body = 1.0 - smoothstep(0.3, 0.92, edge);
-                // Fresh foam is dense; it thins into lacy streaks and then breaks up.
-                float threshold = lerp(0.4, 0.78, age);
-                float shape = n * 0.5 + streak * 0.32 + bubbles * 0.18 + (1.0 - across) * 0.2;
-                float foam = smoothstep(threshold, threshold + 0.12, shape) * body;
-                float a = saturate(foam * IN.color.a);
-                float glow = body * IN.color.a * _Glow * (1.0 - age * 0.7) * (0.6 + 0.4 * n);
-                float3 rgb = _FoamColor.rgb * a + _GlowColor.rgb * glow * 0.35;
+                float x = u * halfW;                     // metres from the centre line
+                float ax = abs(x);
+                float fromEdge = (1.0 - abs(u)) * halfW;
+                float power = IN.color.a * smoothstep(0.0, halfW * 0.3, fromEdge);   // soft all the way to the sheet's edge
+                float2 m = float2(along, x);             // metres on the water
+
+                // Shared noise, drawn out along the flow (foam streaks run with the wake).
+                float2 q = float2(along * 0.45, x * 1.6);
+                float2 warp = float2(SN_Fbm2(q * 0.9 + 3.1, 2), SN_Fbm2(q * 0.9 + 8.7, 2)) - 0.5;
+                float n = SN_Fbm2(q * 1.7 + warp * 1.4 + float2(t * 0.04, 0.0), 3);
+                float edgeNoise = (n - 0.5) * 2.0;     // -1..1, makes every edge ragged
+
+                float shimmer = 0.75 + 0.25 * sin(along * 2.1 - t * 6.0 + x * 3.0);
+                float fade = 1.0 - smoothstep(0.35, 1.0, age);
+                float young = 1.0 - smoothstep(0.0, 0.28, age);
+
+                // SIDES: soft falloff around a line just inside the sheet's edge (opens with speed),
+                // broken into patches along the way like real crests.
+                float armAt = halfW * 0.6;
+                float armS = 0.09 + age * 0.16;                               // soft width, spreading as it ages
+                float dArm = (ax - armAt + edgeNoise * armS * 0.6) / armS;
+                float patches = smoothstep(0.25, 0.75, SN_Fbm2(float2(along * 0.7, ax * 0.8) + warp * 1.6 + 11.3, 2));
+                float side = exp(-dArm * dArm) * (0.45 + 0.55 * patches) * fade;
+                // STIRRED WATER: one patch filling the V behind the boat that settles as it ages,
+                // and a faint wash left inside the V after it.
+                float inside = 1.0 - smoothstep(armAt * (0.2 + young * 0.5), armAt * (0.6 + young * 0.45), ax + edgeNoise * 0.12);
+                float stir = inside * (young * 0.85 + 0.12 * fade) * (0.45 + 0.55 * n);
+                float body = saturate(max(side, stir));
+
+                // White lace only in the freshest water, thin and broken.
+                float2 vp = float2(along * 1.5, x * 3.2) + warp * 2.4;
+                float veins = max(Veins(vp + float2(t * 0.12, 0.0)), Veins(vp * 2.7 + 5.3) * 0.8);
+                float lace = body * (1.0 - smoothstep(0.0, 0.3, age));
+                float foam = smoothstep(0.0, 0.25, lace - (1.0 - veins) * 0.9 - (1.0 - n) * 0.35);
+                float a = saturate(foam * power * 0.45);
+
+                // Soft blue glow where the water is stirred.
+                float3 glow = _GlowColor.rgb * body * pow(1.0 - age, 1.4) * (0.55 + 0.45 * veins)
+                            * power * (0.35 + _Glow) * shimmer;
+
+                // The glitter it's made of, thickest where the water is stirred, a few strays around.
+                float bed = saturate(side * 1.2 + stir * 0.55 + 0.1 * fade * (1.0 - smoothstep(armAt, armAt + 0.4, ax)));
+                float3 glitter = Glitter(m, age, 0.16, 0.8, 0.0)
+                               + Glitter(m, age, 0.42, 0.5, 31.7) * 1.2;
+                float3 sparkle = glitter * bed * power * shimmer * _SparkleColor.rgb;
+
+                float3 rgb = _FoamColor.rgb * a * 0.85 + glow * (1.0 - a * 0.6) + sparkle;
                 rgb = MixFogColor(rgb, unity_FogColor.rgb * a, IN.fog);   // (premultiplied: fog scales with coverage)
                 return half4(rgb, a);
             }

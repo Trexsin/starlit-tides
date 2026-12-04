@@ -68,10 +68,20 @@ namespace StarlitTides
 
         [Header("Floating and leaning")]
         public float floatHeight = 0.02f;
-        public float bankAngle = 18f;        // roll when moving sideways
-        public float turnAngle = 12f;        // turn the nose when moving sideways
+        public float bankAngle = 5f;         // a little roll when moving sideways
+        public float turnAngle = 28f;        // most the bow swings toward where the boat is going
         public float pitchFromSpeed = 4f;
         public float tiltFollow = 6f;        // how fast the boat follows the wave slope
+        const float HullHalfLength = 1.2f, HullHalfBeam = 0.5f;
+        const float SitDepth = 0.26f;        // how deep the hull sits below the water around it (m)
+        const float RimHeight = 0.64f;       // the hull's rim above its keel (m)
+        const float MinFreeboard = 0.18f;    // the rim stays at least this far above the highest wave under it
+        const float YawSpring = 55f, YawDamping = 10f;   // a little under critical damping: a soft overshoot
+        static readonly Vector3 TurnPivot = new Vector3(0f, 0f, -0.75f);
+        float yaw, yawVel, roll;
+        bool floatReady;
+        /// <summary>How fast the boat is rising (+) or dropping (-) with the waves, m/s.</summary>
+        public float HeaveVelocity { get; private set; }
 
         [Header("Rough sea")]
         [Tooltip("Sideways drift (m/s) from a full-strength gust of wind.")]
@@ -129,6 +139,7 @@ namespace StarlitTides
         float invulnerableUntil;
         float lastHitTime = -100f;
         Quaternion waveTilt = Quaternion.identity;
+        float heaveVel, wavePitch, wavePitchVel, waveRoll, waveRollVel;
         bool sinking;
         float lastEdgeBump = -10f;
 
@@ -142,6 +153,7 @@ namespace StarlitTides
             body.isKinematic = true;
 
             if (visual == null && transform.childCount > 0) visual = transform.GetChild(0);
+            BoatModel.Upgrade(this);   // the finer hull, rigging and lantern, and the lid that keeps the sea out
         }
 
         void OnDestroy()
@@ -279,33 +291,93 @@ namespace StarlitTides
 
         void FloatAndTilt()
         {
+            float dt = Time.deltaTime;
             Vector3 position = transform.position;
             Vector3 waterNormal = Vector3.up;
 
             OceanController ocean = OceanController.Instance;
             if (ocean != null)
             {
-                position.y = ocean.GetWaterHeight(position) + floatHeight;
-                waterNormal = ocean.GetWaterNormal(position);
+                // Five samples: the middle, bow and stern, both sides. The hull sits down in the water
+                // (SitDepth below their average, about a third of the way up its sides), never so low
+                // that the highest wave tops the rim, and tilts to the slope between them.
+                float c = ocean.GetWaterHeight(position);
+                float bow = ocean.GetWaterHeight(position + Vector3.forward * HullHalfLength);
+                float stern = ocean.GetWaterHeight(position + Vector3.back * HullHalfLength);
+                float port = ocean.GetWaterHeight(position + Vector3.left * HullHalfBeam);
+                float starboard = ocean.GetWaterHeight(position + Vector3.right * HullHalfBeam);
+                // The rim tilts with the hull (85% of the slope, see below), so measure each edge's
+                // water against the tilted rim, not a level one: a wave under the bow lifts the bow.
+                float pitchLift = 0.85f * (bow - stern) * 0.5f, rollLift = 0.85f * (port - starboard) * 0.5f;
+                float high = Mathf.Max(Mathf.Max(bow - pitchLift, stern + pitchLift), Mathf.Max(port - rollLift, starboard + rollLift));
+                float target = Mathf.Max((c * 2f + bow + stern + port + starboard) / 6f + floatHeight - SitDepth, high + MinFreeboard - RimHeight);
+                // Buoyancy as a damped spring: the more the hull is pushed under, the harder the
+                // water lifts it. A light paper boat answers quickly, so it rides the swell
+                // closely, but it is lifted a beat late by a sharp crest, floats up a touch past
+                // it and settles. The rim rule above is a hard floor.
+                float floor = high + MinFreeboard - RimHeight;
+                if (!floatReady || dt <= 0f || Mathf.Abs(target - position.y) > 1.5f)
+                {
+                    position.y = target;
+                    heaveVel = 0f;
+                }
+                else
+                {
+                    const float omega = 11f, damping = 0.55f;
+                    heaveVel += (omega * omega * (target - position.y) - 2f * damping * omega * heaveVel) * dt;
+                    position.y += heaveVel * dt;
+                    if (position.y < floor) { position.y = floor; heaveVel = Mathf.Max(heaveVel, 0f); }
+                }
+                HeaveVelocity = floatReady ? heaveVel : 0f;
+                floatReady = true;
+                waterNormal = new Vector3(-(starboard - port) / (2f * HullHalfBeam), 1f, -(bow - stern) / (2f * HullHalfLength)).normalized;
             }
             transform.position = position;
 
-            // Tilt with the wave slope (80% of it, so it isn't too wobbly).
-            Vector3 up = Vector3.Lerp(Vector3.up, waterNormal, 0.8f);
-            Quaternion slope = Quaternion.FromToRotation(Vector3.up, up);
-            waveTilt = Quaternion.Slerp(waveTilt, slope, 1f - Mathf.Exp(-tiltFollow * Time.deltaTime));
+            // Pitch and roll with the wave slope (85% of it, so it isn't too wobbly), each on its
+            // own spring: the hull has inertia, so it swings into a new slope, overshoots a
+            // little and rocks back, rolling faster than it pitches (it is narrow, not long).
+            Vector3 up = Vector3.Lerp(Vector3.up, waterNormal, 0.85f);
+            float pitchTarget = Mathf.Atan2(up.z, up.y) * Mathf.Rad2Deg;
+            float rollTarget2 = Mathf.Atan2(up.x, up.y) * Mathf.Rad2Deg;
+            if (dt > 0f)
+            {
+                float wp = tiltFollow * 1.1f, wr = tiltFollow * 1.5f;
+                wavePitchVel += (wp * wp * (pitchTarget - wavePitch) - 2f * 0.5f * wp * wavePitchVel) * dt;
+                waveRollVel += (wr * wr * (rollTarget2 - waveRoll) - 2f * 0.38f * wr * waveRollVel) * dt;
+                wavePitch += wavePitchVel * dt;
+                waveRoll += waveRollVel * dt;
+            }
+            waveTilt = Quaternion.Euler(wavePitch, 0f, -waveRoll);
 
-            // Lean and turn into the movement.
-            float roll = -velocity.x / lateralSpeed * bankAngle;
-            float yaw = velocity.x / lateralSpeed * turnAngle;
-            // Heeling away from the wind and crabbing into it (leeway).
+            // Steering: the bow points where the boat is going through the water (its sideways speed
+            // against the flow of the tide), on a soft spring so it swings in, overshoots a touch and
+            // settles. It turns about a point near the stern, so the bow swings and the stern skids.
+            float tide = ocean != null ? ocean.tideSpeed : 8f;
+            Vector3 through = new Vector3(velocity.x + externalVelocity.x + seaDrift.x * 0.4f, 0f, Mathf.Max(2f, tide + velocity.z));
+            float heading = Mathf.Atan2(through.x, through.z) * Mathf.Rad2Deg * 0.6f;
+            float yawTarget = Mathf.Clamp(heading, -turnAngle, turnAngle);
+            // Crabbing into the wind (leeway).
             float gust = windPush > 0f ? seaDrift.x / windPush : 0f;
-            roll -= Mathf.Clamp(gust, -1.3f, 1.3f) * windHeel;
-            yaw -= Mathf.Clamp(gust, -1.3f, 1.3f) * windHeel * 0.5f;
+            yawTarget -= Mathf.Clamp(gust, -1.3f, 1.3f) * windHeel * 0.5f;
+            if (dt > 0f)
+            {
+                yawVel += ((yawTarget - yaw) * YawSpring - yawVel * YawDamping) * dt;
+                yaw += yawVel * dt;
+            }
+            // Only a little lean: into the turn while it swings, and away from the wind.
+            float rollTarget = -velocity.x / lateralSpeed * bankAngle - Mathf.Clamp(yawVel * 0.05f, -4f, 4f);
+            rollTarget -= Mathf.Clamp(gust, -1.3f, 1.3f) * windHeel;
+            roll = Mathf.Lerp(roll, rollTarget, 1f - Mathf.Exp(-5f * dt));
             float pitch = -velocity.z / forwardSpeed * pitchFromSpeed;
-            Quaternion lean = Quaternion.Euler(pitch, yaw, roll);
+            Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+            Quaternion lean = Quaternion.Euler(pitch, 0f, roll);
 
-            if (visual != null) visual.rotation = waveTilt * lean;
+            if (visual != null)
+            {
+                visual.rotation = waveTilt * turn * lean;
+                visual.localPosition = TurnPivot - turn * TurnPivot;
+            }
         }
 
         // After a crash the boat blinks until it can be hit again.
@@ -363,7 +435,8 @@ namespace StarlitTides
             velocity = away.normalized * 8f;
 
             float damage = obstacle.lightDamage * RunModifiers.DamageTakenMul;
-            if (obstacle.type == ObstacleType.SeaCreature || obstacle.type == ObstacleType.Jellyfish) damage *= RunModifiers.CreatureDamageMul;
+            if (obstacle.type == ObstacleType.SeaCreature || obstacle.type == ObstacleType.Jellyfish)
+                damage *= RunModifiers.CreatureDamageMul * (AttackDirector.Instance != null ? AttackDirector.Instance.CreatureDamage : 1f);
             if (lightMeter != null) lightMeter.Damage(damage);
             if (OnHit != null) OnHit(obstacle);
         }

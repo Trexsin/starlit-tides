@@ -15,6 +15,7 @@
 //   BossDirector                        the boss at the end of a zone (Calm meter)
 //   RouteChoice                         the route card after each zone, keepsake blessing
 //   HarbourView                         the harbour button and upgrades panel on the menu
+//   FishSchools + SeaStardust           glowing fish under the sea, motes of light drifting above it
 
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -64,6 +65,13 @@ namespace StarlitTides
                 go.AddComponent<ActivityDirector>();
                 go.AddComponent<BossDirector>();
                 go.AddComponent<RouteChoice>();
+            }
+
+            if (FishSchools.Instance == null)
+            {
+                GameObject go = new GameObject("Fish Schools");
+                go.AddComponent<FishSchools>();
+                go.AddComponent<SeaStardust>();
             }
 
             if (HarbourView.Instance == null)

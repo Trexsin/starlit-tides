@@ -68,6 +68,12 @@ namespace StarlitTides
             hitStopRoutine = StartCoroutine(HitStop());
         }
 
+        /// <summary>A camera rumble with no flash (a whale landing close by).</summary>
+        public void Rumble(float force)
+        {
+            if (impulseSource != null) impulseSource.GenerateImpulseWithForce(force);
+        }
+
         public void PlayDash()
         {
             if (impulseSource != null) impulseSource.GenerateImpulseWithForce(dashShakeForce);

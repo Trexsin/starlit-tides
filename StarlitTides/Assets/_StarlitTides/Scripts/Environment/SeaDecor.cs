@@ -42,6 +42,11 @@ namespace StarlitTides
         Vector3 glowScale = Vector3.one;
         Vector3 baseScale = Vector3.one;
         float yaw;
+
+        // Things that rock (boats, lanterns) lie on the water: they tilt with it and ride its orbits.
+        protected override bool UsesWaveTilt { get { return rockAngle > 0f; } }
+        protected override float TiltRadius { get { return 1.2f; } }
+        protected override float OrbitalSway { get { return rockAngle > 0f ? 0.8f : 0f; } }
         float nextSpout;
         float nextLandCheck;
         SurfacingWhale whale;
@@ -85,7 +90,7 @@ namespace StarlitTides
             if (glow != null && pulseAmount > 0f)
                 glow.localScale = glowScale * (1f + Mathf.Sin(t * pulseSpeed) * pulseAmount);
             if (rockAngle > 0f)
-                transform.rotation = Quaternion.Euler(Mathf.Sin(t * 0.8f) * rockAngle, yaw, Mathf.Cos(t * 0.63f) * rockAngle);
+                transform.rotation = WaveTilt * Quaternion.Euler(Mathf.Sin(t * 0.8f) * rockAngle * 0.4f, yaw, Mathf.Cos(t * 0.63f) * rockAngle * 0.4f);
 
             if (spout != null && whale == null && Time.time >= nextSpout)
             {

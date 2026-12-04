@@ -4,9 +4,13 @@
 // - Advances the ocean clock and the tide (how far the sea has flowed toward the camera).
 // - Collects the glowing spots from every WaterDisturber and every ripple and
 //   sends them to the shader as one list.
-// - Copies the wave settings from the ocean material, so GetWaterHeight() uses
-//   exactly the same Gerstner wave maths as the shader. That's why the boat,
-//   orbs and rocks bob in sync with the waves you see.
+// - Builds the sea state and sends it to the shader: the four long swells set on
+//   the ocean material plus a "wind sea" of shorter waves spread around the
+//   wind direction (a small directional wave spectrum). Every wave moves at its
+//   real deep-water speed (sqrt(g / k)) and starts at its own phase, so crests
+//   meet and part in groups instead of repeating one pattern.
+// - GetWaterHeight() runs exactly the same Gerstner sum as the shader, which is
+//   why the boat, orbs and rocks ride the waves you see.
 // Other systems change: tideSpeed (difficulty), waveScale (storms) and
 // seaGlowBoost (Starburst power-up).
 
@@ -77,8 +81,39 @@ namespace StarlitTides
         float tideOffset;
         double lastEditorTime;
 
-        // Copies of the material's wave settings (each: direction x, direction z, steepness, wavelength).
-        Vector4[] waves = new Vector4[4];
+        // The sea state sent to the shader (must match OCEAN_MAX_WAVES in StarlitOcean.shader).
+        public const int MaxWaves = 12;
+        // Each: direction x, direction z (normalised), steepness (weather included), wavelength.
+        readonly Vector4[] waves = new Vector4[MaxWaves];
+        readonly float[] phases = new float[MaxWaves];
+        int waveCount;
+        // Gerstner waves loop over themselves if their summed steepness passes 1 (the sea
+        // turns inside out at the crests). The sideways motion is scaled down to keep it under.
+        float chop = 1f;
+        Vector2 wind = new Vector2(0.29f, -0.96f);
+
+        // The wind sea: shorter waves spread around the wind. (wavelength m, steepness,
+        // angle from the wind in degrees, phase). Shorter waves spread wider, as at sea.
+        static readonly Vector4[] WindSea =
+        {
+            new Vector4(11.3f, 0.060f,  -14f, 0.7f),
+            new Vector4( 9.1f, 0.058f,   23f, 2.9f),
+            new Vector4( 7.4f, 0.055f,  -31f, 5.1f),
+            new Vector4( 6.0f, 0.052f,   38f, 1.6f),
+            new Vector4( 5.1f, 0.048f,  -47f, 4.2f),
+            new Vector4( 4.3f, 0.044f,   55f, 3.4f),
+            new Vector4( 3.7f, 0.040f,   -8f, 0.2f),
+            new Vector4( 3.2f, 0.036f,   66f, 5.8f),
+        };
+        // The long swells: from the ocean material (_WaveA.._WaveD), these if there is none.
+        readonly Vector4[] swells = new Vector4[4];
+        static readonly Vector4[] DefaultSwells =
+        {
+            new Vector4(0.3f, -1f, 0.16f, 24f), new Vector4(-0.71f, -0.69f, 0.12f, 13.7f),
+            new Vector4(0.83f, -0.37f, 0.10f, 7.3f), new Vector4(-0.41f, -1f, 0.07f, 3.9f),
+        };
+        // Phases for the four material swells.
+        static readonly float[] SwellPhase = { 0f, 2.1f, 4.4f, 1.3f };
         float waveFadeStart = 180f;
         float waveFadeEnd = 650f;
         Vector4 calmZone = new Vector4(-85f, 95f, 34f, 28f);   // the lagoon: centre x, z and size x, z
@@ -130,14 +165,52 @@ namespace StarlitTides
 
         void ReadWaveSettings()
         {
-            if (oceanMaterial == null) return;
-            waves[0] = oceanMaterial.GetVector("_WaveA");
-            waves[1] = oceanMaterial.GetVector("_WaveB");
-            waves[2] = oceanMaterial.GetVector("_WaveC");
-            waves[3] = oceanMaterial.GetVector("_WaveD");
-            waveFadeStart = oceanMaterial.GetFloat("_WaveFadeStart");
-            waveFadeEnd = oceanMaterial.GetFloat("_WaveFadeEnd");
-            calmZone = oceanMaterial.GetVector("_CalmZone");
+            for (int i = 0; i < swells.Length; i++) swells[i] = DefaultSwells[i];
+            if (oceanMaterial != null)
+            {
+                swells[0] = oceanMaterial.GetVector("_WaveA");
+                swells[1] = oceanMaterial.GetVector("_WaveB");
+                swells[2] = oceanMaterial.GetVector("_WaveC");
+                swells[3] = oceanMaterial.GetVector("_WaveD");
+                waveFadeStart = oceanMaterial.GetFloat("_WaveFadeStart");
+                waveFadeEnd = oceanMaterial.GetFloat("_WaveFadeEnd");
+                calmZone = oceanMaterial.GetVector("_CalmZone");
+            }
+
+            // Weather: everything grows with waveScale (and the whale's swell); the short
+            // wind waves grow faster than the long swell when a storm blows up.
+            float sea = waveScale * (1f + swell);
+            float windSea = sea * (1f + 0.45f * Mathf.Clamp01(waveScale - 1f));
+
+            waveCount = 0;
+            float steepSum = 0f;
+            for (int i = 0; i < swells.Length; i++)
+            {
+                Vector4 w = swells[i];
+                if (w.w <= 0.001f) continue;
+                Vector2 d = new Vector2(w.x, w.y).normalized;
+                AddWave(d, w.z * sea, w.w, SwellPhase[i], ref steepSum);
+            }
+            // The wind blows along the longest swell.
+            if (swells[0].w > 0.001f) wind = new Vector2(swells[0].x, swells[0].y).normalized;
+            float windAngle = Mathf.Atan2(wind.y, wind.x);
+            for (int i = 0; i < WindSea.Length && waveCount < MaxWaves; i++)
+            {
+                Vector4 w = WindSea[i];
+                float a = windAngle + w.z * Mathf.Deg2Rad;
+                AddWave(new Vector2(Mathf.Cos(a), Mathf.Sin(a)), w.y * windSea, w.x, w.w, ref steepSum);
+            }
+            for (int i = waveCount; i < MaxWaves; i++) { waves[i] = Vector4.zero; phases[i] = 0f; }
+            chop = steepSum > 0.9f ? 0.9f / steepSum : 1f;
+        }
+
+        void AddWave(Vector2 direction, float steepness, float wavelength, float phase, ref float steepSum)
+        {
+            if (waveCount >= MaxWaves) return;
+            waves[waveCount] = new Vector4(direction.x, direction.y, steepness, wavelength);
+            phases[waveCount] = phase;
+            steepSum += steepness;
+            waveCount++;
         }
 
         // Drops a point of glowing wake behind the boat every trailInterval seconds.
@@ -154,9 +227,9 @@ namespace StarlitTides
 
             Vector3 p = boat.transform.position;
             if (Mathf.Abs(p.y - GetWaterHeight(p)) > 0.6f) return;   // sinking / airborne: no wake
-            // stronger when steering fast and during a dash
+            // stronger when steering fast and during a dash (kept soft: the wake sheet, BoatSplash, carries the look)
             float speed = new Vector2(boat.Velocity.x, boat.Velocity.z).magnitude;
-            float strength = 0.55f + Mathf.Clamp01(speed / 15f) * 0.6f + (boat.IsDashing ? 0.8f : 0f);
+            float strength = 0.12f + Mathf.Clamp01(speed / 15f) * 0.18f + (boat.IsDashing ? 0.45f : 0f);
             trail.Add(new Vector4(p.x, p.z + tideOffset, oceanTime, strength));
             if (trail.Count > MaxTrailPoints) trail.RemoveAt(0);
         }
@@ -209,6 +282,11 @@ namespace StarlitTides
             Shader.SetGlobalFloat("_OceanTime", oceanTime);
             Shader.SetGlobalFloat("_TideOffset", tideOffset);
             Shader.SetGlobalFloat("_WaveScale", waveScale * (1f + swell));
+            Shader.SetGlobalVectorArray("_OceanWaves", waves);
+            Shader.SetGlobalFloatArray("_OceanPhases", phases);
+            Shader.SetGlobalInt("_OceanWaveCount", waveCount);
+            Shader.SetGlobalFloat("_OceanChop", chop);
+            Shader.SetGlobalVector("_OceanWind", new Vector4(wind.x, wind.y, 0f, 0f));
             Shader.SetGlobalFloat("_SeaGlowBoost", seaGlowBoost);
             Shader.SetGlobalColor("_SeaGlowColor", seaGlowColor);
             Shader.SetGlobalFloat("_SeaNightGlow", nightGlow);
@@ -275,7 +353,20 @@ namespace StarlitTides
             return normal;
         }
 
-        // The same 4 Gerstner waves as the vertex shader (see StarlitOcean.shader).
+        // How far the water at this point is carried sideways by the waves right now.
+        // Water moves in circles under a wave (forward on the crest, back in the trough),
+        // so anything floating loosely drifts in the same little orbits.
+        public Vector3 GetOrbitalOffset(Vector3 worldPosition)
+        {
+            Vector3 normal;
+            Vector3 o = WaveOffset(worldPosition.x, worldPosition.z, out normal);
+            return new Vector3(o.x, 0f, o.z);
+        }
+
+        /// <summary>The direction the wind (and the wind waves) travel, on the XZ plane.</summary>
+        public Vector2 WindDirection { get { return wind; } }
+
+        // The same Gerstner sum as the vertex shader (see OceanWaves in StarlitOcean.shader).
         Vector3 WaveOffset(float x, float z, out Vector3 normal)
         {
             float amplitude = WaveAmplitude(x, z);
@@ -285,23 +376,21 @@ namespace StarlitTides
             Vector3 binormal = new Vector3(0f, 0f, 1f);
             Vector3 offset = Vector3.zero;
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < waveCount; i++)
             {
                 Vector4 wave = waves[i];
-                if (wave.w <= 0.001f) continue;   // no wavelength = no wave
-
                 float steepness = wave.z * amplitude;
                 float k = 2f * Mathf.PI / wave.w;          // wave number
                 float speed = Mathf.Sqrt(9.8f / k);       // real deep-water wave speed
-                Vector2 dir = new Vector2(wave.x, wave.y).normalized;
-                float f = k * (dir.x * x + dir.y * sampleZ - speed * oceanTime);
+                float f = k * (wave.x * x + wave.y * sampleZ - speed * oceanTime) + phases[i];
                 float a = steepness / k;                   // wave height
                 float sin = Mathf.Sin(f);
                 float cos = Mathf.Cos(f);
+                float side = steepness * chop;
 
-                offset += new Vector3(dir.x * a * cos, a * sin, dir.y * a * cos);
-                tangent += new Vector3(-dir.x * dir.x * steepness * sin, dir.x * steepness * cos, -dir.x * dir.y * steepness * sin);
-                binormal += new Vector3(-dir.x * dir.y * steepness * sin, dir.y * steepness * cos, -dir.y * dir.y * steepness * sin);
+                offset += new Vector3(wave.x * a * cos * chop, a * sin, wave.y * a * cos * chop);
+                tangent += new Vector3(-wave.x * wave.x * side * sin, wave.x * steepness * cos, -wave.x * wave.y * side * sin);
+                binormal += new Vector3(-wave.x * wave.y * side * sin, wave.y * steepness * cos, -wave.y * wave.y * side * sin);
             }
 
             normal = Vector3.Cross(binormal, tangent).normalized;
@@ -309,6 +398,7 @@ namespace StarlitTides
         }
 
         // Waves fade out far away and inside the calm lagoon (same as the shader).
+        // The weather is already in each wave's steepness.
         float WaveAmplitude(float x, float z)
         {
             float distance = Mathf.Sqrt(x * x + z * z);
@@ -319,7 +409,7 @@ namespace StarlitTides
             float lagoonDistance = Mathf.Sqrt(lagoonX * lagoonX + lagoonZ * lagoonZ);   // < 1 means inside
             float lagoonFade = SmoothStep(0.7f, 1.3f, lagoonDistance);
 
-            return farFade * lagoonFade * waveScale * (1f + swell);
+            return farFade * lagoonFade;
         }
 
         // Same as HLSL's smoothstep().

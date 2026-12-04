@@ -31,6 +31,11 @@ namespace StarlitTides
         public Vector2 sidewaysDrift = Vector2.zero;
 
         public bool HasHitBoat { get; private set; }
+
+        // Logs float: they tilt and pitch along their length with the waves under them.
+        float logYaw;
+        protected override bool UsesWaveTilt { get { return type == ObstacleType.Log; } }
+        protected override float TiltRadius { get { return Mathf.Max(radius, 0.6f); } }
         // Closest the boat has come, from its centre to our edge.
         public float ClosestApproach { get; private set; }
         public bool NearMissAwarded { get; set; }
@@ -50,6 +55,7 @@ namespace StarlitTides
             float angle = Random.Range(0f, 360f);
             if (type == ObstacleType.Log) angle = Random.Range(-35f, 35f);
             transform.rotation = Quaternion.Euler(0f, angle, 0f);
+            logYaw = angle;
 
             if (sidewaysDrift != Vector2.zero)
             {
@@ -63,7 +69,12 @@ namespace StarlitTides
         protected override void Tick(float dt)
         {
             if (visual != null && rollSpeed != 0f) visual.Rotate(rollSpeed * dt, 0f, 0f, Space.Self);
-            if (spinSpeed != 0f) transform.Rotate(0f, spinSpeed * dt, 0f, Space.World);
+            if (type == ObstacleType.Log)
+            {
+                logYaw += spinSpeed * dt;
+                transform.rotation = WaveTilt * Quaternion.Euler(0f, logYaw, 0f);
+            }
+            else if (spinSpeed != 0f) transform.Rotate(0f, spinSpeed * dt, 0f, Space.World);
 
             // Track how close the boat gets (ignoring height), for the near-miss bonus.
             BoatController boat = BoatController.Instance;

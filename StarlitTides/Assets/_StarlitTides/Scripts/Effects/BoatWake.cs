@@ -14,8 +14,9 @@ namespace StarlitTides
     public class BoatWake : MonoBehaviour
     {
         public BoatController boat;
-        public float baseRate = 25f;
-        public float ratePerSpeed = 6f;
+        [Tooltip("0 = off: the glitter is part of the wake ribbon itself (StarlitWake shader), so no separate particle line.")]
+        public float baseRate = 0f;
+        public float ratePerSpeed = 0f;
         [Tooltip("1 = normal. Higher = longer and brighter (set by the combo system).")]
         public float comboBoost = 1f;
 
