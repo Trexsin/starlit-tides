@@ -41,7 +41,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 15
-        value: 0
+        value: 0.85
         inSlope: 0
         outSlope: 0
         tangentMode: 0

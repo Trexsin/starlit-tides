@@ -54,8 +54,8 @@ namespace StarlitTides
                 }
                 // Two lights mark the gap and roll in with the wall.
                 float left = -lane * 0.5f + width * gap, right = left + width * 2f;
-                d.Glow(new Vector3(left, 1.4f, z), GapLight, 0.7f, 10f, new Vector3(0f, 0f, -Surge), 1.6f, 0.8f);
-                d.Glow(new Vector3(right, 1.4f, z), GapLight, 0.7f, 10f, new Vector3(0f, 0f, -Surge), 1.6f, 0.8f);
+                d.Glow(new Vector3(left, 1.6f, z), GapLight, 1.2f, 10f, new Vector3(0f, 0f, -Surge), 1.6f, 0.8f, PropShape.Crystal);
+                d.Glow(new Vector3(right, 1.6f, z), GapLight, 1.2f, 10f, new Vector3(0f, 0f, -Surge), 1.6f, 0.8f, PropShape.Crystal);
                 SeaEventDirector.Ripple(new Vector3((left + right) * 0.5f, 0f, z), 4f, 2.5f, 2f);
                 yield return SeaEventDirector.Wait(4.5f);
             }
@@ -148,7 +148,7 @@ namespace StarlitTides
             if (b.glow != null) b.glow.withTide = false;
             for (int i = 0; i < 36; i++)
             {
-                EventProps.Prop p = d.Glow(b.centre, i % 5 == 0 ? FishGlint : Fish, GameRandom.Encounter.Range(0.3f, 0.5f), 0f, Vector3.zero, 1.3f, 1f);
+                EventProps.Prop p = d.Glow(b.centre, i % 5 == 0 ? FishGlint : Fish, GameRandom.Encounter.Range(0.55f, 0.85f), 0f, Vector3.zero, 1.3f, 1f, PropShape.Fish);
                 if (p == null) continue;
                 p.withTide = false;   // moved by the swirl
                 b.fish.Add(p);
@@ -156,9 +156,9 @@ namespace StarlitTides
                                         GameRandom.Encounter.Range(0f, 6.28f), GameRandom.Encounter.Range(-0.5f, 0.6f)));
             }
             // A ring of orbs around the ball.
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 6; i++)
             {
-                float a = i / 8f * Mathf.PI * 2f;
+                float a = i / 6f * Mathf.PI * 2f;
                 d.SpawnOrb(new Vector3(b.centre.x + Mathf.Cos(a) * 4.5f, 0f, b.centre.z + Mathf.Sin(a) * 4.5f), 0.9f);
             }
             SeaEventDirector.Ripple(b.centre, 4f, 2f, 2f);

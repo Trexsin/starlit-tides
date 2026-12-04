@@ -449,11 +449,11 @@ namespace StarlitTides.EditorTools
                 director.SetReferenceValue(shotAsset.VirtualCamera.exposedName, cam);
             }
 
-            // Track 2: sunset -> night, and the plankton waking up.
+            // Track 2: full sunset easing into dusk (the run carries on from Lantern Bay's sunset), and the plankton waking up.
             AnimationClip skyClip = new AnimationClip();
             skyClip.name = "IntroSunsetToNight";
             skyClip.SetCurve("", typeof(SkyController), "sunset",
-                new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(4f, 1f), new Keyframe(15f, 0f)));
+                new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(4f, 1f), new Keyframe(15f, 0.85f)));
             skyClip.SetCurve("", typeof(OceanController), "nightGlow",
                 new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(9f, 0f), new Keyframe(18f, 1f)));
             SaveAsset(skyClip, TimelineFolder + "/IntroSunsetToNight.anim");

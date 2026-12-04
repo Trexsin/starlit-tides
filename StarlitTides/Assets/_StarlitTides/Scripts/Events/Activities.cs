@@ -49,8 +49,8 @@ namespace StarlitTides
                     Gate g = new Gate { centre = new Vector3(gx, 0f, SeaEventDirector.SpawnZ) };
                     g.left = props.Column(g.centre + Vector3.left * Half, Post, 0.28f, 4.2f, 0f);
                     g.right = props.Column(g.centre + Vector3.right * Half, Post, 0.28f, 4.2f, 0f);
-                    g.leftTop = props.Glow(g.centre + new Vector3(-Half, 4.4f, 0f), Post, 0.7f, 0f);
-                    g.rightTop = props.Glow(g.centre + new Vector3(Half, 4.4f, 0f), Post, 0.7f, 0f);
+                    g.leftTop = props.Glow(g.centre + new Vector3(-Half, 4.6f, 0f), Post, 1.1f, 0f, default(Vector3), 1f, 0.8f, PropShape.Crystal);
+                    g.rightTop = props.Glow(g.centre + new Vector3(Half, 4.6f, 0f), Post, 1.1f, 0f, default(Vector3), 1f, 0.8f, PropShape.Crystal);
                     gates.Add(g);
                 }
 
@@ -102,7 +102,7 @@ namespace StarlitTides
             var ring = new List<EventProps.Prop>();
             for (int i = 0; i < Lights; i++)
             {
-                EventProps.Prop p = props.Glow(Vector3.zero, Dim, 0.4f, 0f, Vector3.zero, 1.6f, 0.4f);
+                EventProps.Prop p = props.Glow(Vector3.zero, Dim, 0.75f, 0f, Vector3.zero, 1.6f, 0.4f, PropShape.Lotus);
                 if (p == null) continue;
                 p.withTide = false;   // it stays with the boat; it's the boat that must stay in it
                 ring.Add(p);
@@ -174,7 +174,7 @@ namespace StarlitTides
             for (int i = 0; i < Count; i++)
             {
                 x = Mathf.Clamp(x + GameRandom.Encounter.Range(-8f, 8f), -SeaEventDirector.OrbLane * 0.85f, SeaEventDirector.OrbLane * 0.85f);
-                EventProps.Prop p = props.Glow(new Vector3(x, 0.4f, SeaEventDirector.SpawnZ + i * 28f), Unlit, 0.7f, 0f, Vector3.zero, 1.2f, 0.6f);
+                EventProps.Prop p = props.Glow(new Vector3(x, 0.3f, SeaEventDirector.SpawnZ + i * 28f), Unlit, 1.2f, 0f, Vector3.zero, 1.2f, 0.6f, PropShape.Lotus);
                 if (p != null) adrift.Add(p);
             }
 
@@ -196,7 +196,7 @@ namespace StarlitTides
                         SeaEventDirector.Burst(p.t.position);
                         props.Kill(p);
                         adrift.RemoveAt(i);
-                        EventProps.Prop f = props.Glow(boat, Relit, 0.55f, 0f, Vector3.zero, 1.4f, 0.6f);
+                        EventProps.Prop f = props.Glow(boat, Relit, 0.9f, 0f, Vector3.zero, 1.4f, 0.6f, PropShape.Lotus);
                         if (f != null) { f.withTide = false; followers.Add(f); }
                     }
                     else if (off.z < -8f) { props.Kill(p); adrift.RemoveAt(i); }
@@ -296,7 +296,7 @@ namespace StarlitTides
                 if (c == null) continue;
                 hunters.Add(c);
                 states.Add(State.Hunting);
-                EventProps.Prop m = d.Props.Glow(c.transform.position, Mark, 0.8f, 0f, Vector3.zero, 1.6f, 0.6f);
+                EventProps.Prop m = d.Props.Glow(c.transform.position, Mark, 1.1f, 0f, Vector3.zero, 1.6f, 0.6f, PropShape.Chevron);
                 if (m != null) m.withTide = false;
                 marks.Add(m);
             }

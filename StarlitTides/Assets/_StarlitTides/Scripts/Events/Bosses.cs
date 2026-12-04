@@ -1,20 +1,18 @@
-// The bosses of zones 1-3 (see BossDirector).
+// The bosses of zones 1-2 (see BossDirector; the puppet bosses of zones 3-6 are in DeepBosses.cs).
 //
 //   OldBull         Lantern Bay. The teaching boss: a dolphin pod. The pod
 //                   crosses the lane porpoising (thread the gaps between the
 //                   leaps), bow riders leap across your path, then the Old Bull
-//                   himself, bigger and marked in gold, makes three passes with
-//                   two of his pod. Stun him and he yields.
+//                   himself, bigger and marked in gold, makes four passes with
+//                   four of his pod while bow riders cut across. Stun him and
+//                   he yields.
 //   JellyQueen      Glow Reef. A giant lion's mane hovers ahead. She calls a
 //                   bloom of moon jellies (find the gaps), lashes her tentacles
 //                   across the lane (a row of lights drifts in to your row: be
 //                   in the gap when it arrives), then her bell sinks low beside
-//                   you: the moment to stun her. She stings the spot as she rises.
-//   MantaMatriarch  Sunset Channel. A huge manta. Her shadow slides under you
-//                   and a ring follows your course, then holds: leave the ring
-//                   before she breaches and belly-flops on it. Her daughters
-//                   join in, then she glides close alongside (stun her) and
-//                   breaches twice, fast.
+//                   you: the moment to stun her. She stings the spot as she rises
+//                   and lashes the lane once more. Her bell pulses with every
+//                   call and lash.
 
 using System.Collections;
 using System.Collections.Generic;
@@ -53,6 +51,7 @@ namespace StarlitTides
         public override string Title { get { return "Old Bull"; } }
         public override Color Tint { get { return new Color(0.6f, 0.9f, 1f); } }
         public override int PhaseCount { get { return 3; } }
+        public override bool Strikes { get { return false; } }
 
         static readonly Color Mark = new Color(2.6f, 1.8f, 0.4f);
         SeaCreature bull;
@@ -69,7 +68,7 @@ namespace StarlitTides
             }
         }
 
-        public override float PhaseCalm(int phase) { return phase == 0 ? 0.3f : phase == 1 ? 0.25f : 0.45f; }
+        public override float PhaseCalm(int phase) { return phase == 0 ? 0.25f : phase == 1 ? 0.25f : 0.4f; }
 
         public override IEnumerator Phase(int phase, BossDirector d)
         {
@@ -80,23 +79,24 @@ namespace StarlitTides
             switch (phase)
             {
                 case 0:
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < 6; i++)
                     {
-                        SeaCreature c = d.Minion<SeaCreature>(enc.dolphin, new Vector3(side * (BossKit.Lane + 8f + i * 1.8f), 0f, SeaEventDirector.BoatZ + 26f + i * 4f));
-                        if (c != null) { c.BeginPodPass(side, i, 2); pod.Add(c); }
+                        float s = i < 4 ? side : -side;   // the last two come from the other side
+                        SeaCreature c = d.Minion<SeaCreature>(enc.dolphin, new Vector3(s * (BossKit.Lane + 8f + (i % 4) * 1.8f), 0f, SeaEventDirector.BoatZ + 26f + i * 4f));
+                        if (c != null) { c.BeginPodPass(s, i, 3); pod.Add(c); }
                     }
                     BossKit.Cue(AudioManager.SeaCue.DolphinCall, BossKit.Boat + Vector3.forward * 25f);
-                    yield return d.WaitGone(pod, 45f);
+                    yield return d.WaitGone(pod, 25f);
                     break;
                 case 1:
-                    for (int i = 0; i < 3; i++)
+                    for (int i = 0; i < 5; i++)
                     {
                         float s = i % 2 == 0 ? side : -side;
                         SeaCreature c = d.Minion<SeaCreature>(enc.dolphin, new Vector3(SeaEventDirector.BoatX + s * 9f, 0f, SeaEventDirector.BoatZ - 14f - i * 4f));
                         if (c != null) { c.BeginBowRider(s, i); pod.Add(c); }
-                        yield return SeaEventDirector.Wait(1.6f);
+                        yield return SeaEventDirector.Wait(0.9f);
                     }
-                    yield return d.WaitGone(pod, 35f);
+                    yield return d.WaitGone(pod, 20f);
                     break;
                 default:
                     yield return Bull(d, enc, side, pod);
@@ -112,19 +112,26 @@ namespace StarlitTides
             go.transform.localScale = enc.dolphin.transform.localScale * 1.3f;
             bull = go.GetComponent<SeaCreature>();
             if (bull == null) { Object.Destroy(go); yield break; }
-            bull.BeginPodPass(side, 0, 3);
+            bull.BeginPodPass(side, 0, 4);
             pod.Add(bull);
-            for (int i = 1; i < 3; i++)
+            for (int i = 1; i < 5; i++)
             {
                 SeaCreature c = d.Minion<SeaCreature>(enc.dolphin, new Vector3(side * (BossKit.Lane + 8f + i * 2f), 0f, SeaEventDirector.BoatZ + 30f + i * 4f));
-                if (c != null) { c.BeginPodPass(side, i, 2); pod.Add(c); }
+                if (c != null) { c.BeginPodPass(side, i, 3); pod.Add(c); }
             }
-            marker = d.Props.Glow(go.transform.position, Mark, 0.8f, 0f, Vector3.zero, 1.6f, 0.6f);
+            // Bow riders keep leaping across your path while he passes.
+            for (int i = 0; i < 2; i++)
+            {
+                float s = i == 0 ? -side : side;
+                SeaCreature c = d.Minion<SeaCreature>(enc.dolphin, new Vector3(SeaEventDirector.BoatX + s * 9f, 0f, SeaEventDirector.BoatZ - 14f - i * 4f));
+                if (c != null) { c.BeginBowRider(s, i); pod.Add(c); }
+            }
+            marker = d.Props.Glow(go.transform.position, Mark, 1.1f, 0f, Vector3.zero, 1.6f, 0.6f, PropShape.Chevron);
             if (marker != null) marker.withTide = false;
             BossKit.Cue(AudioManager.SeaCue.DolphinCall, go.transform.position, 1.2f);
             yielded = false;
 
-            float end = Time.time + 50f;
+            float end = Time.time + 30f;
             while (Time.time < end)
             {
                 bool bullHere = bull != null && bull.gameObject.activeInHierarchy;
@@ -169,8 +176,11 @@ namespace StarlitTides
 
         GameObject queen;
         BossBody body;
-        Vector3 pos;
-        float distance = 30f, wantDistance = 30f, pulse;
+        Vector3 pos, baseScale = Vector3.one;
+        float distance = 30f, wantDistance = 30f, pulse, sink, wantSink, fade = 1f;
+        bool lashing;
+
+        public override bool Quiet { get { return lashing; } }
 
         public override string PhaseHint(int phase)
         {
@@ -189,6 +199,7 @@ namespace StarlitTides
             EncounterDirector enc = EncounterDirector.Instance;
             queen = d.Puppet(enc != null ? enc.lionsMane : null, 3.2f, "Jelly Queen");
             body = d.Body(4f);
+            if (queen != null) baseScale = queen.transform.localScale;
             pos = new Vector3(0f, 0f, SeaEventDirector.BoatZ + 70f);
             distance = 70f; wantDistance = 30f;
             d.StartCoroutine(Hover(d));
@@ -205,8 +216,12 @@ namespace StarlitTides
                 pos.x = Mathf.MoveTowards(pos.x, Mathf.Clamp(SeaEventDirector.BoatX * 0.6f, -BossKit.Lane * 0.6f, BossKit.Lane * 0.6f), 2f * dt);
                 pos.z = SeaEventDirector.BoatZ + distance;
                 pulse = Mathf.MoveTowards(pulse, 0f, dt * 2f);
-                pos.y = BossDirector.Water(pos) + 0.2f + Mathf.Sin(Time.time * 1.3f) * 0.25f;
+                sink = Mathf.MoveTowards(sink, wantSink, dt * 1.5f);
+                pos.y = BossDirector.Water(pos) + 0.2f - sink + Mathf.Sin(Time.time * 1.3f) * 0.25f;
                 queen.transform.position = pos;
+                // The bell swells with each call or lash, and breathes slowly in between.
+                float swell = 1f + 0.18f * pulse * pulse + Mathf.Sin(Time.time * 1.3f) * 0.04f;
+                queen.transform.localScale = new Vector3(baseScale.x * swell, baseScale.y * (2f - swell), baseScale.z * swell) * fade;
                 queen.transform.rotation = Quaternion.Euler(0f, Time.time * 8f, 0f);
                 if (body != null) body.transform.position = pos;
                 yield return null;
@@ -218,8 +233,16 @@ namespace StarlitTides
             switch (phase)
             {
                 case 0: yield return Bloom(d); break;
-                case 1: for (int i = 0; i < 4; i++) { yield return Sweep(d, i); yield return SeaEventDirector.Wait(0.8f); } break;
-                default: yield return Sink(d); break;
+                case 1:
+                    lashing = true;
+                    for (int i = 0; i < 4 + Mathf.Min(1, d.Rage); i++) { yield return Sweep(d, i); yield return SeaEventDirector.Wait(0.5f); }
+                    lashing = false;
+                    break;
+                default:
+                    lashing = true;
+                    yield return Sink(d);
+                    lashing = false;
+                    break;
             }
         }
 
@@ -229,23 +252,23 @@ namespace StarlitTides
             if (enc == null || enc.moonJelly == null) yield break;
             var bloom = new List<Obstacle>();
             float gapX = Mathf.Clamp(SeaEventDirector.BoatX + GameRandom.Encounter.Range(-8f, 8f), -BossKit.Lane * 0.6f, BossKit.Lane * 0.6f);
-            for (int band = 0; band < 2; band++)
+            for (int band = 0; band < 3; band++)
             {
                 if (band > 0) gapX = Mathf.Clamp(gapX + GameRandom.Encounter.Range(-10f, 10f), -BossKit.Lane * 0.6f, BossKit.Lane * 0.6f);
                 float z = pos.z - 4f;   // they rise from beneath her
                 for (float x = -BossKit.Lane - 2f; x <= BossKit.Lane + 2f; x += 2.7f)
                 {
-                    if (Mathf.Abs(x - gapX) < 3.6f) continue;
+                    if (Mathf.Abs(x - gapX) < 3.1f) continue;
                     Jellyfish j = d.Minion<Jellyfish>(enc.moonJelly, new Vector3(x + GameRandom.Encounter.Range(-0.6f, 0.6f), 0f, z + GameRandom.Encounter.Range(0f, 5f)));
                     if (j == null) continue;
                     j.BeginDrift(Vector3.zero);
-                    if (GameRandom.Encounter.Value < 0.3f) j.BeginSting();
+                    if (GameRandom.Encounter.Value < 0.6f) j.BeginSting();
                     bloom.Add(j);
                 }
                 BossKit.Orb(new Vector3(gapX, 0f, z + 2f));
                 pulse = 1f;
                 SeaEventDirector.Ripple(pos, 8f, 2f, 1.5f);
-                yield return SeaEventDirector.Wait(6f);
+                yield return SeaEventDirector.Wait(4f);
             }
             yield return d.WaitGone(bloom, 12f);
         }
@@ -254,11 +277,11 @@ namespace StarlitTides
         IEnumerator Sweep(BossDirector d, int i)
         {
             float warn = BossDirector.Telegraph * 1.5f + 0.5f;
-            float width = i < 2 ? 12f : 7.5f;
+            float width = i < 2 ? 9f : 6f;
             float gap = Mathf.Clamp(SeaEventDirector.BoatX + GameRandom.Encounter.Range(-10f, 10f), -BossKit.Lane + width * 0.5f, BossKit.Lane - width * 0.5f);
             float z = SeaEventDirector.BoatZ + BossKit.Tide * warn;
             for (float x = -BossKit.Lane - 2f; x <= BossKit.Lane + 2f; x += 2f)
-                if (Mathf.Abs(x - gap) > width * 0.5f) d.Props.Glow(new Vector3(x, 0.25f, z), Lash, 0.35f, warn + 0.15f, Vector3.zero, 1.6f, 0.4f);
+                if (Mathf.Abs(x - gap) > width * 0.5f) d.Props.Glow(new Vector3(x, 0.25f, z), Lash, 0.5f, warn + 0.15f, Vector3.zero, 1.6f, 0.4f, PropShape.Shard);
             d.Props.Column(new Vector3(gap - width * 0.5f, 0f, z), Safe, 0.25f, 3f, warn + 0.3f);
             d.Props.Column(new Vector3(gap + width * 0.5f, 0f, z), Safe, 0.25f, 3f, warn + 0.3f);
             pulse = 1f;
@@ -274,17 +297,17 @@ namespace StarlitTides
                 if (Mathf.Abs(x - gap) > width * 0.5f) d.Props.Column(new Vector3(x, 0f, row), Sting, 0.3f, 2.5f, 0.45f);
             SeaEventDirector.Ripple(new Vector3(SeaEventDirector.BoatX, 0f, row), 6f, 2f, 0.8f);
             BossKit.Cue(AudioManager.SeaCue.MediumSplash, BossKit.Boat, 0.8f);
-            if (Mathf.Abs(SeaEventDirector.BoatX - gap) > width * 0.5f) d.StrikeAt(BossKit.Boat, 1f, 0.12f);
+            if (Mathf.Abs(SeaEventDirector.BoatX - gap) > width * 0.5f) d.StrikeAt(BossKit.Boat, 1f, 0.15f);
         }
 
         IEnumerator Sink(BossDirector d)
         {
-            wantDistance = 9f;
+            wantDistance = 9f; wantSink = 0.9f;
             var halo = d.Props.Ring(pos, 4.5f, Safe, 0f, 14);
             foreach (var p in halo) p.withTide = false;
             float start = Time.time;
             int orbs = 0;
-            while (Time.time - start < 6.5f)
+            while (Time.time - start < 4.5f)
             {
                 float t = Time.time - start;
                 for (int k = 0; k < halo.Count; k++)
@@ -292,7 +315,7 @@ namespace StarlitTides
                     float a = k / (float)halo.Count * Mathf.PI * 2f + t * 0.6f;
                     if (halo[k].Alive) halo[k].t.position = pos + new Vector3(Mathf.Cos(a) * 4.5f, 0.3f - pos.y, Mathf.Sin(a) * 4.5f);
                 }
-                if (orbs < 3 && t > 1f + orbs * 1.5f) { orbs++; BossKit.Orb(pos + new Vector3(GameRandom.Encounter.Range(-6f, 6f), 0f, -6f)); }
+                if (orbs < 2 && t > 1f + orbs * 1.5f) { orbs++; BossKit.Orb(pos + new Vector3(GameRandom.Encounter.Range(-6f, 6f), 0f, -6f)); }
                 yield return null;
             }
             foreach (var p in halo) d.Props.Kill(p);
@@ -306,9 +329,10 @@ namespace StarlitTides
             pulse = 1f;
             d.Props.Column(at, Sting, 4f, 1.2f, 0.5f);
             SeaEventDirector.Ripple(at, 7f, 3f, 1.2f);
-            d.StrikeAt(at, 4f, 0.12f);
-            wantDistance = 30f;
-            yield return SeaEventDirector.Wait(2f);
+            d.StrikeAt(at, 4f, 0.15f);
+            wantDistance = 30f; wantSink = 0f;
+            // As she rises she lashes once more across the lane.
+            yield return Sweep(d, 3);
         }
 
         public override void Stunned(BossDirector d)
@@ -321,218 +345,10 @@ namespace StarlitTides
         {
             // She sinks into the deep.
             float start = Time.time;
-            Vector3 from = queen != null ? queen.transform.localScale : Vector3.one;
-            wantDistance = 40f;
+            wantDistance = 40f; wantSink = 3f;
             while (queen != null && Time.time - start < 2.5f)
             {
-                queen.transform.localScale = from * (1f - (Time.time - start) / 2.5f * 0.9f);
-                yield return null;
-            }
-        }
-    }
-
-    // ------------------------------------------------------------------ Sunset Channel
-
-    public class MantaMatriarch : Boss
-    {
-        public override string Title { get { return "The Manta Matriarch"; } }
-        public override Color Tint { get { return new Color(1f, 0.7f, 0.45f); } }
-        public override int PhaseCount { get { return 3; } }
-
-        const float Radius = 4.2f, Leap = 1.5f, LeapHeight = 7f;
-        static readonly Color Mark = new Color(2.6f, 1.2f, 0.4f), Glide = new Color(2.4f, 1.9f, 0.6f);
-
-        GameObject manta;
-        BossBody body;
-        Vector3 pos;
-        float yaw, pitch, roll, depth = -1.4f;
-        bool scripted;   // a breach or glide is moving her; otherwise she cruises ahead
-        float lastX, velX;
-
-        public override string PhaseHint(int phase)
-        {
-            switch (phase)
-            {
-                case 0: return "Her shadow follows you. Leave the ring before she breaches";
-                case 1: return "Her daughters join the hunt";
-                default: return "She glides close. Stun her, then dodge";
-            }
-        }
-
-        public override float PhaseCalm(int phase) { return phase == 0 ? 0.4f : 0.3f; }
-
-        public override IEnumerator Intro(BossDirector d)
-        {
-            EncounterDirector enc = EncounterDirector.Instance;
-            manta = d.Puppet(enc != null ? enc.manta : null, 2.4f, "Manta Matriarch");
-            body = d.Body(5f);
-            pos = new Vector3(BossKit.Lane * 0.5f, 0f, SeaEventDirector.BoatZ + 60f);
-            lastX = SeaEventDirector.BoatX;
-            d.StartCoroutine(Cruise(d));
-            yield return SeaEventDirector.Wait(2.5f);
-        }
-
-        // Between attacks she glides ahead under the water, rolling now and then.
-        IEnumerator Cruise(BossDirector d)
-        {
-            while (d.Busy && manta != null)
-            {
-                float dt = Mathf.Max(0.0001f, Time.deltaTime);
-                velX = Mathf.Lerp(velX, (SeaEventDirector.BoatX - lastX) / dt, 0.1f);
-                lastX = SeaEventDirector.BoatX;
-                if (!scripted)
-                {
-                    Vector3 hold = new Vector3(Mathf.Sin(Time.time * 0.3f) * BossKit.Lane * 0.6f, 0f, SeaEventDirector.BoatZ + 32f);
-                    Vector3 to = hold - pos; to.y = 0f;
-                    if (to.sqrMagnitude > 0.5f) yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-2f * dt));
-                    pos = Vector3.MoveTowards(new Vector3(pos.x, 0f, pos.z), hold, (BossKit.Tide * 0.3f + 6f) * dt);
-                    depth = Mathf.MoveTowards(depth, -1.4f, dt);
-                    pitch = Mathf.MoveTowards(pitch, 0f, 60f * dt);
-                    roll = Mathf.Sin(Time.time * 0.8f) * 12f;
-                }
-                Vector3 p = pos; p.y = BossDirector.Water(pos) + depth;
-                BossKit.Pose(manta, p, yaw, pitch, roll);
-                if (body != null) body.transform.position = new Vector3(pos.x, 0f, pos.z);
-                yield return null;
-            }
-        }
-
-        public override IEnumerator Phase(int phase, BossDirector d)
-        {
-            switch (phase)
-            {
-                case 0:
-                    for (int i = 0; i < 3; i++) { yield return Breach(d, 1f); yield return SeaEventDirector.Wait(1.2f); }
-                    break;
-                case 1:
-                {
-                    EncounterDirector enc = EncounterDirector.Instance;
-                    var daughters = new List<Obstacle>();
-                    float side = GameRandom.Encounter.Value < 0.5f ? -1f : 1f;
-                    if (enc != null && enc.manta != null)
-                        for (int i = 0; i < 2; i++)
-                        {
-                            float s = i == 0 ? side : -side;
-                            SeaCreature m = d.Minion<SeaCreature>(enc.manta, new Vector3(s * (BossKit.Lane + 4f), 0f, SeaEventDirector.BoatZ + 40f + i * 10f));
-                            if (m != null) { m.BeginBreacher(s, 2); daughters.Add(m); }
-                        }
-                    yield return SeaEventDirector.Wait(4f);
-                    yield return Breach(d, 1f);
-                    yield return SeaEventDirector.Wait(3f);
-                    yield return Breach(d, 1f);
-                    yield return d.WaitGone(daughters, 25f);
-                    break;
-                }
-                default:
-                    yield return GlideBy(d);
-                    yield return Breach(d, 0.8f);
-                    yield return SeaEventDirector.Wait(0.5f);
-                    yield return Breach(d, 0.8f);
-                    break;
-            }
-        }
-
-        // Her shadow slides into your path (following your course for the first 60% of the warning, then
-        // holding still), the ring drifts in to your row, and she breaches out of it and lands on it.
-        IEnumerator Breach(BossDirector d, float speed)
-        {
-            scripted = true;
-            float warn = (BossDirector.Telegraph * 1.4f + 0.6f) * speed;
-            Vector3 aim = new Vector3(SeaEventDirector.BoatX, 0f, SeaEventDirector.BoatZ + BossKit.Tide * (warn + Leap));
-            var ring = d.Props.Ring(aim, Radius, Mark, 0f, 16);
-            foreach (var p in ring) p.withTide = false;
-            float start = Time.time;
-            while (Time.time - start < warn)
-            {
-                float dt = Time.deltaTime, t = (Time.time - start) / warn;
-                aim.z -= BossKit.Tide * dt;
-                if (t < 0.6f)
-                {
-                    float lead = Mathf.Clamp(SeaEventDirector.BoatX + velX * (warn - (Time.time - start) + Leap) * 0.7f, -BossKit.Lane, BossKit.Lane);
-                    aim.x = Mathf.MoveTowards(aim.x, lead, 9f * dt);
-                }
-                for (int k = 0; k < ring.Count; k++)
-                {
-                    float a = k / (float)ring.Count * Mathf.PI * 2f;
-                    if (ring[k].Alive) ring[k].t.position = aim + new Vector3(Mathf.Cos(a) * Radius, 0.15f, Mathf.Sin(a) * Radius);
-                }
-                // The shadow: she swims in under the ring and rises toward the surface.
-                Vector3 to = aim - new Vector3(pos.x, 0f, pos.z);
-                if (to.sqrMagnitude > 1f) yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-4f * dt));
-                pos = Vector3.MoveTowards(new Vector3(pos.x, 0f, pos.z), aim, (BossKit.Tide + 25f) * dt);
-                depth = Mathf.Lerp(-1.6f, -0.6f, t);
-                pitch = 0f; roll = 0f;
-                BossDirector.Warn(aim, t);
-                yield return null;
-            }
-            foreach (var p in ring) d.Props.Kill(p);
-            // The breach.
-            SeaEventDirector.Ripple(aim, 5f, 2.5f, 0.6f);
-            BossKit.Cue(AudioManager.SeaCue.MediumSplash, aim, 0.8f);
-            float s = Time.time;
-            while (Time.time - s < Leap)
-            {
-                float lt = (Time.time - s) / Leap;
-                aim.z -= BossKit.Tide * Time.deltaTime;
-                pos = aim;
-                depth = 4f * LeapHeight * lt * (1f - lt);
-                pitch = Mathf.Lerp(55f, -45f, lt);
-                roll = Mathf.Sin(lt * Mathf.PI) * 25f;
-                yield return null;
-            }
-            // The belly-flop.
-            depth = -0.2f; pitch = 0f; roll = 0f;
-            SeaEventDirector.Burst(aim);
-            SeaEventDirector.Ripple(aim, 9f, 3.5f, 1.6f);
-            BossKit.Cue(AudioManager.SeaCue.BigSplash, aim, 1f);
-            d.StrikeAt(aim, Radius, 0.15f);
-            BossKit.Orb(aim + new Vector3(-2f, 0f, 4f));
-            BossKit.Orb(aim + new Vector3(2f, 0f, 6f));
-            yield return SeaEventDirector.Wait(0.4f);
-            scripted = false;
-        }
-
-        // She glides up alongside the boat, near the surface: in reach of your light.
-        IEnumerator GlideBy(BossDirector d)
-        {
-            scripted = true;
-            float side = SeaEventDirector.BoatX > 0f ? -1f : 1f;
-            var halo = d.Props.Ring(pos, 3f, Glide, 0f, 10);
-            foreach (var p in halo) p.withTide = false;
-            float start = Time.time;
-            while (Time.time - start < 6f)
-            {
-                float dt = Time.deltaTime, t = Time.time - start;
-                Vector3 want = new Vector3(Mathf.Clamp(SeaEventDirector.BoatX + side * 6.5f, -BossKit.Lane, BossKit.Lane), 0f, SeaEventDirector.BoatZ + 3f + Mathf.Sin(t * 0.8f) * 2f);
-                pos = Vector3.MoveTowards(new Vector3(pos.x, 0f, pos.z), want, (BossKit.Tide + 12f) * dt);
-                yaw = Mathf.LerpAngle(yaw, 0f, 1f - Mathf.Exp(-3f * dt));
-                depth = Mathf.MoveTowards(depth, -0.45f, dt);
-                pitch = 0f; roll = Mathf.Sin(t * 2f) * 15f;
-                for (int k = 0; k < halo.Count; k++)
-                {
-                    float a = k / (float)halo.Count * Mathf.PI * 2f + t;
-                    if (halo[k].Alive) halo[k].t.position = new Vector3(pos.x + Mathf.Cos(a) * 3f, 0.3f, pos.z + Mathf.Sin(a) * 3f);
-                }
-                yield return null;
-            }
-            foreach (var p in halo) d.Props.Kill(p);
-            scripted = false;
-        }
-
-        public override void Stunned(BossDirector d)
-        {
-            SeaEventDirector.Burst(new Vector3(pos.x, 0.5f, pos.z));
-        }
-
-        public override IEnumerator Outro(BossDirector d)
-        {
-            // She dives and glides away.
-            scripted = true;
-            float start = Time.time;
-            while (Time.time - start < 2.5f)
-            {
-                depth = Mathf.MoveTowards(depth, -6f, 3f * Time.deltaTime);
-                pos += new Vector3(0f, 0f, (BossKit.Tide + 8f) * Time.deltaTime);
+                fade = 1f - (Time.time - start) / 2.5f * 0.9f;
                 yield return null;
             }
         }

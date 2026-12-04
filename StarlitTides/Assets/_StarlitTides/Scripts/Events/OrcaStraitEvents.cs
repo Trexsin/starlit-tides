@@ -71,15 +71,15 @@ namespace StarlitTides
                 for (int i = 0; i < 12; i++)
                 {
                     float r = 1.5f + i * 1.15f;
-                    EventProps.Prop f = d.Glow(p.centre, i < 4 ? Foam : FoamDeep, Mathf.Lerp(0.55f, 0.3f, i / 11f), 0f, Vector3.zero, 1.2f, 0.8f);
+                    EventProps.Prop f = d.Glow(p.centre, i < 4 ? Foam : FoamDeep, Mathf.Lerp(0.8f, 0.45f, i / 11f), 0f, Vector3.zero, 1.2f, 0.8f, PropShape.Puff);
                     if (f == null) continue;
                     f.withTide = false;
                     p.foam.Add(f);
                     p.foamOrbit.Add(new Vector2(r, arm * 2.094f + r * 0.45f));
                 }
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 8; i++)
             {
-                float a = i / 10f * Mathf.PI * 2f;
+                float a = i / 8f * Mathf.PI * 2f;
                 Orb o = d.SpawnOrb(p.centre + new Vector3(Mathf.Cos(a) * 7f, 0f, Mathf.Sin(a) * 7f), 0.9f);
                 if (o != null) { p.orbs.Add(o); p.orbPhase.Add(a); }
             }

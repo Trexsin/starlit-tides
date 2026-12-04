@@ -16,6 +16,7 @@ namespace StarlitTides
 {
     public class CoralSpawning : SeaEvent
     {
+        public override bool HoldsEncounters { get { return false; } }   // the hunters keep coming
         public override string Title { get { return "Coral Spawning"; } }
         public override string Hint { get { return "The reef is spawning. Its plumes reveal hidden orbs"; } }
         public override Color Tint { get { return new Color(1f, 0.62f, 0.86f); } }
@@ -43,8 +44,8 @@ namespace StarlitTides
                     nextMote = Time.time + 0.06f;
                     Vector3 p = new Vector3(GameRandom.Encounter.Range(-SeaEventDirector.Lane - 6f, SeaEventDirector.Lane + 6f), 0.1f,
                                             SeaEventDirector.BoatZ + GameRandom.Encounter.Range(12f, 95f));
-                    d.Glow(p, GameRandom.Encounter.Value < 0.6f ? Spawn1 : Spawn2, GameRandom.Encounter.Range(0.15f, 0.3f), GameRandom.Encounter.Range(2f, 3.5f),
-                           new Vector3(0f, GameRandom.Encounter.Range(0.8f, 1.6f), 0f), 1.6f, 0.4f);
+                    d.Glow(p, GameRandom.Encounter.Value < 0.6f ? Spawn1 : Spawn2, GameRandom.Encounter.Range(0.3f, 0.5f), GameRandom.Encounter.Range(2f, 3.5f),
+                           new Vector3(0f, GameRandom.Encounter.Range(0.8f, 1.6f), 0f), 1.6f, 0.4f, PropShape.Spark);
                 }
 
                 foreach (Cluster c in clusters)
@@ -83,8 +84,8 @@ namespace StarlitTides
             for (int i = 0; i < 14; i++)
             {
                 Vector3 p = centre + new Vector3(GameRandom.Encounter.Range(-3f, 3f), 0.2f, GameRandom.Encounter.Range(-5f, 5f));
-                d.Glow(p, i % 2 == 0 ? Spawn1 : Spawn2, GameRandom.Encounter.Range(0.15f, 0.3f), GameRandom.Encounter.Range(1.6f, 2.6f),
-                       new Vector3(0f, GameRandom.Encounter.Range(2.5f, 4.5f), 0f), 1.8f, 0.4f);
+                d.Glow(p, i % 2 == 0 ? Spawn1 : Spawn2, GameRandom.Encounter.Range(0.3f, 0.5f), GameRandom.Encounter.Range(1.6f, 2.6f),
+                       new Vector3(0f, GameRandom.Encounter.Range(2.5f, 4.5f), 0f), 1.8f, 0.4f, PropShape.Spark);
             }
             foreach (Orb o in orbs) Reveal(o);
         }

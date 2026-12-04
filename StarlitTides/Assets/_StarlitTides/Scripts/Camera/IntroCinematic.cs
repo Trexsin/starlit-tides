@@ -1,4 +1,4 @@
-// IntroCinematic: the sunset-to-night flythrough before a run.
+// IntroCinematic: the sunset flythrough before a run.
 //
 // Plays the intro Timeline (IntroTimeline.playable) before the game starts:
 //   1. Sunset over the mountains
@@ -7,8 +7,10 @@
 //   4. The forest and the lighthouse
 //   5. The sea starts to glow, then the camera settles behind the boat
 // The Timeline has a Cinemachine track (the camera shots, with smooth blends
-// where clips overlap) and an Animation track that turns the sunset into night
-// (SkyController.sunset 1 -> 0) and wakes up the plankton (OceanController.nightGlow 0 -> 1).
+// where clips overlap) and an Animation track that eases the sunset into dusk
+// (SkyController.sunset 1 -> 0.85, where Lantern Bay begins; VoyageDirector
+// darkens it into night as the run goes on) and wakes up the plankton
+// (OceanController.nightGlow 0 -> 1).
 // Press Space, Enter or Esc to skip. When it ends, the run starts.
 
 using UnityEngine;

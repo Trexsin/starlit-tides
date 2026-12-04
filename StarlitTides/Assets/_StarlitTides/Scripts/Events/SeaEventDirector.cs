@@ -1,9 +1,8 @@
 // SeaEventDirector: runs the zone's sea events.
 //
-// Each zone has a deck of events (see Decks below). When PacingDirector starts
-// the sea-event beat, the next card of the zone's deck is drawn (shuffled per
-// run, so a zone visited again on a later voyage gets the other event) and run,
-// once per zone visit. If a creature encounter is still on, the event waits for
+// Each zone has a deck of events (see Decks below). Each time PacingDirector
+// starts a sea-event beat (twice a zone), the next card of the zone's deck is
+// drawn (shuffled per run, so both of the zone's events run) and played. If a creature encounter is still on, the event waits for
 // it (up to 10 s). A banner names the event and the progress bar's objective
 // line says what to do.
 //
@@ -29,6 +28,15 @@ namespace StarlitTides
 
         public const float SpawnZ = 112f;
 
+        [Tooltip("Seconds between the sea's own strikes at the boat while an event runs: at the start (x) to the end of Aurora Deep (y). Follows AttackDirector.Heat.")]
+        public Vector2 lashInterval = new Vector2(9f, 2.6f);
+        [Tooltip("Light lost to one of those strikes (before the hazard multiplier).")]
+        public float lashDamage = 0.11f;
+        [Tooltip("Every event and boss hazard (bolts, meteors, lashes, breaches) hits this much harder: at the start (x) to the end of Aurora Deep (y), +0.2 each later voyage.")]
+        public Vector2 hazardDamageMul = new Vector2(1f, 2.2f);
+
+        public float HazardDamageMul { get { return Mathf.Lerp(hazardDamageMul.x, hazardDamageMul.y, AttackDirector.Heat) + AttackDirector.Voyages * 0.2f; } }
+
         public SeaEvent Current { get; private set; }
         public bool Busy { get { return Current != null; } }
         public bool HoldsEncounters { get { return Current != null && Current.HoldsEncounters; } }
@@ -53,10 +61,10 @@ namespace StarlitTides
         readonly Dictionary<string, List<int>> order = new Dictionary<string, List<int>>();
         readonly Dictionary<string, int> drawn = new Dictionary<string, int>();
 
-        Coroutine running;
+        Coroutine running, lashing;
         bool pending;
         float pendingSince;
-        int lastStage = -1;
+        int lastBeat = -1;   // stage and script mark of the last sea-event beat handled
 
         EventProps props;
 
@@ -91,7 +99,7 @@ namespace StarlitTides
         {
             StopEvent();
             order.Clear(); drawn.Clear();
-            pending = false; lastStage = -1;
+            pending = false; lastBeat = -1;
         }
 
         void HandleState(GameState state)
@@ -102,8 +110,10 @@ namespace StarlitTides
         void HandleBeat(Beat beat)
         {
             VoyageDirector v = VoyageDirector.Instance;
-            if (beat != Beat.SeaEvent || v == null || v.Stage == lastStage) return;
-            lastStage = v.Stage;   // one event per zone visit
+            if (beat != Beat.SeaEvent || v == null) return;
+            int key = v.Stage * 100 + (PacingDirector.Instance != null ? PacingDirector.Instance.Mark : 0);
+            if (key == lastBeat) return;
+            lastBeat = key;   // one event per sea-event beat (not again when a breather ends)
             pending = true;
             pendingSince = Time.time;
         }
@@ -148,6 +158,32 @@ namespace StarlitTides
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetObjective(e.Hint, e.Tint, 7f);
             if (OnEventStarted != null) OnEventStarted(e);
             running = StartCoroutine(Wrap(e));
+            lashing = StartCoroutine(Lash(e));
+        }
+
+        // Whatever the event is, the sea itself keeps striking at the boat while it runs.
+        // Not in Lantern Bay on the first voyage: that zone teaches.
+        IEnumerator Lash(SeaEvent e)
+        {
+            VoyageDirector v = VoyageDirector.Instance;
+            if (v == null || (v.Stage == 0 && v.Voyage <= 1)) yield break;
+            yield return Wait(4f);
+            Color hot = Hot(e.Tint);
+            while (Current == e)
+            {
+                float k = AttackDirector.Heat;
+                yield return Wait(Mathf.Lerp(lashInterval.x, lashInterval.y, k) * Mathf.Pow(0.88f, AttackDirector.Voyages) * GameRandom.Encounter.Range(0.8f, 1.2f));
+                GameManager game = GameManager.Instance;
+                if (Current != e || game == null || !game.IsPlaying) continue;
+                float warn = BossDirector.Telegraph * 1.2f + 0.3f;
+                StartCoroutine(Slam(props, AimX(warn), 2.6f, hot, warn, lashDamage, () => Current == e));
+                // Further on, more and more often a second lash where you'd dodge to.
+                if (GameRandom.Encounter.Value < Mathf.Clamp01((k - 0.4f) * 0.9f + AttackDirector.Voyages * 0.2f))
+                {
+                    yield return Wait(0.4f);
+                    if (Current == e) StartCoroutine(Slam(props, AimX(warn, AttackDirector.AimMode.Read), 2.6f, hot, warn, lashDamage, () => Current == e));
+                }
+            }
         }
 
         IEnumerator Wrap(SeaEvent e)
@@ -161,6 +197,8 @@ namespace StarlitTides
         {
             SeaEvent e = Current;
             if (e == null) return;
+            if (lashing != null) StopCoroutine(lashing);
+            lashing = null;
             e.Cleanup(this);
             props.Clear();
             Current = null;
@@ -197,6 +235,9 @@ namespace StarlitTides
         {
             OrbSpawner spawner = OrbSpawner.Instance;
             if (spawner == null || spawner.orbPrefab == null) return null;
+            // One orb budget: no more once the sea is full, and the chains bring fewer to make up for it.
+            if (OrbSpawner.ActiveOrbs() >= OrbSpawner.EventOrbCap) return null;
+            spawner.NoteBonusOrbs(valueMul);
             p.x = Mathf.Clamp(p.x, -OrbLane, OrbLane);
             p.y = 0f;
             GameObject go = PoolManager.Spawn(spawner.orbPrefab, p, Quaternion.identity);
@@ -216,8 +257,9 @@ namespace StarlitTides
         }
 
         // Glowing props (EventProps), cleared when the event ends.
-        public EventProps.Prop Glow(Vector3 position, Color color, float size, float life, Vector3 velocity = default(Vector3), float core = 1f, float rim = 0.8f)
-        { return props.Glow(position, color, size, life, velocity, core, rim); }
+        public EventProps.Prop Glow(Vector3 position, Color color, float size, float life, Vector3 velocity = default(Vector3), float core = 1f, float rim = 0.8f,
+                                    PropShape form = PropShape.Orb)
+        { return props.Glow(position, color, size, life, velocity, core, rim, form); }
         public EventProps.Prop Column(Vector3 basePosition, Color color, float radius, float height, float life) { return props.Column(basePosition, color, radius, height, life); }
         public List<EventProps.Prop> Ring(Vector3 centre, float radius, Color color, float life, int count = 12) { return props.Ring(centre, radius, color, life, count); }
         public void Kill(EventProps.Prop p) { props.Kill(p); }
@@ -258,7 +300,7 @@ namespace StarlitTides
             GameObject go = PoolManager.Spawn(hazardTemplate, new Vector3(p.x, 0f, p.z), Quaternion.identity);
             Obstacle o = go != null ? go.GetComponent<Obstacle>() : null;
             if (o == null) return false;
-            o.lightDamage = damage;
+            o.lightDamage = damage * HazardDamageMul;
             bool was = boat.IsInvulnerable;
             boat.TakeHit(o);
             StartCoroutine(DespawnSoon(go));
@@ -324,6 +366,39 @@ namespace StarlitTides
             if (game != null && game.lightMeter != null && light > 0f) game.lightMeter.Add(light);
             if (ScoreManager.Instance != null && points > 0f) ScoreManager.Instance.AddBonus(points);
             if (HudView.Instance != null) HudView.Instance.Popup(message);
+        }
+
+        /// <summary>A glow colour bright enough to read on the night sea.</summary>
+        public static Color Hot(Color c) { return new Color(c.r * 2.4f, c.g * 2.4f, c.b * 2.4f, 1f); }
+
+        /// <summary>Where on the lane (x) to aim a strike that lands in 'seconds'.</summary>
+        public static float AimX(float seconds, AttackDirector.AimMode mode = AttackDirector.AimMode.Lead)
+        {
+            AttackDirector a = AttackDirector.Instance;
+            return a != null ? a.Aim(seconds, mode).x : BoatX;
+        }
+
+        /// <summary>A ring lights up on the water ahead in lane position x and drifts in to the boat's row;
+        /// when it arrives, the water inside it erupts. Stops quietly if 'live' turns false.</summary>
+        public static IEnumerator Slam(EventProps props, float x, float radius, Color color, float warn, float damage, Func<bool> live)
+        {
+            Vector3 at = new Vector3(Mathf.Clamp(x, -Lane, Lane), 0f, BoatZ + Tide * warn);
+            props.Ring(at, radius, color, warn + 0.1f, 12);
+            props.Glow(at + Vector3.up * 0.3f, color, 0.8f, warn + 0.1f, Vector3.zero, 1.6f, 0.5f, PropShape.Shard);
+            float start = Time.time;
+            while (Time.time - start < warn)
+            {
+                if (live != null && !live()) yield break;
+                at.z -= Tide * Time.deltaTime;
+                if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(at, (Time.time - start) / warn);
+                yield return null;
+            }
+            GameManager game = GameManager.Instance;
+            if ((live != null && !live()) || game == null || !game.IsPlaying) yield break;
+            props.Column(at, color, radius * 0.45f, 3.5f, 0.5f);
+            Ripple(at, radius * 2.2f, 2.5f, 0.9f);
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.MediumSplash, at, 0.9f);
+            if (Instance != null) Instance.StrikeAt(at, radius, damage);
         }
 
         /// <summary>Waits a number of seconds of play.</summary>

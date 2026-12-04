@@ -2,7 +2,13 @@
 //
 // When the boat reaches the end of a zone that has a boss, the zone holds
 // (VoyageDirector.HoldProgress: the sea keeps moving, but the distance and the
-// par clock stop) and the boss comes in. It attacks in phases. Each phase you
+// par clock stop) and the boss comes in. It attacks in phases, and through
+// every phase it also strikes at the boat itself (a ring that drifts in to
+// your row and erupts; not the Old Bull, who teaches), but they hold off while
+// one of its own big telegraphed attacks is under way (Boss.Quiet), so only one
+// danger is read at a time. Each full round of
+// phases it has not been calmed in enrages it: its strikes come faster, and
+// from Sunset Channel on two at a time. Each phase you
 // survive calms it (fully if you took no hit, less if you did), and stunning
 // the boss itself with a burst of light calms it more. When the Calm meter is
 // full the boss leaves, the light is refilled, and you get a free card pick;
@@ -11,8 +17,11 @@
 //   Lantern Bay     Old Bull and his pod   (dolphins: a teaching boss)
 //   Glow Reef       The Jelly Queen        (a giant lion's mane)
 //   Sunset Channel  The Manta Matriarch    (huge breaches out of her shadow)
+//   Orca Strait     Frostfin               (an orca matriarch who charges and tail-slaps)
+//   Storm Reach     The Storm Singer       (a humpback and her calves in the lightning)
+//   Aurora Deep     The Star Whale         (the finale: she and her pod)
 //
-// Zones 4-6 have no boss yet. The big bosses are puppets: a creature
+// Zones 1-2 are in Bosses.cs, the puppet bosses (zones 3-6) in DeepBosses.cs. The big bosses are puppets: a creature
 // prefab, scaled up, with its own behaviour switched off and moved by the
 // boss's script, so every warning ring matches the real danger. A BossBody (an
 // invisible stunnable Obstacle) follows the puppet so the abilities can target
@@ -43,6 +52,10 @@ namespace StarlitTides
         public virtual void Cleanup(BossDirector d) { }
         /// <summary>The boss itself was stunned.</summary>
         public virtual void Stunned(BossDirector d) { }
+        /// <summary>Does it strike at the boat itself (the rings) through the fight? The teaching boss doesn't.</summary>
+        public virtual bool Strikes { get { return true; } }
+        /// <summary>True while one of its big attacks is telegraphed or under way: its ring strikes wait.</summary>
+        public virtual bool Quiet { get { return false; } }
     }
 
     /// <summary>An invisible, stunnable obstacle that follows a boss puppet so the abilities can hit it.</summary>
@@ -64,9 +77,13 @@ namespace StarlitTides
         public static event Action<Boss> OnBossCalmed;
 
         [Tooltip("Calm added by stunning the boss itself.")]
-        public float stunCalm = 0.15f;
+        public float stunCalm = 0.22f;
         [Tooltip("Seconds before another stun of the boss counts.")]
-        public float stunCooldown = 3f;
+        public float stunCooldown = 2.5f;
+        [Tooltip("Seconds between the boss's own strikes at the boat: first boss (x) to the end of Aurora Deep (y), following AttackDirector.Heat. Each round of rage: x0.8.")]
+        public Vector2 strikeInterval = new Vector2(4.5f, 2f);
+        [Tooltip("Light lost to one of the boss's own strikes (before the hazard multiplier).")]
+        public float strikeDamage = 0.1f;
         [Tooltip("Share of a phase's calm you still get after one hit (two or more: half of that).")]
         public float hitCalm = 0.6f;
         [Tooltip("Rocks and logs during a boss, as a share of normal.")]
@@ -78,9 +95,11 @@ namespace StarlitTides
         public int Phase { get; private set; }
         public int HitsThisPhase { get; private set; }
         public int HitsThisBoss { get; private set; }
+        /// <summary>Full rounds of phases the boss has gone through without being calmed.</summary>
+        public int Rage { get; private set; }
 
         int foughtStage = -1;
-        Coroutine fight, phaseRoutine;
+        Coroutine fight, phaseRoutine, strikes;
         bool phaseRunning;
         float lastStun = -10f;
         EventProps props;
@@ -133,11 +152,14 @@ namespace StarlitTides
                 case 0: return new OldBull();
                 case 1: return new JellyQueen();
                 case 2: return new MantaMatriarch();
+                case 3: return new Frostfin();
+                case 4: return new StormSinger();
+                case 5: return new StarWhale();
             }
-            return null;   // zones 4-6: no boss yet
+            return null;
         }
 
-        static bool HasBoss(int zoneIndex) { return zoneIndex >= 0 && zoneIndex <= 2; }
+        static bool HasBoss(int zoneIndex) { return zoneIndex >= 0 && zoneIndex <= 5; }
 
         // Is a boss still waiting at the end of this zone? (VoyageDirector holds the next zone's look until it's done.)
         bool Ahead()
@@ -162,7 +184,7 @@ namespace StarlitTides
         {
             if (b == null) return;
             Current = b;
-            Calm = 0f; Phase = 0; HitsThisBoss = 0; HitsThisPhase = 0;
+            Calm = 0f; Phase = 0; HitsThisBoss = 0; HitsThisPhase = 0; Rage = 0;
             VoyageDirector v = VoyageDirector.Instance;
             if (v != null) v.HoldProgress = true;
             if (DifficultyManager.Instance != null) DifficultyManager.Instance.FillerScale = bossFiller;
@@ -176,9 +198,16 @@ namespace StarlitTides
         {
             Hint("Calm it: survive its attacks, stun it with your light", 5f);
             yield return b.Intro(this);
+            if (b.Strikes) strikes = StartCoroutine(Strikes(b));
             VoyageDirector v = VoyageDirector.Instance;
             float loop = v != null && v.Voyage > 1 ? 0.85f : 1f;   // later voyages: a longer fight
-            for (int round = 0; round < 6 && Calm < 1f; round++)
+            for (int round = 0; round < 5 && Calm < 1f; round++)
+            {
+                if (round > 0)
+                {
+                    Rage = round;
+                    if (HudView.Instance != null) HudView.Instance.Popup("<color=#FF6A5A>" + b.Title.ToUpper() + " IS ENRAGED</color>");
+                }
                 for (int i = 0; i < b.PhaseCount && Calm < 1f; i++)
                 {
                     Phase = i;
@@ -192,14 +221,44 @@ namespace StarlitTides
                     if (Calm >= 1f) break;
                     float share = HitsThisPhase == 0 ? 1f : HitsThisPhase == 1 ? hitCalm : hitCalm * 0.5f;
                     AddCalm(b.PhaseCalm(i) * share * loop, HitsThisPhase == 0 ? "Untouched" : null);
-                    yield return SeaEventDirector.Wait(1.2f);
+                    yield return SeaEventDirector.Wait(0.6f);
                 }
+            }
             Calm = 1f;
             Hint("", 0f);
             CalmMinions();
             yield return b.Outro(this);
             fight = null;
             Calmed(b);
+        }
+
+        // The boss's own strikes at the boat, all through the fight. Faster and doubled as it rages.
+        IEnumerator Strikes(Boss b)
+        {
+            yield return SeaEventDirector.Wait(1.5f);
+            int loop = AttackDirector.Voyages;
+            Color hot = SeaEventDirector.Hot(b.Tint);
+            while (Current == b && Calm < 1f)
+            {
+                float gap = Mathf.Max(1.1f, Mathf.Lerp(strikeInterval.x, strikeInterval.y, AttackDirector.Heat) * Mathf.Pow(0.8f, Rage + loop));
+                yield return SeaEventDirector.Wait(gap * GameRandom.Encounter.Range(0.85f, 1.15f));
+                if (Current != b || Calm >= 1f) yield break;
+                if (b.Quiet)
+                {
+                    // Never on top of one of its big attacks: wait for it to finish, then a breath more.
+                    while (Current == b && Calm < 1f && b.Quiet) yield return null;
+                    yield return SeaEventDirector.Wait(1.2f);
+                    if (Current != b || Calm >= 1f || b.Quiet) continue;
+                }
+                float warn = Telegraph * 1.15f + 0.3f;
+                System.Func<bool> live = () => Current == b && Calm < 1f;
+                StartCoroutine(SeaEventDirector.Slam(props, SeaEventDirector.AimX(warn), 2.8f, hot, warn, strikeDamage, live));
+                if (loop > 0 || AttackDirector.Heat > 0.5f || (Rage > 0 && AttackDirector.Heat > 0.25f))
+                {
+                    yield return SeaEventDirector.Wait(0.35f);
+                    StartCoroutine(SeaEventDirector.Slam(props, SeaEventDirector.AimX(warn, AttackDirector.AimMode.Read), 2.8f, hot, warn, strikeDamage, live));
+                }
+            }
         }
 
         IEnumerator RunPhase(Boss b, int i)
@@ -245,7 +304,8 @@ namespace StarlitTides
         {
             if (fight != null) StopCoroutine(fight);
             if (phaseRoutine != null) StopCoroutine(phaseRoutine);
-            fight = phaseRoutine = null;
+            if (strikes != null) StopCoroutine(strikes);
+            fight = phaseRoutine = strikes = null;
             phaseRunning = false;
             End();
         }

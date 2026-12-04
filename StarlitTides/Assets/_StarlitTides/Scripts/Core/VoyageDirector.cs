@@ -1,12 +1,17 @@
 // VoyageDirector: a run is a journey out to sea through six zones.
 //
-//   1 Lantern Bay     moonlit bay, rocks and logs, friendly bow-riding dolphins
-//   2 Glow Reef       emerald glowing sea, moon-jelly blooms, sea turtles
-//   3 Sunset Channel  sunset, dolphin pods porpoising, manta rays
-//   4 Orca Strait     icy sea under the aurora, orca hunts and wave-washing
-//   5 Storm Reach     storm, humpback bubble-net lunges, lion's mane jellies
-//   6 Aurora Deep     everything, mixed
-//   then Voyage 2, 3... (zones 2-6 again, faster each loop)
+//   1 Lantern Bay     the bay at sunset, rocks and logs, friendly bow-riding dolphins
+//   2 Glow Reef       emerald glowing sea at dusk, moon-jelly blooms, sea turtles
+//   3 Sunset Channel  the last of the sunset, dolphin pods porpoising, manta rays
+//   4 Orca Strait     night falls, icy sea under a clear moonlit sky, orca hunts and wave-washing
+//   5 Storm Reach     storm in the night, humpback bubble-net lunges, lion's mane jellies
+//   6 Aurora Deep     deep night under the aurora (its only zone), everything, mixed
+//   then Voyage 2, 3... (zones 2-6 again, faster each loop, all through the night)
+//
+// The sky keeps time: the intro's sunset carries straight into the run, and
+// the dusk deepens with every metre sailed (each zone's 'sunset' is the sky at
+// its start, blending toward the next zone's across it) until night has fallen
+// in Orca Strait, a clear moonlit night. Later voyages sail on through the night.
 //
 // Each zone sets:
 //   - the gameplay numbers (tide speed, light drain, orb value, rate and
@@ -24,7 +29,7 @@
 //   - which creature encounters may happen (EncounterDirector)
 //   - the look: fog, ambient light, moonlight, sunset/aurora/storm, the sea's
 //     colours, and the scenery set (AmbientSeaField)
-// Zones are measured in distance (about 18 km a voyage): the zone ends where it
+// Zones are measured in distance (about 29 km a voyage): the zone ends where it
 // ends, however fast you sail. Each zone also has a PAR TIME (its length at the
 // zone's normal speed, plus 5%). Past par the dark rises: the light drains faster (+10%
 // per 10 s), after 30 s one more hunter may strike at once, and the screen
@@ -204,7 +209,7 @@ namespace StarlitTides
         // Loop bonus: each voyage after the first is faster and denser.
         int Loop { get { return Mathf.Max(0, Voyage - 1); } }
         public float TideSpeed { get { return Mathf.Min(maxTide, Current.tideSpeed + Loop * loopTideBonus); } }
-        public float DrainPerSecond { get { return (Current.drainPerSecond + Loop * 0.004f) * DarkDrainMul; } }
+        public float DrainPerSecond { get { return (Current.drainPerSecond + Loop * 0.003f) * DarkDrainMul; } }
         public float OrbGap { get { return Mathf.Max(0.85f, Current.orbGap - Loop * 0.03f); } }
         public Vector2 OrbReach { get { return new Vector2(Mathf.Min(0.6f, Current.orbReach.x + Loop * 0.03f), Mathf.Min(0.92f, Current.orbReach.y + Loop * 0.03f)); } }
         public float OrbValue { get { return Mathf.Max(0.06f, Current.orbValue - Loop * 0.004f); } }
@@ -215,11 +220,24 @@ namespace StarlitTides
         public float Wind { get { return Mathf.Lerp(lookFrom != null ? lookFrom.wind : 0f, lookTo != null ? lookTo.wind : 0f, Smooth(lookT)); } }
         public float SeaState { get { return Mathf.Lerp(lookFrom != null ? lookFrom.seaState : 1f, lookTo != null ? lookTo.seaState : 1f, Smooth(lookT)); } }
         public float FillerInterval { get { return Mathf.Max(0.42f, Current.fillerInterval - Loop * 0.06f); } }
-        public float EncounterGap { get { return Mathf.Max(2.5f, Current.encounterGap - Loop * 0.6f); } }
+        // Encounters come a little closer together as you sail through each zone (x1.2 at its start, x0.85 at its end).
+        public float EncounterGap { get { return Mathf.Max(2.5f, (Current.encounterGap - Loop * 0.6f) * Mathf.Lerp(1.2f, 0.85f, ZoneProgress)); } }
 
         // ---- look state ----
         Zone lookFrom, lookTo;
         float lookT = 1f;
+        bool snapSunset;
+
+        /// <summary>The time of day (SkyController.sunset) for where the boat is now: dusk deepening into night.</summary>
+        public float SunsetNow
+        {
+            get
+            {
+                if (Voyage > 1) return 0f;
+                float to = ZoneIndex + 1 < zones.Length ? zones[ZoneIndex + 1].sunset : 0f;
+                return Mathf.Lerp(Current.sunset, to, ZoneProgress);
+            }
+        }
         SkyController.AtmospherePreset blendedAtmosphere;
 
         // The sea material's own colours (restored when play ends, so the editor never saves runtime values).
@@ -244,8 +262,8 @@ namespace StarlitTides
             if (codeTuning) ApplyCodeTuning();
         }
 
-        // Copies the gameplay numbers from DefaultZones() onto the scene's zones (matched by name),
-        // leaving each zone's look and encounter list as saved.
+        // Copies the gameplay numbers, the time of day (sunset, aurora, weather) and the subtitle from DefaultZones()
+        // onto the scene's zones (matched by name), leaving the rest of each zone's look and its encounter list as saved.
         void ApplyCodeTuning()
         {
             Zone[] tuned = DefaultZones();
@@ -259,6 +277,7 @@ namespace StarlitTides
                 z.fillerInterval = t.fillerInterval; z.logChance = t.logChance; z.jellyChance = t.jellyChance;
                 z.encounterGap = t.encounterGap; z.hiddenOrbs = t.hiddenOrbs;
                 z.wind = t.wind; z.seaState = t.seaState;
+                z.sunset = t.sunset; z.ambientAurora = t.ambientAurora; z.weather = t.weather; z.subtitle = t.subtitle;
             }
         }
 
@@ -322,6 +341,7 @@ namespace StarlitTides
             Stage = 0; ZoneIndex = 0; ZoneTime = 0f; ZoneDistance = 0f;
             ZonesUnderPar = 0; HoldProgress = false;
             lookFrom = lookTo = zones[0]; lookT = 1f;
+            snapSunset = true;   // the run opens at the bay's sunset (where the intro left the sky)
             ResetCoast();
             AnnounceZone();
         }
@@ -485,7 +505,8 @@ namespace StarlitTides
             if (playing)
             {
                 // (The intro animates the sunset itself, so only drive it during play.)
-                sky.sunset = Mathf.MoveTowards(sky.sunset, Mathf.Lerp(lookFrom.sunset, lookTo.sunset, t), Time.deltaTime * 0.12f);
+                if (snapSunset) { sky.sunset = SunsetNow; snapSunset = false; }
+                sky.sunset = Mathf.MoveTowards(sky.sunset, SunsetNow, Time.deltaTime * 0.12f);
                 sky.ambientAurora = Mathf.Lerp(lookFrom.ambientAurora, lookTo.ambientAurora, t);
                 WeatherManager weather = WeatherManager.Instance;
                 // The weather turns together with the sky (toward the zone being blended in).
@@ -592,21 +613,21 @@ namespace StarlitTides
             {
                 new Zone
                 {
-                    name = "Lantern Bay", subtitle = "Find your way out of the harbour", length = 1500f,
-                    tideSpeed = 8f, drainPerSecond = 0.031f, orbValue = 0.125f, orbGap = 1.25f, orbReach = new Vector2(0.2f, 0.45f),
+                    name = "Lantern Bay", subtitle = "Find your way out of the harbour", length = 2400f,
+                    tideSpeed = 8f, drainPerSecond = 0.023f, orbValue = 0.125f, orbGap = 1.25f, orbReach = new Vector2(0.2f, 0.45f),
                     orbChain = new Vector2Int(3, 4), orbBreak = new Vector2(6.5f, 7.5f), wind = 0f, seaState = 1f,
                     fillerInterval = 1.25f, logChance = 0.3f, jellyChance = 0f,
                     encounters = new[] { E(EncounterKind.BowRiders, 1f), E(EncounterKind.TurtleSurfacing, 0.8f) }, encounterGap = 9f, hiddenOrbs = true,
-                    customLook = false, weather = Weather.Calm, sunset = 0f, ambientAurora = 0.15f, scenerySet = 0,
+                    customLook = false, weather = Weather.Calm, sunset = 0.85f, ambientAurora = 0f, scenerySet = 0,
                 },
                 new Zone
                 {
-                    name = "Glow Reef", subtitle = "Jellyfish blooms drift with the current", length = 2400f,
-                    tideSpeed = 10f, drainPerSecond = 0.035f, orbValue = 0.108f, orbGap = 1.2f, orbReach = new Vector2(0.22f, 0.5f),
+                    name = "Glow Reef", subtitle = "Jellyfish blooms drift with the current", length = 3800f,
+                    tideSpeed = 10f, drainPerSecond = 0.026f, orbValue = 0.108f, orbGap = 1.2f, orbReach = new Vector2(0.22f, 0.5f),
                     orbChain = new Vector2Int(4, 5), orbBreak = new Vector2(5.0f, 5.8f), wind = 0.1f, seaState = 1f,
                     fillerInterval = 1.05f, logChance = 0.15f, jellyChance = 0.12f,
-                    encounters = new[] { E(EncounterKind.JellyBloom, 3f), E(EncounterKind.TurtleSurfacing, 2f) }, encounterGap = 7f,
-                    customLook = true, weather = Weather.Calm, sunset = 0f, ambientAurora = 0.55f, scenerySet = 1,
+                    encounters = new[] { E(EncounterKind.JellyBloom, 3f), E(EncounterKind.TurtleSurfacing, 2f) }, encounterGap = 6.5f,
+                    customLook = true, weather = Weather.Calm, sunset = 0.6f, ambientAurora = 0f, scenerySet = 1,
                     atmosphere = Atmo(new Color(0.03f, 0.13f, 0.15f), 0.0009f, new Color(0.12f, 0.42f, 0.46f), new Color(0.08f, 0.26f, 0.3f),
                                       new Color(0.02f, 0.05f, 0.05f), new Color(0.6f, 1f, 0.92f), 1.45f),
                     seaShallow = new Color(0f, 0.72f, 0.62f), seaDeep = new Color(0f, 0.08f, 0.1f), seaHorizon = new Color(0.03f, 0.26f, 0.28f),
@@ -615,13 +636,13 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Sunset Channel", subtitle = "Dolphin pods race across the channel", length = 2900f,
-                    tideSpeed = 12f, drainPerSecond = 0.039f, orbValue = 0.1f, orbGap = 1.1f, orbReach = new Vector2(0.25f, 0.54f),
+                    name = "Sunset Channel", subtitle = "Dolphin pods race the last of the sunset", length = 4600f,
+                    tideSpeed = 12f, drainPerSecond = 0.029f, orbValue = 0.1f, orbGap = 1.1f, orbReach = new Vector2(0.25f, 0.54f),
                     orbChain = new Vector2Int(4, 6), orbBreak = new Vector2(4.4f, 5.0f), wind = 0.3f, seaState = 1.15f,
                     fillerInterval = 0.9f, logChance = 0.3f, jellyChance = 0.05f,
                     encounters = new[] { E(EncounterKind.DolphinPod, 3f), E(EncounterKind.MantaGlide, 2f), E(EncounterKind.BowRiders, 0.7f), E(EncounterKind.JellyBloom, 0.8f) },
-                    encounterGap = 6f,
-                    customLook = true, weather = Weather.Calm, sunset = 0.7f, ambientAurora = 0f, scenerySet = 2,
+                    encounterGap = 5.5f,
+                    customLook = true, weather = Weather.Calm, sunset = 0.45f, ambientAurora = 0f, scenerySet = 2,
                     atmosphere = Atmo(new Color(0.22f, 0.1f, 0.24f), 0.0009f, new Color(0.35f, 0.22f, 0.5f), new Color(0.5f, 0.24f, 0.32f),
                                       new Color(0.08f, 0.04f, 0.06f), new Color(1f, 0.6f, 0.45f), 1.4f),
                     seaShallow = new Color(0.3f, 0.07f, 0.4f), seaDeep = new Color(0.05f, 0.008f, 0.11f), seaHorizon = new Color(0.62f, 0.2f, 0.32f),
@@ -630,13 +651,13 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Orca Strait", subtitle = "A pod of orcas is hunting", length = 3400f,
-                    tideSpeed = 14f, drainPerSecond = 0.042f, orbValue = 0.092f, orbGap = 1.0f, orbReach = new Vector2(0.27f, 0.57f),
+                    name = "Orca Strait", subtitle = "A pod of orcas is hunting", length = 5400f,
+                    tideSpeed = 14f, drainPerSecond = 0.031f, orbValue = 0.092f, orbGap = 1.0f, orbReach = new Vector2(0.27f, 0.57f),
                     orbChain = new Vector2Int(5, 6), orbBreak = new Vector2(3.9f, 4.5f), wind = 0.45f, seaState = 1.3f,
                     fillerInterval = 0.85f, logChance = 0.1f, jellyChance = 0.04f,
                     encounters = new[] { E(EncounterKind.OrcaHunt, 3f), E(EncounterKind.OrcaWaveWash, 2f), E(EncounterKind.DolphinPod, 1f) },
-                    encounterGap = 6f,
-                    customLook = true, weather = Weather.Aurora, sunset = 0f, ambientAurora = 0.8f, scenerySet = 3,
+                    encounterGap = 4.5f,
+                    customLook = true, weather = Weather.Calm, sunset = 0.15f, ambientAurora = 0f, scenerySet = 3,
                     atmosphere = Atmo(new Color(0.06f, 0.08f, 0.2f), 0.0008f, new Color(0.3f, 0.36f, 0.72f), new Color(0.18f, 0.2f, 0.42f),
                                       new Color(0.03f, 0.04f, 0.07f), new Color(0.75f, 0.86f, 1.1f), 1.7f),
                     seaShallow = new Color(0.08f, 0.52f, 0.88f), seaDeep = new Color(0.01f, 0.03f, 0.13f), seaHorizon = new Color(0.12f, 0.18f, 0.45f),
@@ -645,12 +666,12 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Storm Reach", subtitle = "Humpbacks feed beneath the storm", length = 3800f,
-                    tideSpeed = 16f, drainPerSecond = 0.045f, orbValue = 0.085f, orbGap = 0.95f, orbReach = new Vector2(0.29f, 0.6f),
+                    name = "Storm Reach", subtitle = "Humpbacks feed beneath the storm", length = 6000f,
+                    tideSpeed = 16f, drainPerSecond = 0.033f, orbValue = 0.085f, orbGap = 0.95f, orbReach = new Vector2(0.29f, 0.6f),
                     orbChain = new Vector2Int(5, 7), orbBreak = new Vector2(3.3f, 3.9f), wind = 0.8f, seaState = 1f,
                     fillerInterval = 0.75f, logChance = 0.25f, jellyChance = 0.06f,
                     encounters = new[] { E(EncounterKind.HumpbackLunge, 3f), E(EncounterKind.LionsMane, 2f), E(EncounterKind.GiantWhale, 1f), E(EncounterKind.OrcaHunt, 0.8f) },
-                    encounterGap = 5f,
+                    encounterGap = 3.8f,
                     customLook = true, weather = Weather.Storm, sunset = 0f, ambientAurora = 0f, scenerySet = 4,
                     atmosphere = Atmo(new Color(0.05f, 0.06f, 0.1f), 0.0012f, new Color(0.1f, 0.13f, 0.24f), new Color(0.07f, 0.08f, 0.14f),
                                       new Color(0.02f, 0.02f, 0.03f), new Color(0.6f, 0.7f, 0.95f), 0.9f),
@@ -660,8 +681,8 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Aurora Deep", subtitle = "Everything that lives in the sea, under the lights", length = 4300f,
-                    tideSpeed = 18f, drainPerSecond = 0.048f, orbValue = 0.08f, orbGap = 0.9f, orbReach = new Vector2(0.3f, 0.62f),
+                    name = "Aurora Deep", subtitle = "Everything that lives in the sea, under the lights", length = 6900f,
+                    tideSpeed = 18f, drainPerSecond = 0.035f, orbValue = 0.08f, orbGap = 0.9f, orbReach = new Vector2(0.3f, 0.62f),
                     orbChain = new Vector2Int(6, 7), orbBreak = new Vector2(3.0f, 3.6f), wind = 0.55f, seaState = 1.35f,
                     fillerInterval = 0.7f, logChance = 0.2f, jellyChance = 0.06f,
                     encounters = new[]
@@ -670,7 +691,7 @@ namespace StarlitTides
                         E(EncounterKind.OrcaWaveWash, 1.5f), E(EncounterKind.MantaGlide, 1f), E(EncounterKind.LionsMane, 1f), E(EncounterKind.TurtleSurfacing, 1f),
                         E(EncounterKind.GiantWhale, 0.6f),
                     },
-                    encounterGap = 4f,
+                    encounterGap = 3f,
                     customLook = true, weather = Weather.Aurora, sunset = 0f, ambientAurora = 1f, scenerySet = 5,
                     atmosphere = Atmo(new Color(0.05f, 0.08f, 0.17f), 0.0008f, new Color(0.26f, 0.42f, 0.58f), new Color(0.2f, 0.18f, 0.4f),
                                       new Color(0.03f, 0.05f, 0.06f), new Color(0.75f, 1f, 0.95f), 1.6f),

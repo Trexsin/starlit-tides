@@ -92,6 +92,7 @@ namespace StarlitTides
 
     public class NewMoon : SeaEvent
     {
+        public override bool HoldsEncounters { get { return false; } }   // the hunters keep coming
         public override string Title { get { return "New Moon"; } }
         public override string Hint { get { return "Only your lantern lights the sea. Every orb gives double light"; } }
         public override Color Tint { get { return new Color(0.7f, 0.7f, 1f); } }

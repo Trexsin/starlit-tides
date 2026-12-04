@@ -1,12 +1,24 @@
 // AttackDirector: decides how hard the sea hunts you right now.
 //
+// Heat: one smooth difficulty value for the whole run. It rises with every
+// metre sailed (VoyageDirector.Progress), slowly at first and faster later:
+// about 0.06 at the end of Lantern Bay, 0.17 after Glow Reef, 0.33 after
+// Sunset Channel, 0.52 after Orca Strait, 0.75 after Storm Reach and 1 at the
+// end of Aurora Deep. It stays there on later voyages, which add their own
+// step on top. Creature numbers, warning time, aim and damage all follow it,
+// and so do the sea events' lashes and the bosses' strikes, so the game gets a
+// little harder all the time instead of jumping at each zone.
+//
 // Hunting creatures (SeaCreature, Jellyfish) ask it before every strike:
-//   - Attack tokens: only a few creatures may strike at the same time (1 in the
-//     first zones, up to 3 in Aurora Deep, more on later voyages). The others
+//   - Attack tokens: only a few creatures may strike at the same time (1 at
+//     the start, up to 4 by the end of Aurora Deep, more on later voyages). The others
 //     keep circling until a token frees up, so a crowd stays readable.
 //   - Strike spacing: two strikes never start within a fraction of a second of
 //     each other, so their warnings don't overlap.
-//   - Warning time: how long a strike is telegraphed (1.2 s early, 0.5 s late).
+//   - Warning time: how long a strike is telegraphed (1.3 s at the start,
+//     0.45 s by the end of Aurora Deep).
+//   - Damage: creature hits cost more light as Heat rises (x1 at the start,
+//     x1.6 by the end of Aurora Deep, more on later voyages).
 //   - Targeting: a model of how the boat is moving and how this player dodges.
 //     It smooths the boat's velocity and acceleration (so a twitch doesn't
 //     throw the aim), solves the real intercept for a charge of a given
@@ -19,9 +31,8 @@
 //     Weaving back and forth fools a straight prediction, so it also watches
 //     for that: when the boat keeps reversing, attacks aim at the middle of
 //     the weave instead.
-//     How much of the prediction is used grows through the voyage (35% in
-//     Lantern Bay, 85% in Aurora Deep), so early zones forgive and late ones
-//     don't. Every aim still locks before the attack comes in.
+//     How much of the prediction is used grows with Heat (40% at the start,
+//     95% by the end of Aurora Deep). Every aim still locks before the attack comes in.
 // Creatures also report their warnings here each frame; ThreatIndicators draws
 // an arrow at the screen edge for any that are off screen.
 //
@@ -44,20 +55,23 @@ namespace StarlitTides
             public float urgency;   // 0 = just started, 1 = about to strike
         }
 
-        [Header("Per zone (Lantern Bay ... Aurora Deep)")]
-        public int[] strikersPerZone = { 1, 1, 2, 2, 3, 3 };
+        [Header("Along the voyage (stepped evenly from the start to the end of Aurora Deep)")]
+        public int[] strikersPerZone = { 1, 1, 2, 2, 3, 4 };
         [Tooltip("Attempts each creature makes before it leaves (it also leaves as soon as it lands a hit).")]
-        public int[] strikesPerHunter = { 1, 2, 2, 3, 3, 3 };
-        [Tooltip("Warning time in the first zone (x) and in Aurora Deep (y).")]
-        public Vector2 telegraph = new Vector2(1.2f, 0.55f);
+        public int[] strikesPerHunter = { 1, 2, 2, 3, 3, 4 };
+        [Header("From the start (x) to the end of Aurora Deep (y)")]
+        [Tooltip("Warning time.")]
+        public Vector2 telegraph = new Vector2(1.3f, 0.45f);
         [Tooltip("Warnings never get shorter than this, however late the voyage.")]
-        public float minTelegraph = 0.45f;
+        public float minTelegraph = 0.4f;
 
         [Header("Fairness")]
         [Tooltip("Seconds between the starts of two strikes.")]
-        public float strikeSpacing = 0.45f;
-        [Tooltip("How much of the prediction attacks use, per zone (1 = full).")]
-        public float[] accuracyPerZone = { 0.35f, 0.45f, 0.55f, 0.65f, 0.75f, 0.85f };
+        public float strikeSpacing = 0.4f;
+        [Tooltip("How much of the prediction attacks use (1 = full).")]
+        public Vector2 accuracy = new Vector2(0.4f, 0.95f);
+        [Tooltip("Creature damage multiplier.")]
+        public Vector2 damage = new Vector2(1f, 1.6f);
 
         public enum AimMode { Lead, Read, Direct }
 
@@ -103,23 +117,28 @@ namespace StarlitTides
 
         // ------------------------------------------------------------------ difficulty
 
-        static int ZoneIndex
+        static int Loop { get { VoyageDirector v = VoyageDirector.Instance; return v != null ? Mathf.Max(0, v.Voyage - 1) : 0; } }
+
+        /// <summary>The run's difficulty, 0 at the start, rising smoothly to 1 at the end of Aurora Deep (see the top).</summary>
+        public static float Heat
         {
             get
             {
                 VoyageDirector v = VoyageDirector.Instance;
-                if (v != null) return v.ZoneIndex;
+                // Progress is 1 on reaching Aurora Deep, 1.2 at its end. Eased in, so the first zones stay gentle.
+                if (v != null) return Mathf.Pow(Mathf.Clamp01(v.Progress / 1.2f), 1.6f);
                 DifficultyManager d = DifficultyManager.Instance;
-                return d != null ? Mathf.RoundToInt(d.Level * 5f) : 0;
+                return d != null ? d.Level : 0f;
             }
         }
 
-        static int Loop { get { VoyageDirector v = VoyageDirector.Instance; return v != null ? Mathf.Max(0, v.Voyage - 1) : 0; } }
+        /// <summary>Later voyages: 1 on the second, 2 on the third...</summary>
+        public static int Voyages { get { return Loop; } }
 
         static int PerZone(int[] table, int fallback)
         {
             if (table == null || table.Length == 0) return fallback;
-            return table[Mathf.Clamp(ZoneIndex, 0, table.Length - 1)];
+            return table[Mathf.Clamp(Mathf.FloorToInt(Heat * (table.Length - 1) + 0.001f), 0, table.Length - 1)];
         }
 
         /// <summary>How many creatures may be striking at once.</summary>
@@ -137,22 +156,25 @@ namespace StarlitTides
         }
 
         /// <summary>How many times one hunter attacks before it gives up.</summary>
-        public int StrikesPerHunter { get { return Mathf.Clamp(PerZone(strikesPerHunter, 2) + (Loop > 0 ? 1 : 0), 1, 3); } }
+        public int StrikesPerHunter { get { return Mathf.Clamp(PerZone(strikesPerHunter, 2) + (Loop > 0 ? 1 : 0), 1, 4); } }
+
+        /// <summary>Multiplies the light a creature's hit takes.</summary>
+        public float CreatureDamage { get { return Mathf.Lerp(damage.x, damage.y, Heat) + Loop * 0.15f; } }
 
         /// <summary>Seconds a strike is telegraphed for.</summary>
         public float TelegraphTime
         {
             get
             {
-                float t = Mathf.Lerp(telegraph.x, telegraph.y, ZoneIndex / 5f) * Mathf.Pow(0.9f, Loop);
+                float t = Mathf.Lerp(telegraph.x, telegraph.y, Heat) * Mathf.Pow(0.9f, Loop);
                 return Mathf.Max(minTelegraph, t) * RunModifiers.TelegraphMul;
             }
         }
 
-        /// <summary>0 in Lantern Bay, 1 in Aurora Deep, above 1 on later voyages: scales creature speeds.</summary>
-        public float Pressure { get { return ZoneIndex / 5f + Loop * 0.2f; } }
+        /// <summary>0.1 at the start, 1 by the end of Aurora Deep, above 1 on later voyages: scales creature speeds.</summary>
+        public float Pressure { get { return 0.1f + Heat * 0.9f + Loop * 0.2f; } }
 
-        /// <summary>Scales the pauses between attacks: 1 in Lantern Bay, 0.45 in Aurora Deep, shorter on later voyages.
+        /// <summary>Scales the pauses between attacks: 0.95 at the start, 0.45 by the end of Aurora Deep, shorter on later voyages.
         /// Creatures attack sooner and recover faster as the voyage goes on.</summary>
         public float Haste { get { return Mathf.Max(0.3f, 1f - 0.55f * Pressure); } }
 
@@ -226,9 +248,7 @@ namespace StarlitTides
         {
             get
             {
-                float a = accuracyPerZone != null && accuracyPerZone.Length > 0
-                    ? accuracyPerZone[Mathf.Clamp(ZoneIndex, 0, accuracyPerZone.Length - 1)] : 0.6f;
-                return Mathf.Clamp01(a + Loop * 0.05f);
+                return Mathf.Clamp01(Mathf.Lerp(accuracy.x, accuracy.y, Heat) + Loop * 0.05f);
             }
         }
 

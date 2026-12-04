@@ -537,7 +537,7 @@ namespace StarlitTides.EditorTools
         }
 
         // ==================================================================
-        // PHASE 9: CREATURE WARNINGS AND SPEED EFFECTS (looping, not pooled)
+        // CREATURE WARNINGS AND SPEED EFFECTS (looping, not pooled)
         // ==================================================================
 
         static ParticleSystem Looping(string name, Transform parent, Material mat, ParticleSystemRenderMode mode = ParticleSystemRenderMode.Billboard)

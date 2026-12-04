@@ -4,6 +4,7 @@
 //
 //   F1 / F2 / F3   that zone's boss: jumps to Lantern Bay / Glow Reef /
 //                  Sunset Channel, a few seconds before the zone's end
+//   Shift+F1-F3    the same for Orca Strait / Storm Reach / Aurora Deep
 //   F4             the zone's next sea event (alternates between its two)
 //   F5             the next activity's beacon ahead (cycles through the four)
 //   F6             skip to a few seconds before this zone's end
@@ -36,9 +37,10 @@ namespace StarlitTides
             VoyageDirector voyage = VoyageDirector.Instance;
             if (kb == null || game == null || voyage == null || !game.IsPlaying) return;
 
-            if (kb.f1Key.wasPressedThisFrame) Boss(voyage, 0);
-            else if (kb.f2Key.wasPressedThisFrame) Boss(voyage, 1);
-            else if (kb.f3Key.wasPressedThisFrame) Boss(voyage, 2);
+            int deep = kb.shiftKey.isPressed ? 3 : 0;
+            if (kb.f1Key.wasPressedThisFrame) Boss(voyage, deep);
+            else if (kb.f2Key.wasPressedThisFrame) Boss(voyage, deep + 1);
+            else if (kb.f3Key.wasPressedThisFrame) Boss(voyage, deep + 2);
             else if (kb.f4Key.wasPressedThisFrame && SeaEventDirector.Instance != null)
             {
                 SeaEventDirector.Instance.DebugStart(voyage.Current.name, nextEvent++ % 2);
@@ -59,7 +61,7 @@ namespace StarlitTides
             }
             else if (kb.f8Key.wasPressedThisFrame)
             {
-                Say("F1-F3 boss  F4 sea event  F5 activity  F6 zone end  F7 light");
+                Say("F1-F3 boss (Shift: zones 4-6)  F4 sea event  F5 activity  F6 zone end  F7 light");
             }
         }
 

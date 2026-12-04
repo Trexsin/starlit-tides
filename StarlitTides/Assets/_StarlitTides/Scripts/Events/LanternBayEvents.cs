@@ -15,15 +15,18 @@ namespace StarlitTides
 {
     public class LanternFestival : SeaEvent
     {
+        public override bool HoldsEncounters { get { return false; } }   // the hunters keep coming
         public override string Title { get { return "Lantern Festival"; } }
         public override string Hint { get { return "The village sets its lanterns free. Catch the light they drop"; } }
         public override Color Tint { get { return new Color(1f, 0.78f, 0.45f); } }
 
         class Lantern { public EventProps.Prop prop; public float dropZ, phase; public bool drops; }
+        const int MaxDrops = 7;
 
         public override IEnumerator Run(SeaEventDirector d)
         {
             var lanterns = new List<Lantern>();
+            int dropped = 0;   // a few lanterns drop an orb, not most of them
             float launchUntil = Time.time + 16f, nextLaunch = 0f;
             float end = Time.time + 30f;
             Color warm = new Color(1.6f, 0.6f, 0.12f);
@@ -36,9 +39,13 @@ namespace StarlitTides
                     Vector3 p = new Vector3(GameRandom.Encounter.Range(-SeaEventDirector.Lane - 4f, SeaEventDirector.Lane + 4f), GameRandom.Encounter.Range(1.5f, 3f),
                                             GameRandom.Encounter.Range(55f, 100f));
                     Vector3 v = new Vector3(GameRandom.Encounter.Range(-0.4f, 0.4f), GameRandom.Encounter.Range(0.5f, 1.1f), 0f);
-                    EventProps.Prop prop = d.Glow(p, warm, GameRandom.Encounter.Range(1.2f, 1.7f), 0f, v, 1.2f, 0.5f);
+                    EventProps.Prop prop = d.Glow(p, warm, GameRandom.Encounter.Range(1.3f, 1.8f), 0f, v, 1.2f, 0.5f, PropShape.Lantern);
                     if (prop != null)
-                        lanterns.Add(new Lantern { prop = prop, phase = GameRandom.Encounter.Range(0f, 6.28f), dropZ = SeaEventDirector.BoatZ + GameRandom.Encounter.Range(35f, 80f), drops = GameRandom.Encounter.Value < 0.7f });
+                    {
+                        bool drops = dropped < MaxDrops && GameRandom.Encounter.Value < 0.3f;
+                        if (drops) dropped++;
+                        lanterns.Add(new Lantern { prop = prop, phase = GameRandom.Encounter.Range(0f, 6.28f), dropZ = SeaEventDirector.BoatZ + GameRandom.Encounter.Range(35f, 80f), drops = drops });
+                    }
                 }
 
                 bool any = false;

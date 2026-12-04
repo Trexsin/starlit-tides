@@ -76,6 +76,7 @@ namespace StarlitTides
 
     public class GiantSwells : SeaEvent
     {
+        public override bool HoldsEncounters { get { return false; } }   // the hunters keep coming
         public override string Title { get { return "Giant Swells"; } }
         public override string Hint { get { return "Huge swells lift the sea. Ride the crests for their orbs"; } }
         public override Color Tint { get { return new Color(0.6f, 0.8f, 1f); } }

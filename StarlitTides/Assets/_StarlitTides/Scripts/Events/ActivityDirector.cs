@@ -1,11 +1,11 @@
 // Activity: an optional challenge with a reward.
-// ActivityDirector: offers one per zone.
+// ActivityDirector: offers two per zone.
 //
-// When PacingDirector reaches the zone's activity beat, a beacon (a pillar of
+// When PacingDirector reaches one of the zone's activity beats, a beacon (a pillar of
 // light with a ring on the water) appears ahead, coloured by the activity, and
 // the progress bar names it. Sail into the beacon to take the challenge on;
-// sail past and it's gone. Lantern Bay always offers Lantern Gates (the
-// tutorial); after that activities come from a shuffled deck, so a run sees
+// sail past and it's gone. Lantern Bay always opens with Lantern Gates
+// (the tutorial); after that activities come from a shuffled deck, so a run sees
 // each before any repeats.
 //
 //   Lantern Gates   sail through 7 floating gates
@@ -64,7 +64,7 @@ namespace StarlitTides
 
         readonly List<int> order = new List<int>();
         int drawn;
-        int lastStage = -1;
+        int lastBeat = -1;   // stage and script mark of the last activity beat handled
         Coroutine running;
         EventProps props;
 
@@ -94,7 +94,7 @@ namespace StarlitTides
         {
             StopActivity();
             ClearOffer();
-            order.Clear(); drawn = 0; lastStage = -1;
+            order.Clear(); drawn = 0; lastBeat = -1;
         }
 
         void HandleState(GameState state)
@@ -105,14 +105,17 @@ namespace StarlitTides
         void HandleBeat(Beat beat)
         {
             VoyageDirector v = VoyageDirector.Instance;
-            if (beat != Beat.Activity || v == null || v.Stage == lastStage || Busy || Offered != null) return;
-            lastStage = v.Stage;
-            MakeOffer(Draw(v.Stage));
+            if (beat != Beat.Activity || v == null || Busy || Offered != null) return;
+            int key = v.Stage * 100 + (PacingDirector.Instance != null ? PacingDirector.Instance.Mark : 0);
+            if (key == lastBeat) return;
+            bool firstOfZone = lastBeat / 100 != v.Stage || lastBeat < 0;
+            lastBeat = key;
+            MakeOffer(Draw(v.Stage, firstOfZone));
         }
 
-        Activity Draw(int stage)
+        Activity Draw(int stage, bool firstOfZone)
         {
-            if (stage == 0) return new LanternGates();   // the tutorial
+            if (stage == 0 && firstOfZone) return new LanternGates();   // the tutorial
             if (order.Count == 0)
                 for (int i = 0; i < Deck.Length; i++) order.Insert(GameRandom.Encounter.Range(0, order.Count + 1), i);
             Activity a = Deck[order[drawn % order.Count]]();

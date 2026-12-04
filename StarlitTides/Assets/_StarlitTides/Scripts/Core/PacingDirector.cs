@@ -1,19 +1,26 @@
 // PacingDirector: the rhythm inside a zone.
 //
-// A zone is a short script of beats placed at distance marks, so something new
-// happens every 30-45 s instead of one long stretch of the same:
+// A zone is a script of beats placed at distance marks, so something new
+// happens every 30-45 s instead of one long stretch of the same. Zones are
+// long, so the middle of the script runs twice, a little harder the second time
+// (the run's Heat keeps rising):
 //
 //   Arrival   0%   banner, calm water, no new hazards (not in Lantern Bay)
-//   Teach     6%   the zone's signature creature, on its own
-//   Activity 22%   an optional challenge (activities plug in here)
-//   SeaEvent 40%   something the sea does to you (sea events plug in here)
-//   Hunt     55%   mixed creatures, shorter gaps between encounters
-//   Swarm    75%   the most hunters at once
-//   Approach 92%   calm before the zone's end (the boss waits here)
+//   Teach     4%   the zone's signature creature, on its own
+//   Activity 12%   an optional challenge (activities plug in here)
+//   SeaEvent 22%   something the sea does to you (sea events plug in here)
+//   Hunt     34%   mixed creatures, shorter gaps between encounters
+//   Swarm    46%   the most hunters at once
+//   Activity 56%   a second challenge
+//   SeaEvent 66%   the zone's other sea event
+//   Hunt     78%
+//   Swarm    86%
+//   Approach 95%   calm before the zone's end (the boss waits here)
 //
-// The sea-event beat draws one of the zone's sea events (SeaEventDirector);
-// zones without events, and the activity beat until activities exist, run
-// ordinary encounters.
+// Each sea-event beat draws the next of the zone's sea events
+// (SeaEventDirector); zones without events run ordinary encounters. Mark is the
+// index of the current scripted beat, so a director can tell a second
+// SeaEvent beat from the first one coming back after a breather.
 //
 // It also watches how the run is going. Struggling (three hits in 20 s, or the
 // light under 30%) slips in a BREATHER: no new encounters for a few seconds and
@@ -47,9 +54,10 @@ namespace StarlitTides
         [Tooltip("The zone's beats, in order, at fractions of its length.")]
         public BeatMark[] script =
         {
-            new BeatMark(Beat.Arrival, 0f), new BeatMark(Beat.Teach, 0.06f), new BeatMark(Beat.Activity, 0.22f),
-            new BeatMark(Beat.SeaEvent, 0.40f), new BeatMark(Beat.Hunt, 0.55f), new BeatMark(Beat.Swarm, 0.75f),
-            new BeatMark(Beat.Approach, 0.92f),
+            new BeatMark(Beat.Arrival, 0f), new BeatMark(Beat.Teach, 0.04f), new BeatMark(Beat.Activity, 0.12f),
+            new BeatMark(Beat.SeaEvent, 0.22f), new BeatMark(Beat.Hunt, 0.34f), new BeatMark(Beat.Swarm, 0.46f),
+            new BeatMark(Beat.Activity, 0.56f), new BeatMark(Beat.SeaEvent, 0.66f), new BeatMark(Beat.Hunt, 0.78f),
+            new BeatMark(Beat.Swarm, 0.86f), new BeatMark(Beat.Approach, 0.95f),
         };
 
         [Header("Gaps between encounters (x the zone's gap)")]
@@ -191,12 +199,16 @@ namespace StarlitTides
             if (next != Beat) { Beat = next; Announce(next); }
         }
 
+        /// <summary>Index into the script of the current scripted beat.</summary>
+        public int Mark { get; private set; }
+
         Beat ScriptBeat(VoyageDirector voyage)
         {
             float progress = voyage.ZoneProgress;
             Beat beat = Beat.Teach;
-            foreach (BeatMark mark in script)
-                if (progress >= mark.at) beat = mark.beat;
+            Mark = 0;
+            for (int i = 0; i < script.Length; i++)
+                if (progress >= script[i].at) { beat = script[i].beat; Mark = i; }
             // Lantern Bay opens with the intro and its grace period instead of an arrival.
             if (beat == Beat.Arrival && voyage.Stage == 0) beat = Beat.Teach;
             return beat;

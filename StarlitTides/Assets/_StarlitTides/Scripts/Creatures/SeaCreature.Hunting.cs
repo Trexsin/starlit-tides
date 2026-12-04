@@ -172,7 +172,7 @@ namespace StarlitTides
         public void BeginBowRider(float side, int slot)
         {
             BeginHunting(HuntStyle.BowRider, side, slot, 1);
-            lightDamage = Mathf.Min(baseDamage, 0.05f);
+            lightDamage = Mathf.Min(baseDamage, 0.12f);
             rideTime = 3f + slot * 1.6f;
         }
 
