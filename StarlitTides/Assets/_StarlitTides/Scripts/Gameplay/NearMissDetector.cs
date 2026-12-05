@@ -23,7 +23,7 @@ namespace StarlitTides
         [Tooltip("Pass closer than this (metres, from the obstacle's edge) for a near miss.")]
         public float nearMissDistance = 1.6f;
         [Tooltip("Light restored for dodging a creature's attack (0.03 = 3% of the meter).")]
-        public float dodgeLight = 0.03f;
+        public float dodgeLight = 0.02f;
         [Tooltip("Closer than this means the boat went THROUGH it (e.g. while dashing), which doesn't count.")]
         public float minimumDistance = 0.5f;
         public int bonusPoints = 150;

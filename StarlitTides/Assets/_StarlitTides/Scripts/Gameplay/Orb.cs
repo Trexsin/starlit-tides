@@ -33,6 +33,12 @@ namespace StarlitTides
         /// <summary>Which orb chain this orb belongs to (0 = none). Set by the OrbSpawner.</summary>
         [NonSerialized] public int chainId;
 
+        /// <summary>XP this orb gives (LevelSystem). Orbs dropped by stunned creatures give half.</summary>
+        [NonSerialized] public float xpValue = 1f;
+
+        /// <summary>A dare orb: the last orb of some chains, close to a rock, worth more light (rose-gold rings).</summary>
+        public bool IsDare { get; private set; }
+
         /// <summary>A golden orb from the Starburst trail (bonus points, gold look).</summary>
         public bool IsGolden { get; private set; }
         [NonSerialized] public int goldenBonus = 40;
@@ -117,6 +123,22 @@ namespace StarlitTides
                 twinkleRenderer.sharedMaterial = PropLook.Shared(golden ? new Color(2.4f, 1.6f, 0.6f) : new Color(0.7f, 1.9f, 2.3f), 1f, 0f);
         }
 
+        static Color RingDare { get { return new Color(2.7f, 1.35f, 1.75f); } }
+
+        /// <summary>Rose-gold rings and a bigger flare, so the risky orb beside a rock reads as worth the risk.</summary>
+        public void SetDare(bool dare)
+        {
+            if (!canBeGolden) return;
+            IsDare = dare;
+            Color ring = dare ? RingDare : RingCyan;
+            if (ringARenderer != null) ringARenderer.sharedMaterial = PropLook.Shared(ring, 1.3f, 0.5f);
+            if (ringBRenderer != null) ringBRenderer.sharedMaterial = PropLook.Shared(ring * 0.8f, 1.1f, 0.5f);
+            if (twinkleRenderer != null)
+                twinkleRenderer.sharedMaterial = PropLook.Shared(dare ? new Color(2.6f, 1.6f, 1.9f) : new Color(0.7f, 1.9f, 2.3f), 1f, 0f);
+            if (ringA != null) ringA.localScale = Vector3.one * (dare ? 1.15f : 0.95f);
+            if (ringB != null) ringB.localScale = Vector3.one * (dare ? 0.92f : 0.76f);
+        }
+
         static Material goldMaterial;
         static Material GoldMaterial()
         {
@@ -136,8 +158,10 @@ namespace StarlitTides
             chainId = 0;
             lightValue = defaultLightValue;
             IsSecret = false;
+            xpValue = 1f;
             SetHidden(false);
             if (IsGolden) SetGolden(false);
+            if (IsDare) SetDare(false);
         }
 
         // Hidden orbs can't be seen or collected and don't glow on the water.
@@ -182,7 +206,7 @@ namespace StarlitTides
             if (twinkle != null)
             {
                 float flash = Mathf.Pow(Mathf.Abs(Mathf.Sin(t * 1.7f)), 6f);
-                twinkle.localScale = Vector3.one * TwinkleSize * (0.65f + flash * 0.55f);
+                twinkle.localScale = Vector3.one * TwinkleSize * (IsDare ? 1.45f : 1f) * (0.65f + flash * 0.55f);
             }
         }
 

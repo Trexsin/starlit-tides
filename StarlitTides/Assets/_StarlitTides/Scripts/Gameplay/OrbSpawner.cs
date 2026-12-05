@@ -39,6 +39,9 @@
 //     (NoteBonusOrbs) are taken off the next chains, so a busy event doesn't
 //     flood the sea on top of the normal chains. Below 30% light the debt is
 //     forgiven. Event orbs also stop at a cap (EventOrbCap) on screen.
+//   - Dare orbs: about one chain in three ends with an orb only 1.4 m from a
+//     rock or log (normally 2.4 m), worth 1.5x light, with rose-gold rings.
+//     Never in the welcome chain or a reward chain.
 //   - Starburst: a trail of golden orbs falls just ahead of the boat, placed
 //     so every one arrives while the double points last (SpawnStarTrail).
 
@@ -73,6 +76,14 @@ namespace StarlitTides
         public int rewardChainBonus = 3;
         [Tooltip("Perfect Chain bonus, in orbs' worth of light.")]
         public float perfectChainBonus = 1f;
+        [Tooltip("XP for catching every orb of a chain.")]
+        public float perfectChainXp = 4f;
+
+        [Header("Dare orbs")]
+        [Range(0f, 1f)] public float dareChance = 0.34f;
+        [Tooltip("Gap between a dare orb and the rock it sits beside.")]
+        public float dareClearance = 1.4f;
+        public float dareLightMul = 1.5f;
 
         /// <summary>Events stop handing out orbs while this many are already in the sea.</summary>
         public const int EventOrbCap = 11;
@@ -89,6 +100,7 @@ namespace StarlitTides
         float lastDir = 1f;
         float chainEase = 1f;   // this chain's sideways spacing multiplier
         bool rewardNext;        // an encounter just ended: the next chain is a reward
+        bool dareChain;         // this chain ends in a dare orb (if a rock is in reach)
 
         // The last few chains (they overlap: a new one starts before the old one reaches the boat).
         struct ChainInfo { public int id, spawned, collected; public bool done; public float value; }
@@ -145,6 +157,7 @@ namespace StarlitTides
             // Every orb of the chain: a bonus of light, a flash on the water.
             GameManager game = GameManager.Instance;
             if (game != null && game.lightMeter != null) game.lightMeter.Add(c.value * perfectChainBonus);
+            if (LevelSystem.Instance != null) LevelSystem.Instance.AddXp(perfectChainXp * RunModifiers.XpMul);
             Vector3 p = orb.transform.position;
             if (OceanController.Instance != null) OceanController.Instance.AddRipple(p, 4.5f, 2.6f, 1.2f);
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p);
@@ -212,7 +225,9 @@ namespace StarlitTides
                 p.y = 0f;
                 GameObject spawned = PoolManager.Spawn(orbPrefab, p, Quaternion.identity);
                 Orb orb = spawned != null ? spawned.GetComponent<Orb>() : null;
-                if (orb != null) orb.lightValue = value;
+                if (orb == null) continue;
+                orb.lightValue = value;
+                orb.xpValue = 0.5f;
             }
         }
 
@@ -309,6 +324,7 @@ namespace StarlitTides
                 int length = GameRandom.Spawn.Range(lengths.x, lengths.y + 1);
                 chainEase = SafetyNet();
                 VoyageDirector voyage = VoyageDirector.Instance;
+                dareChain = !rewardNext && (voyage == null || !voyage.InRest) && GameRandom.Spawn.Value < dareChance;
                 if (rewardNext)
                 {
                     // Survived a hunt: a long, easy chain.
@@ -372,7 +388,8 @@ namespace StarlitTides
                 x = lastX + lastDir * reach * GameRandom.Spawn.Range(frac.x, frac.y);
             }
             lastX = Mathf.Clamp(x, -half, half);
-            SpawnChainOrb(lastX, difficulty.OrbValue);
+            if (!(chainLeft == 1 && dareChain && SpawnDareOrb(reach, difficulty.OrbValue)))
+                SpawnChainOrb(lastX, difficulty.OrbValue);
             chainLeft--;
             if (chainLeft > 0)
             {
@@ -417,6 +434,43 @@ namespace StarlitTides
             if (value > 0f) orb.lightValue = value;
             orb.chainId = chainId;
             chains[chainId % chains.Length].spawned++;
+        }
+
+        // The chain's last orb, set just beside a rock or log in reach of the previous orb.
+        bool SpawnDareOrb(float reach, float value)
+        {
+            if (ActiveOrbs() >= maxActiveOrbs) return false;
+            Obstacle best = null;
+            float bestScore = float.MaxValue;
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Obstacle o = thing as Obstacle;
+                if (o == null || o.IsCreature || !o.gameObject.activeInHierarchy) continue;   // rocks and logs only, never creatures
+                Vector3 p = o.transform.position;
+                float dz = p.z - spawnZ;
+                if (dz < -10f || dz > 6f) continue;
+                float dx = Mathf.Abs(p.x - lastX);
+                if (dx > reach * 1.1f + o.radius) continue;
+                float score = dx + Mathf.Abs(dz) * 0.5f;
+                if (score < bestScore) { bestScore = score; best = o; }
+            }
+            if (best == null) return false;
+            Vector3 rock = best.transform.position;
+            float side = lastX <= rock.x ? -1f : 1f;
+            float half = PlayArea.OrbHalfWidth;
+            float x = rock.x + side * (best.radius + dareClearance);
+            if (Mathf.Abs(x) > half) x = rock.x - side * (best.radius + dareClearance);
+            if (Mathf.Abs(x) > half) return false;
+            Vector3 position = new Vector3(x, 0f, rock.z);
+            GameObject spawned = PoolManager.Spawn(orbPrefab, position, Quaternion.identity);
+            Orb orb = spawned != null ? spawned.GetComponent<Orb>() : null;
+            if (orb == null) return false;
+            orb.lightValue = value * dareLightMul;
+            orb.SetDare(true);
+            orb.chainId = chainId;
+            chains[chainId % chains.Length].spawned++;
+            lastX = x;
+            return true;
         }
 
         public static int ActiveOrbs()
