@@ -86,6 +86,7 @@ namespace StarlitTides
         // Each: direction x, direction z (normalised), steepness (weather included), wavelength.
         readonly Vector4[] waves = new Vector4[MaxWaves];
         readonly float[] phases = new float[MaxWaves];
+        readonly Vector4[] waveConst = new Vector4[MaxWaves];   // k, phase now, 1/k (see the shader)
         int waveCount;
         // Gerstner waves loop over themselves if their summed steepness passes 1 (the sea
         // turns inside out at the crests). The sideways motion is scaled down to keep it under.
@@ -284,6 +285,14 @@ namespace StarlitTides
             Shader.SetGlobalFloat("_WaveScale", waveScale * (1f + swell));
             Shader.SetGlobalVectorArray("_OceanWaves", waves);
             Shader.SetGlobalFloatArray("_OceanPhases", phases);
+            for (int i = 0; i < waveCount; i++)
+            {
+                double k = 2.0 * System.Math.PI / waves[i].w;
+                double phaseNow = phases[i] - k * System.Math.Sqrt(9.8 / k) * oceanTime;
+                phaseNow -= System.Math.Round(phaseNow / (2.0 * System.Math.PI)) * 2.0 * System.Math.PI;
+                waveConst[i] = new Vector4((float)k, (float)phaseNow, (float)(1.0 / k), 0f);
+            }
+            Shader.SetGlobalVectorArray("_OceanWaveConst", waveConst);
             Shader.SetGlobalInt("_OceanWaveCount", waveCount);
             Shader.SetGlobalFloat("_OceanChop", chop);
             Shader.SetGlobalVector("_OceanWind", new Vector4(wind.x, wind.y, 0f, 0f));
@@ -292,6 +301,16 @@ namespace StarlitTides
             Shader.SetGlobalFloat("_SeaNightGlow", nightGlow);
             Shader.SetGlobalVectorArray("_DisturbPoints", glowPoints);
             Shader.SetGlobalInt("_DisturbCount", count);
+            // Box around every point's reach (2 x radius, as in the shader), so the
+            // rest of the sea skips the per-point loop.
+            Vector4 reach = new Vector4(1e6f, 1e6f, -1e6f, -1e6f);
+            for (int i = 0; i < count; i++)
+            {
+                Vector4 g = glowPoints[i];
+                float r = Mathf.Max(g.z, 0.05f) * 2f + 0.01f;
+                reach = new Vector4(Mathf.Min(reach.x, g.x - r), Mathf.Min(reach.y, g.y - r), Mathf.Max(reach.z, g.x + r), Mathf.Max(reach.w, g.y + r));
+            }
+            Shader.SetGlobalVector("_DisturbBounds", reach);
 
             // Bounding box of the wake (flow XZ), padded by its widest glow (~8 m):
             // pixels outside it skip the shader's 28-segment loop.

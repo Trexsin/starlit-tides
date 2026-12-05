@@ -252,6 +252,8 @@ namespace StarlitTides
 
         // Applies the URP quality level, then the extra scene tweaks for it.
         // 0 = lowest. The project's levels are Low, Medium, High.
+        int lastTargets = -1;
+
         void ApplyQuality()
         {
             QualitySettings.SetQualityLevel(QualityLevel, true);
@@ -279,6 +281,9 @@ namespace StarlitTides
 
             // Shadows, MSAA and colour depth live on the quality level's URP asset.
             ApplyPipelineOptions();
+            // New render targets need new GPU code: draw everything once more in advance.
+            int targets = QualityLevel * 100 + AntiAliasing * 10 + ColorDepth;
+            if (targets != lastTargets) { lastTargets = targets; ShaderWarmup.Rerun(); }
 
             // Rain: fewer drops on lower settings.
             WeatherManager weather = WeatherManager.Instance;

@@ -82,6 +82,7 @@ Shader "Skybox/StarlitNight"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #pragma multi_compile _ STARLIT_QUALITY_LOW   // set by SettingsManager on Low
+            #define STARLIT_NOISE_TEXTURE   // value noise from a texture of random numbers (StarlitNoiseTextures.cs)
             #include "StarlitNoise.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
@@ -110,6 +111,8 @@ Shader "Skybox/StarlitNight"
             float  _AuroraAmount;    // 0..1
             float  _LightningFlash;  // 0..1
             float  _SkyTime;
+            TEXTURECUBE(_StarlitGalaxyNoise);    // Milky Way noise, baked once (see MilkyWay)
+            SAMPLER(sampler_StarlitGalaxyNoise);
 
             struct Attributes { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings   { float4 positionCS : SV_POSITION; float3 dir : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
@@ -151,13 +154,17 @@ Shader "Skybox/StarlitNight"
                 bandMask = band;
                 // Outside the band the noise below is invisible.
                 if (band < 0.004) return 0;
-                float clouds = SN_Fbm3(dir * 4.0, 4);
-                float dust = SN_Fbm3(dir * 9.0 + 3.1, 3);
+                // The three noise fields depend on the direction alone, so they are
+                // worked out once at start-up into a cube map (StarlitNoiseTextures.cs,
+                // StarlitGalaxyBake.shader): r = clouds, g = dust, b = colour mix.
+                float3 fields = SAMPLE_TEXTURECUBE_LOD(_StarlitGalaxyNoise, sampler_StarlitGalaxyNoise, dir, 0).rgb;
+                float clouds = fields.r;
+                float dust = fields.g;
                 float lane = smoothstep(0.45, 0.65, dust) * exp(-(dist * dist) / (_GalaxyWidth * _GalaxyWidth * 0.12));
                 float m = band * smoothstep(0.25, 0.85, clouds);
                 m *= 1.0 - lane * 0.85;   // dark dust lanes through the middle
                 bandMask = band;
-                float3 col = lerp(_GalaxyColorA.rgb, _GalaxyColorB.rgb, SN_Fbm3(dir * 2.0 + 7.0, 2));
+                float3 col = lerp(_GalaxyColorA.rgb, _GalaxyColorB.rgb, fields.b);
                 // warm core towards one side of the band
                 float3 coreDir = normalize(cross(n, float3(1, 0, 0)));
                 float core = pow(saturate(dot(dir, coreDir)), 6.0) * band;

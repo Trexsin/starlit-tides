@@ -1,10 +1,10 @@
-// SeaStardust: a few tiny motes of light drifting just above the sea around the boat.
+// SeaStardust: now and then, a drift of tiny motes of light rises off the sea around the boat.
 //
 // Soft multicolour specks (ice blue, white, pale gold, rose, lilac) rise slowly
 // off the water, wander on a gentle noise, twinkle and fade, and drift back
-// with the tide like everything else on the sea. Kept sparse so it reads as
-// magic in the air, not as particles. Made at runtime (added by RunSystems),
-// using VfxLibrary's plankton-spark material.
+// with the tide like everything else on the sea. It's a rare moment: a few
+// seconds of motes once every minute or two, nothing in between. Made at
+// runtime (added by RunSystems), using VfxLibrary's plankton-spark material.
 
 using UnityEngine;
 
@@ -14,10 +14,15 @@ namespace StarlitTides
     {
         public static SeaStardust Instance { get; private set; }
 
-        [Tooltip("Motes born per second (halved on Low quality).")]
-        public float rate = 12f;
+        [Tooltip("Motes born per second during a drift (halved on Low quality).")]
+        public float rate = 9f;
+        [Tooltip("Seconds a drift keeps rising.")]
+        public float driftLength = 5f;
+        [Tooltip("Seconds of plain sea between drifts (random in this range).")]
+        public Vector2 driftGap = new Vector2(60f, 120f);
 
         ParticleSystem motes;
+        float nextDrift, driftUntil, rateShown = -1f;
 
         void OnEnable() { Instance = this; }
         void OnDisable() { if (Instance == this) Instance = null; }
@@ -57,7 +62,8 @@ namespace StarlitTides
             main.startColor = new ParticleSystem.MinMaxGradient(tints) { mode = ParticleSystemGradientMode.RandomColor };
 
             var emission = motes.emission;
-            emission.rateOverTime = Shader.IsKeywordEnabled("STARLIT_QUALITY_LOW") ? rate * 0.5f : rate;
+            emission.rateOverTime = 0f;
+            nextDrift = Time.time + Random.Range(driftGap.x, driftGap.y) * 0.5f;
 
             var shape = motes.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
@@ -104,6 +110,18 @@ namespace StarlitTides
         {
             if (motes == null) return;
             Follow();
+            if (Time.time >= nextDrift)
+            {
+                driftUntil = Time.time + driftLength;
+                nextDrift = driftUntil + Random.Range(driftGap.x, driftGap.y);
+            }
+            float want = Time.time < driftUntil ? (Shader.IsKeywordEnabled("STARLIT_QUALITY_LOW") ? rate * 0.5f : rate) : 0f;
+            if (want != rateShown)
+            {
+                rateShown = want;
+                var emission = motes.emission;
+                emission.rateOverTime = want;
+            }
             float tide = OceanController.Instance != null ? OceanController.Instance.tideSpeed : 0f;
             var vel = motes.velocityOverLifetime;
             vel.z = new ParticleSystem.MinMaxCurve(-tide);

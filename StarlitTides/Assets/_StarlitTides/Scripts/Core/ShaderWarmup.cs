@@ -7,9 +7,14 @@
 // So, shortly after the scene loads (while the menu is up, and after the
 // first-launch auto-detect), this collects every prefab the scene's scripts
 // refer to, makes render-only copies of them (all scripts stripped, so nothing
-// moves, spawns or scores), draws them a few times with a hidden copy of the
-// game camera, and throws the copies away. The driver caches the result, so
-// later launches are hitch-free too.
+// moves, spawns or scores), draws them a few times with a copy of the game
+// camera, and throws the copies away.
+//
+// The GPU code depends on what it draws into (colour format, MSAA samples,
+// depth format), so the copy camera draws to the screen like the game camera
+// does, just before it each frame: URP gives it the same kind of targets, and
+// the game camera then paints over it. Changing MSAA, colour depth or quality
+// changes those targets, so Settings runs the warm-up again (Rerun).
 
 using System.Collections;
 using System.Collections.Generic;
@@ -28,12 +33,37 @@ namespace StarlitTides
             go.AddComponent<ShaderWarmup>();
         }
 
+        static ShaderWarmup instance;
+        bool running;
+
+        void Awake() { instance = this; }
+
+        /// <summary>Draws everything again (the render targets changed: MSAA, colour depth, quality).</summary>
+        public static void Rerun()
+        {
+            if (instance == null || !instance.started || instance.running) return;
+            instance.StartCoroutine(instance.Warm(0.2f));
+        }
+
+        bool started;
+
         IEnumerator Start()
         {
-            yield return new WaitForSecondsRealtime(1.5f);
+            yield return Warm(1.5f);
+            started = true;
+            // Startup leaves garbage behind (scene setup, this warm-up): collect it now,
+            // in the menu, rather than in small pauses during the first minute of play.
+            System.GC.Collect();
+            yield return RenderCheck();
+        }
+
+        IEnumerator Warm(float delay)
+        {
+            running = true;
+            yield return new WaitForSecondsRealtime(delay);
             while (DisplayManager.Instance != null && DisplayManager.Instance.Detecting) yield return new WaitForSecondsRealtime(0.5f);
             Camera main = Camera.main;
-            if (main == null) { Destroy(gameObject); yield break; }
+            if (main == null) { running = false; yield break; }
             float start = Time.realtimeSinceStartup;
 
             // Every prefab any script in the scene points at (spawners, VFX, encounters...).
@@ -87,23 +117,23 @@ namespace StarlitTides
             cam.transform.SetPositionAndRotation(origin, Quaternion.identity);
             cam.fieldOfView = 90f;
             cam.farClipPlane = 400f;
-            var rt = new RenderTexture(640, 360, 24, RenderTextureFormat.DefaultHDR);
-            cam.targetTexture = rt;
-            cam.enabled = false;
-            for (int pass = 0; pass < 3; pass++)
-            {
-                cam.Render();
-                yield return null;
-            }
-
+            // To the screen, just before the game camera (which then covers it): the
+            // same render targets as the game itself.
             cam.targetTexture = null;
-            rt.Release();
-            Destroy(rt);
+            cam.depth = main.depth - 1f;
+            cam.enabled = true;
+            for (int pass = 0; pass < 3; pass++) yield return null;
+
+            cam.enabled = false;
             Destroy(camGo);
             Destroy(holder);
+            running = false;
             Debug.Log("[Starlit Tides] Shader warm-up: drew " + i + " prefabs in " + ((Time.realtimeSinceStartup - start) * 1000f).ToString("0") + " ms.");
+        }
 
-            // Then keep watch: every few seconds, check that everything floating in the sea
+        IEnumerator RenderCheck()
+        {
+            // Keep watch: every few seconds, check that everything floating in the sea
             // still has a working material and shader, and log the first problem of each
             // kind (a broken material draws as a magenta shape and logs nothing by itself).
             var reported = new HashSet<string>();

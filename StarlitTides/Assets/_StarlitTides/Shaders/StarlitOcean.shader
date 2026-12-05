@@ -179,6 +179,7 @@ Shader "StarlitTides/Ocean"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
+            #define STARLIT_NOISE_TEXTURE   // value noise from a texture of random numbers (StarlitNoiseTextures.cs)
             #include "StarlitNoise.hlsl"
 
             // ---------- per-material values (SRP Batcher compatible) ----------
@@ -223,6 +224,7 @@ Shader "StarlitTides/Ocean"
             float  _SeaNightGlow;     // 0 = no plankton glow (daytime in the intro), 1 = full
             float4 _DisturbPoints[32];// xy = world XZ, z = radius, w = strength
             int    _DisturbCount;
+            float4 _DisturbBounds;    // box around every glow point (min x, min z, max x, max z)
             float  _StarlitLaneHalfWidth; // PlayArea.cs: half width of the play lane (0 = no channel tint)
             float4 _TrailPoints[28];      // boat wake: flow XZ, time recorded, strength (oldest first)
             int    _TrailCount;
@@ -231,6 +233,12 @@ Shader "StarlitTides/Ocean"
             #define OCEAN_MAX_WAVES 12
             float4 _OceanWaves[OCEAN_MAX_WAVES];  // dir x, dir z (normalised), steepness (weather in), wavelength
             float  _OceanPhases[OCEAN_MAX_WAVES];
+            // Per-wave values that are the same for every vertex and pixel, worked out
+            // once a frame by OceanController.cs: x = wave number k = 2 pi / wavelength,
+            // y = the wave's phase now (its phase minus k * speed * time, wrapped),
+            // z = 1 / k.  Same sum as before, without a divide and a square root per
+            // wave per pixel (and more precise late in a long run).
+            float4 _OceanWaveConst[OCEAN_MAX_WAVES];
             int    _OceanWaveCount;
             float  _OceanChop;                    // sideways motion scale that stops crests looping over
             float4 _OceanWind;                    // xy = wind direction
@@ -275,15 +283,18 @@ Shader "StarlitTides/Ocean"
                 float3 tangent = float3(1, 0, 0);
                 float3 binormal = float3(0, 0, 1);
                 float jxx = 1, jzz = 1, jxz = 0;
-                [loop] for (int i = 0; i < _OceanWaveCount; i++)
+                // Faded out (far away, or in the calm lagoon): flat water, nothing to add.
+                if (amp <= 0.0) { normal = float3(0, 1, 0); jacobian = 1; return 0; }
+                [unroll] for (int i = 0; i < OCEAN_MAX_WAVES; i++)
                 {
+                    if (i >= _OceanWaveCount) break;
                     float4 w = _OceanWaves[i];
+                    float4 wc = _OceanWaveConst[i];
                     float q = w.z * amp;                       // steepness here
-                    float k = TWO_PI / w.w;                    // wave number
-                    float c = sqrt(9.8 / k);                   // deep-water phase speed
                     float2 d = w.xy;
-                    float f = k * (dot(d, p) - c * _OceanTime) + _OceanPhases[i];
-                    float a = q / k;                           // amplitude
+                    // k * (d.p - c t) + phase, with c = sqrt(g / k) the deep-water speed
+                    float f = wc.x * dot(d, p) + wc.y;
+                    float a = q * wc.z;                        // amplitude
                     float s, co;
                     sincos(f, s, co);
                     float qs = q * _OceanChop * s;
@@ -424,6 +435,8 @@ Shader "StarlitTides/Ocean"
             float DisturbanceGlow(float3 posWS)
             {
                 float glow = 0;
+                // Outside the box around all the points (each reaches 2 x its radius): no glow.
+                if (any(posWS.xz < _DisturbBounds.xy) || any(posWS.xz > _DisturbBounds.zw)) return 0;
                 [loop] for (int i = 0; i < _DisturbCount; i++)
                 {
                     float4 dp = _DisturbPoints[i];
@@ -639,8 +652,13 @@ Shader "StarlitTides/Ocean"
                 // ---- fantasy: pearly sheen ----
                 // Like a thin film of oil or mother-of-pearl: the reflection shifts
                 // through soft pastel hues with the viewing angle and the slow drift.
-                float3 pearl = PastelHue(NdotV * 1.8 + dreamField * 2.5 + dot(IN.flowXZ, float2(0.006, 0.004)) + _OceanTime * 0.025);
-                reflection = lerp(reflection, reflection * pearl * 1.7 + pearl * 0.035, saturate(_Iridescence * _Fantasy));
+                // (The fantasy colours below are all mixed in by _Fantasy: when it is 0
+                // they would be mixed in at zero, so they are skipped instead.)
+                if (_Fantasy > 0.0)
+                {
+                    float3 pearl = PastelHue(NdotV * 1.8 + dreamField * 2.5 + dot(IN.flowXZ, float2(0.006, 0.004)) + _OceanTime * 0.025);
+                    reflection = lerp(reflection, reflection * pearl * 1.7 + pearl * 0.035, saturate(_Iridescence * _Fantasy));
+                }
                 fresnel *= lerp(1.0, 0.82, _Fantasy);   // let the colour under the surface show past the sky's mirror
                 float3 color = lerp(body, reflection, fresnel);
                 // The water glows softly from within in the dream colours, so pools of
@@ -665,12 +683,16 @@ Shader "StarlitTides/Ocean"
                 // The thin top of a wave lets light through. Looking toward the
                 // moon (or the low sunset sun) the crests between you and it
                 // glow teal-green from inside; a little of it shows from any side.
-                float crestHeight = saturate(IN.waveHeight / (0.75 * max(_WaveScale, 0.2)) * 0.5 + 0.5);
-                float backLit = pow(saturate(dot(viewDirWS, -mainLight.direction) * 0.5 + 0.5), 5.0);
-                float thin = saturate(1.0 - waveN.y * 0.85) + 0.15;
-                float3 sssCol = lerp(_SSSColor.rgb, PastelHue(dreamField * 1.2 + IN.flowXZ.x * 0.01 + _OceanTime * 0.02) * 0.65, _Fantasy * 0.55);
-                float3 sss = sssCol * mainLight.color * (backLit * 1.2 + 0.1) * crestHeight * crestHeight * thin;
-                color += sss * _SSSStrength * (1.0 - fresnel * 0.6);
+                if (_SSSStrength > 0.0)
+                {
+                    float crestHeight = saturate(IN.waveHeight / (0.75 * max(_WaveScale, 0.2)) * 0.5 + 0.5);
+                    float backLit = pow(saturate(dot(viewDirWS, -mainLight.direction) * 0.5 + 0.5), 5.0);
+                    float thin = saturate(1.0 - waveN.y * 0.85) + 0.15;
+                    float3 sssCol = _SSSColor.rgb;
+                    if (_Fantasy > 0.0) sssCol = lerp(sssCol, PastelHue(dreamField * 1.2 + IN.flowXZ.x * 0.01 + _OceanTime * 0.02) * 0.65, _Fantasy * 0.55);
+                    float3 sss = sssCol * mainLight.color * (backLit * 1.2 + 0.1) * crestHeight * crestHeight * thin;
+                    color += sss * _SSSStrength * (1.0 - fresnel * 0.6);
+                }
 
                 // ---- lantern / window lights reflected on the water ----
                 #if defined(_ADDITIONAL_LIGHTS) && !defined(STARLIT_QUALITY_LOW)
@@ -704,21 +726,26 @@ Shader "StarlitTides/Ocean"
                 // Whitecaps: where the waves fold over (the Jacobian drops) the crest
                 // breaks into broken, bubbly foam, and the foam left behind streaks
                 // out downwind and slowly thins. Plankton in the churned water glows.
-                float fold = saturate((_WhitecapStart - jacobian) / 0.35);
-                float capNoise = SN_Fbm2(IN.flowXZ * 1.6 + float2(0, _OceanTime * 0.2), 2);
-                float capPatch = SN_Noise2(IN.flowXZ * 0.18 + 3.3);          // breaking comes in patches, not whole crests
-                float whitecap = smoothstep(0.35, 0.85, fold * (0.25 + capNoise * 0.9) * (0.5 + capPatch)) * _WhitecapAmount;
+                float whitecap = 0;
+                if (_WhitecapAmount > 0.0)   // (with no whitecaps none of this shows)
                 {
-                    float2 w = _OceanWind.xy;
-                    if (dot(w, w) < 0.01) w = float2(0.29, -0.96);
-                    float2 sd = float2(dot(IN.flowXZ, w), dot(IN.flowXZ, float2(-w.y, w.x)));
-                    float streak = SN_Noise2(float2(sd.x * 0.22, sd.y * 2.4)) * SN_Noise2(float2(sd.x * 0.5, sd.y * 5.0) + 9.1);
-                    float wake = saturate((_WhitecapStart + 0.3 - jacobian) / 0.6);
-                    whitecap = max(whitecap, wake * smoothstep(0.25, 0.55, streak) * 0.35 * _WhitecapAmount * nearFade);
+                    float fold = saturate((_WhitecapStart - jacobian) / 0.35);
+                    float capNoise = SN_Fbm2(IN.flowXZ * 1.6 + float2(0, _OceanTime * 0.2), 2);
+                    float capPatch = SN_Noise2(IN.flowXZ * 0.18 + 3.3);          // breaking comes in patches, not whole crests
+                    whitecap = smoothstep(0.35, 0.85, fold * (0.25 + capNoise * 0.9) * (0.5 + capPatch)) * _WhitecapAmount;
+                    {
+                        float2 w = _OceanWind.xy;
+                        if (dot(w, w) < 0.01) w = float2(0.29, -0.96);
+                        float2 sd = float2(dot(IN.flowXZ, w), dot(IN.flowXZ, float2(-w.y, w.x)));
+                        float streak = SN_Noise2(float2(sd.x * 0.22, sd.y * 2.4)) * SN_Noise2(float2(sd.x * 0.5, sd.y * 5.0) + 9.1);
+                        float wake = saturate((_WhitecapStart + 0.3 - jacobian) / 0.6);
+                        whitecap = max(whitecap, wake * smoothstep(0.25, 0.55, streak) * 0.35 * _WhitecapAmount * nearFade);
+                    }
+                    crest = max(crest, fold * 0.35 * saturate(_WhitecapAmount * 4.0));   // off with the whitecaps
                 }
-                crest = max(crest, fold * 0.35 * saturate(_WhitecapAmount * 4.0));   // off with the whitecaps
                 float foam = saturate(shoreFoam + crestFoam + whitecap);
-                float3 foamCol = lerp(_FoamColor.rgb, PastelHue(dreamField * 2.0 + foamNoise * 0.6 + 0.15) * 1.1 + 0.1, _Fantasy * 0.55);
+                float3 foamCol = _FoamColor.rgb;
+                if (_Fantasy > 0.0) foamCol = lerp(foamCol, PastelHue(dreamField * 2.0 + foamNoise * 0.6 + 0.15) * 1.1 + 0.1, _Fantasy * 0.55);
                 color = lerp(color, foamCol, foam * lerp(0.55, 0.42, _Fantasy));
 
                 // ---- BIOLUMINESCENCE ----
@@ -737,15 +764,19 @@ Shader "StarlitTides/Ocean"
                 float hueMix = smoothstep(0.64, 0.9, SN_Fbm2(IN.flowXZ * _BioHueScale + float2(31.0, 7.0) + _OceanTime * 0.01, 3));
                 float3 bioCol = lerp(_BioColor.rgb, _BioColor2.rgb, hueMix);
                 // Fantasy: the glow drifts through pastel hues along the crests.
-                float3 crestHue = PastelHue(dreamField * 1.6 + IN.flowXZ.y * 0.004 + _OceanTime * 0.015) * 1.5;
-                bioCol = lerp(bioCol, crestHue, _Fantasy * 0.55);
+                if (_Fantasy > 0.0)
+                {
+                    float3 crestHue = PastelHue(dreamField * 1.6 + IN.flowXZ.y * 0.004 + _OceanTime * 0.015) * 1.5;
+                    bioCol = lerp(bioCol, crestHue, _Fantasy * 0.55);
+                }
                 float sparkleHash = SN_Hash12(floor(IN.flowXZ / _SparkleScale) + 3.7);
                 float3 sparkleCol = sparkleHash < 0.55 ? bioCol : (sparkleHash < 0.82 ? _BioColor2.rgb : _SparkleColor3.rgb);
-                sparkleCol = lerp(sparkleCol, PastelHue(sparkleHash * 3.7) * 2.6, _Fantasy * 0.65);
+                if (_Fantasy > 0.0) sparkleCol = lerp(sparkleCol, PastelHue(sparkleHash * 3.7) * 2.6, _Fantasy * 0.65);
                 float3 bioLight = (glow * bioCol + sparkle * _SparkleIntensity * sparkleCol) * _SeaNightGlow;
 
                 // Fantasy: soft, wide bands of light roll slowly across the sea with the
                 // wind, each a slightly different pastel, like an aurora seen in the water.
+                if (_LightBands * _Fantasy > 0.0)
                 {
                     float2 w = _OceanWind.xy;
                     if (dot(w, w) < 0.01) w = float2(0.29, -0.96);
@@ -800,6 +831,7 @@ Shader "StarlitTides/Ocean"
 
                 // Fantasy: soften the brightest spots (storm crests, piled-up glow) so
                 // they bloom into colour instead of burning to flat white.
+                if (_Fantasy > 0.0)
                 {
                     float l = Luminance(color);
                     color *= 1.0 / (1.0 + max(l - 0.95, 0.0) * 0.6 * _Fantasy);

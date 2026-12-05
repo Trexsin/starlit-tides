@@ -36,6 +36,27 @@ float3 SN_Hash33(float3 p3)
 }
 
 // 2D value noise, smooth (quintic fade), range 0..1
+#if defined(STARLIT_NOISE_TEXTURE)
+// The same value noise, with the four random corner values read in one texture
+// gather from a 1024 x 1024 grid of random numbers (StarlitNoiseTextures.cs sets
+// it) instead of four hashes. Same shape, softness and range; the grid repeats
+// every 1024 noise cells, far beyond anything on screen. Shaders opt in with
+// #define STARLIT_NOISE_TEXTURE before including this file.
+TEXTURE2D(_StarlitNoiseLattice);
+SAMPLER(sampler_StarlitNoiseLattice);
+#define SN_LATTICE_SIZE 1024.0
+
+float SN_Noise2(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = p - i;
+    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    // Sampling exactly on the corner shared by cells i and i+1 gathers those
+    // four texels: w = (i, j), z = (i+1, j), x = (i, j+1), y = (i+1, j+1).
+    float4 g = GATHER_RED_TEXTURE2D(_StarlitNoiseLattice, sampler_StarlitNoiseLattice, (i + 1.0) * (1.0 / SN_LATTICE_SIZE));
+    return lerp(lerp(g.w, g.z, u.x), lerp(g.x, g.y, u.x), u.y);
+}
+#else
 float SN_Noise2(float2 p)
 {
     float2 i = floor(p);
@@ -47,6 +68,7 @@ float SN_Noise2(float2 p)
     float d = SN_Hash12(i + float2(1, 1));
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
+#endif
 
 // 3D value noise, range 0..1
 float SN_Noise3(float3 p)
