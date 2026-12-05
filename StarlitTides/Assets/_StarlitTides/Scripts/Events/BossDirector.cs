@@ -77,9 +77,9 @@ namespace StarlitTides
         public static event Action<Boss> OnBossCalmed;
 
         [Tooltip("Calm added by stunning the boss itself.")]
-        public float stunCalm = 0.22f;
+        public float stunCalm = 0.12f;
         [Tooltip("Seconds before another stun of the boss counts.")]
-        public float stunCooldown = 2.5f;
+        public float stunCooldown = 5f;
         [Tooltip("Seconds between the boss's own strikes at the boat: first boss (x) to the end of Aurora Deep (y), following AttackDirector.Heat. Each round of rage: x0.8.")]
         public Vector2 strikeInterval = new Vector2(4.5f, 2f);
         [Tooltip("Light lost to one of the boss's own strikes (before the hazard multiplier).")]
@@ -278,6 +278,7 @@ namespace StarlitTides
             if (HudView.Instance != null)
                 HudView.Instance.Popup(b.Title.ToUpper() + " IS CALM  <color=#FFD27A>+" + Mathf.RoundToInt(points) + "</color>" + (HitsThisBoss == 0 ? "  FLAWLESS" : ""));
             Pearls.Earn(HitsThisBoss == 0 ? 5 : 3);
+            ActivityDirector.FreeLevel();   // a calmed boss is worth a whole level
             SeaEventDirector.Burst(new Vector3(SeaEventDirector.BoatX, 0.5f, SeaEventDirector.BoatZ));
             End();
             ActivityDirector.FreeLevel();
@@ -332,7 +333,7 @@ namespace StarlitTides
         {
             Vector3 boat = new Vector3(SeaEventDirector.BoatX, 0f, SeaEventDirector.BoatZ);
             foreach (Obstacle o in minions)
-                if (o != null && o.gameObject.activeInHierarchy && o.Stunnable) o.Stun(1.5f, boat);
+                if (o != null && o.gameObject.activeInHierarchy && o.IsCreature) o.SendAway(boat);
             minions.Clear();
         }
 
@@ -422,5 +423,6 @@ namespace StarlitTides
         public static float Water(Vector3 p) { return OceanController.Instance != null ? OceanController.Instance.GetWaterHeight(p) : 0f; }
         public static float Telegraph { get { return AttackDirector.Instance != null ? AttackDirector.Instance.TelegraphTime : RunModifiers.TelegraphMul; } }
         public static void Warn(Vector3 p, float urgency) { if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(p, urgency); }
+        public static void Warn(Vector3 p, float urgency, float secondsLeft, float escape) { if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(p, urgency, secondsLeft, escape); }
     }
 }

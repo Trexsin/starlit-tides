@@ -99,7 +99,7 @@ namespace StarlitTides
                 at.z -= BossKit.Tide * Time.deltaTime;
                 spin += Time.deltaTime * 0.9f;
                 Place();
-                BossDirector.Warn(at, Progress);
+                BossDirector.Warn(at, Progress, Left, rx + 0.4f);
             }
 
             /// <summary>Slides toward where the boat will be in 'seconds' (until locked).</summary>
@@ -858,7 +858,7 @@ namespace StarlitTides
                 rig.depth = Mathf.MoveTowards(rig.depth, rig.pos.z < SeaEventDirector.BoatZ + 14f ? -6f : -0.4f, 4f * dt);
                 rig.pitch = 0f; rig.roll = 0f;
                 rig.Apply();
-                BossDirector.Warn(new Vector3(lineX, 0f, SeaEventDirector.BoatZ + ChargeAhead * (1f - t)), t);
+                BossDirector.Warn(new Vector3(lineX, 0f, SeaEventDirector.BoatZ + ChargeAhead * (1f - t)), t, warn - el, Mathf.Max(0f, ChargeWidth - Mathf.Abs(SeaEventDirector.BoatX - lineX)) + 0.3f);
                 yield return null;
             }
             foreach (var p in dots) d.Props.Kill(p);

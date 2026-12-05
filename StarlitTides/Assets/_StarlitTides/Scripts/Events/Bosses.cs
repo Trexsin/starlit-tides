@@ -153,7 +153,7 @@ namespace StarlitTides
 
         public override IEnumerator Outro(BossDirector d)
         {
-            if (bull != null && bull.gameObject.activeInHierarchy && !bull.IsStunned) bull.Stun(1.5f, BossKit.Boat);
+            if (bull != null && bull.gameObject.activeInHierarchy) bull.SendAway(BossKit.Boat);
             yield return SeaEventDirector.Wait(1.5f);
         }
 
@@ -288,7 +288,7 @@ namespace StarlitTides
             float start = Time.time;
             while (Time.time - start < warn)
             {
-                BossDirector.Warn(new Vector3(SeaEventDirector.BoatX, 0f, z - BossKit.Tide * (Time.time - start)), (Time.time - start) / warn);
+                BossDirector.Warn(new Vector3(SeaEventDirector.BoatX, 0f, z - BossKit.Tide * (Time.time - start)), (Time.time - start) / warn, warn - (Time.time - start), Mathf.Max(0f, Mathf.Abs(SeaEventDirector.BoatX - gap) - width * 0.5f + 0.5f));
                 yield return null;
             }
             // The lash.
@@ -325,7 +325,7 @@ namespace StarlitTides
             var ring = d.Props.Ring(at, 4f, Sting, warn + 0.1f, 14);
             foreach (var p in ring) p.withTide = false;
             float s = Time.time;
-            while (Time.time - s < warn) { BossDirector.Warn(at, (Time.time - s) / warn); yield return null; }
+            while (Time.time - s < warn) { BossDirector.Warn(at, (Time.time - s) / warn, warn - (Time.time - s), 4.2f); yield return null; }
             pulse = 1f;
             d.Props.Column(at, Sting, 4f, 1.2f, 0.5f);
             SeaEventDirector.Ripple(at, 7f, 3f, 1.2f);

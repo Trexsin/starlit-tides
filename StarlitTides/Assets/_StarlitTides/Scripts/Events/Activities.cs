@@ -312,7 +312,7 @@ namespace StarlitTides
                     if (states[i] != State.Hunting) continue;
                     SeaCreature c = hunters[i];
                     bool gone = c == null || !c.gameObject.activeInHierarchy;
-                    if (!gone && c.IsStunned) { Resolve(i, State.Taken); continue; }
+                    if (!gone && c.IsStunned) { c.SendAway(c.transform.position); Resolve(i, State.Taken); continue; }
                     if (gone) { Resolve(i, State.Taken); continue; }   // used its attacks without touching you
                     open++;
                     if (marks[i] != null && marks[i].Alive)

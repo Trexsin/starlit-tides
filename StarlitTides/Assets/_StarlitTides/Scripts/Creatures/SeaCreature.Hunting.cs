@@ -72,7 +72,14 @@ namespace StarlitTides
         static readonly int RimColorId = Shader.PropertyToID("_RimColor");
 
         const float MaxHuntSeconds = 40f;
+        // After a stun wears off the creature is wary: light can't stun it again for this long.
+        const float StunWarySeconds = 4f;
         const float SlapRadius = 3.2f;
+        // How far the boat has to move sideways to get clear of each attack (its body or ring, plus the
+        // boat's half-width): sizes the caution sign (AttackDirector.CautionWindow).
+        const float RamEscape = 2f, BowEscape = 2.1f, PodEscape = 1.8f, BreachEscape = 3f, LungeEscape = 3.6f;
+        // A bow rider's leap is solid from 75% of its 1.1 s flight.
+        const float BowLand = 0.83f;
 
         HuntStyle hunt;
         HuntStep step;
@@ -87,7 +94,7 @@ namespace StarlitTides
         bool aimLocked, hasToken, landed, tailSlap, slammed, firstPosition;
         AttackDirector.AimMode aimMode;
         float closestEdge;
-        float stunLeft;
+        float stunLeft, stunWaryUntil;
         Vector3 stunVelocity;
         bool droppedOrbs;
         float markTimer;
@@ -113,7 +120,9 @@ namespace StarlitTides
         bool netWarn;
 
         public bool IsHunting { get { return hunt != HuntStyle.None; } }
-        public override bool Stunnable { get { return true; } }
+        public override bool IsCreature { get { return true; } }
+        // Not while already stunned or leaving, nor while wary from the last stun.
+        public override bool Stunnable { get { return step != HuntStep.Flee && !IsStunned && Time.time >= stunWaryUntil; } }
         /// <summary>Hunting and stunned by light right now.</summary>
         public bool IsStunned { get { return hunt != HuntStyle.None && step == HuntStep.Stunned; } }
         public override bool IsThreatening
@@ -134,6 +143,7 @@ namespace StarlitTides
             warmth = 0f;
             netWarn = false;
             stunLeft = 0f;
+            stunWaryUntil = 0f;
 
             if (materialInstance != null && materialInstance.HasProperty(GlowColorId))
             {
@@ -237,10 +247,19 @@ namespace StarlitTides
         }
 
         // Anchored spots follow the boat's course for the first 60% of the warning, then hold.
-        void SlideAim(float t, float secondsToImpact, float dt)
+        // Also locks the moment the caution sign comes up ('signLeft' seconds before the hit): once the
+        // sign shows, the spot never moves again.
+        void SlideAim(float t, float secondsToImpact, float dt, float signLeft, float escape)
         {
-            if (t >= 0.6f) { aimLocked = true; return; }
+            if (t >= 0.6f || SignUp(signLeft, escape)) { aimLocked = true; return; }
             aim.x = Mathf.MoveTowards(aim.x, LeadX(secondsToImpact), 6f * dt);
+        }
+
+        /// <summary>True once the caution sign for a hit 'secondsLeft' away is showing: aims lock then.</summary>
+        static bool SignUp(float secondsLeft, float escape)
+        {
+            AttackDirector d = AttackDirector.Instance;
+            return d != null && secondsLeft <= d.CautionWindow(escape);
         }
 
         static float ClampLaneX(float x, float extra = 0f)
@@ -281,7 +300,7 @@ namespace StarlitTides
                 huntPos.z -= tide * 0.5f * dt;
                 targetDepth = Mathf.Min(RestDepth(), -0.5f); depthRate = 1f;
                 stunLeft -= dt;
-                if (stunLeft <= 0f) StartFlee();
+                if (stunLeft <= 0f) RecoverFromStun();
             }
             else if (step == HuntStep.Flee)
             {
@@ -435,7 +454,7 @@ namespace StarlitTides
                         if (tailSlap)
                         {
                             // The slap spot: ahead, where the boat is heading, carried toward it by the tide.
-                            float warn = Telegraph * 1.2f + 0.4f;
+                            float warn = Telegraph * 1.2f + 0.15f;
                             aim = new Vector3(LeadX(warn), 0f, b.z + 1.5f + tide * warn);
                             BeginAttempt(warn);
                         }
@@ -460,7 +479,7 @@ namespace StarlitTides
                             // Where a charge at full speed from here actually meets the boat.
                             AttackDirector director = AttackDirector.Instance;
                             aim = director != null ? director.Intercept(huntPos, RamSpeed(), windupTime - stepTime, aimMode) : b;
-                            if (t >= 0.8f) aimLocked = true;
+                            if (t >= 0.8f || SignUp(windupTime - stepTime + StrikeLead(), RamEscapeAlong(aim - huntPos))) aimLocked = true;
                         }
                         targetDepth = -bodyLength * 0.05f; depthRate = 1.5f;
                         // It starts the turn while still pacing the boat: half of the way round by the
@@ -474,7 +493,7 @@ namespace StarlitTides
                     {
                         // Tail slap: it swims under to the spot, then stands on its head with the tail up.
                         aim.z -= tide * dt;
-                        SlideAim(t, windupTime - stepTime + 0.25f, dt);
+                        SlideAim(t, windupTime - stepTime + 0.25f, dt, windupTime - stepTime + 0.25f, SlapRadius + 0.2f);
                         bool there = (huntPos - aim).sqrMagnitude < 1f;
                         if (!there) SwimToward(aim, 22f, tide, dt);
                         there = (huntPos - aim).sqrMagnitude < 1f;
@@ -482,7 +501,7 @@ namespace StarlitTides
                         targetDepth = there ? -bodyLength * 0.47f + 1.4f : -bodyLength * 0.3f; depthRate = 4f;
                         Mark(t, aim, SlapRadius, false);
                     }
-                    if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, t);
+                    if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, t, windupTime - stepTime + StrikeLead(), tailSlap ? SlapRadius + 0.2f : RamEscapeAlong(aim - huntPos));
                     if (stepTime >= windupTime)
                     {
                         StartStrike();
@@ -505,6 +524,8 @@ namespace StarlitTides
                         // really swimming through the water (its speed plus the tide it keeps pace with).
                         huntPos += strikeDir * strikeSpeed * dt;
                         solid = true;
+                        float run = RamRun(b, strikeDir);
+                        if (run > 0f && AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, 1f, run / strikeSpeed, RamEscapeAlong(strikeDir));
                         SteerSwim(RamWater(strikeDir, tide), dt, 420f, 1600f, true);
                         swimSpeed = RamWater(strikeDir, tide).magnitude;
                         if ((huntPos - strikeFrom).magnitude >= strikeLength) FinishAttempt(GameRandom.Encounter.Range(1.1f, 1.7f) * Haste);
@@ -515,6 +536,7 @@ namespace StarlitTides
                         huntPos = aim;
                         float s = Mathf.Clamp01(stepTime / 0.25f);
                         pitch = Mathf.Lerp(-70f, -10f, s);
+                        if (!slammed && AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, 1f, 0.25f - stepTime, SlapRadius + 0.2f);
                         targetDepth = -bodyLength * 0.2f; depthRate = 8f;
                         if (!slammed && s >= 1f)
                         {
@@ -539,6 +561,33 @@ namespace StarlitTides
         }
 
         float RamSpeed() { return 15f + 7f * Pressure; }
+
+        // Seconds from the end of the orca's windup to the hit: the ram's run to the spot, or the slap coming down.
+        float StrikeLead()
+        {
+            if (tailSlap) return 0.25f;
+            Vector3 d = aim - huntPos; d.y = 0f;
+            return RamRun(BoatPosition(), d) / RamSpeed();
+        }
+
+        // How far the ram's head still has to swim before the body reaches the boat: to the point on
+        // its line nearest the boat, less half the body (the head arrives first).
+        float RamRun(Vector3 boat, Vector3 dir)
+        {
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) return 0f;
+            Vector3 toBoat = boat - huntPos; toBoat.y = 0f;
+            return Mathf.Max(0f, Vector3.Dot(toBoat, dir.normalized) - bodyLength * 0.5f);
+        }
+
+        // Sideways distance to get off a ram's line: the body's half-width plus the boat's, more when the
+        // line comes in at a slant (a ram straight across the lane is left by speeding up or easing off).
+        static float RamEscapeAlong(Vector3 dir)
+        {
+            dir.y = 0f;
+            float along = dir.sqrMagnitude > 0.0001f ? Mathf.Abs(dir.normalized.z) : 1f;
+            return Mathf.Min(4.5f, RamEscape / Mathf.Max(0.45f, along));
+        }
 
         // ------------------------------------------------------------------ orca swimming
         //
@@ -729,9 +778,9 @@ namespace StarlitTides
                     else if (landed) { landed = false; Splash(huntPos, 0.7f); }
                     targetDepth = -0.05f; depthRate = 4f;
                     solid = height < safeHeight;
-                    // Mark where this leap comes down, a leap ahead (the next danger spot).
+                    // Mark where this leap comes down (between leaps: where the next one will), the next danger spot.
                     Vector3 vel = new Vector3(strikeDir.x * passSpeed, 0f, -tide * (1f - passHold));
-                    float toLanding = lt >= 0f && lt <= 1f ? (1f - lt) * PorpoiseLeap : 0f;
+                    float toLanding = lt >= 0f && lt <= 1f ? (1f - lt) * PorpoiseLeap : Mathf.Max(0f, nextLeap - Time.time) + PorpoiseLeap;
                     Vector3 landing = huntPos + vel * toLanding;
                     markTimer -= dt;
                     if (markTimer <= 0f && OceanController.Instance != null)
@@ -739,7 +788,7 @@ namespace StarlitTides
                         markTimer = 0.15f;
                         OceanController.Instance.AddRipple(new Vector3(landing.x, OceanController.Instance.GetWaterHeight(landing), landing.z), 1.6f, 2.2f, 0.4f);
                     }
-                    if (AttackDirector.Instance != null && Mathf.Abs(landing.z - b.z) < 12f) AttackDirector.Instance.Warn(landing, 0.7f);
+                    if (AttackDirector.Instance != null && Mathf.Abs(landing.z - b.z) < 12f) AttackDirector.Instance.Warn(landing, 0.7f, toLanding, PodEscape);
                     // Out the far side of the lane: the pass is over.
                     float edge = PlayArea.ObstacleHalfWidth + 7f;
                     if (strikeDir.x * huntPos.x > edge || huntPos.z < b.z - 6f) FinishAttempt(1.2f * Haste);
@@ -776,7 +825,7 @@ namespace StarlitTides
                     height = Mathf.Max(0f, Mathf.Sin(huntTime * 2.4f + Seed)) * 0.5f;
                     if (stepTime > rideTime && TryToken(playing))
                     {
-                        BeginAttempt(Telegraph * 1.6f);
+                        BeginAttempt(Telegraph * 1.3f);
                         if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.DolphinCall, huntPos, 0.6f);
                     }
                     break;
@@ -788,11 +837,11 @@ namespace StarlitTides
                     if (!aimLocked)
                     {
                         aim = new Vector3(LeadX(windupTime - stepTime + 1.1f), 0f, b.z + 1f + tide * 1.1f);
-                        if (t >= 0.6f) aimLocked = true;
+                        if (t >= 0.6f || SignUp(windupTime - stepTime + BowLand, BowEscape)) aimLocked = true;
                     }
                     else aim.z = b.z + 1f + tide * 1.1f;   // stays a leap ahead until it jumps
                     Mark(t, aim, 1.6f, false);
-                    if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, t);
+                    if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, t, windupTime - stepTime + BowLand, BowEscape);
                     if (stepTime >= windupTime) StartStrike();
                     break;
                 }
@@ -801,6 +850,7 @@ namespace StarlitTides
                     // The leap: from beside the boat to the marked spot, which the tide brings to the boat.
                     aim.z -= tide * dt;
                     float lt = stepTime / 1.1f;
+                    if (stepTime < BowLand && AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, 1f, BowLand - stepTime, BowEscape);
                     if (lt <= 1f)
                     {
                         huntPos = Vector3.Lerp(strikeFrom, aim, lt);
@@ -857,7 +907,7 @@ namespace StarlitTides
                     // spot: the bubbles boil there and it comes straight up. Commit to a move once they boil.
                     float t = Mathf.Clamp01(stepTime / windupTime);
                     warmth = t;
-                    if (stepTime < TurtleChase)
+                    if (stepTime < TurtleChase && !SignUp(windupTime - stepTime + 0.1f, TurtleReach + 0.2f))
                     {
                         float left = windupTime - stepTime;
                         Vector3 want = new Vector3(LeadX(left), 0f, b.z + 1.4f);
@@ -873,7 +923,7 @@ namespace StarlitTides
                         targetDepth = -0.9f; depthRate = 2f;
                         Mark(t, aim, TurtleReach + 0.4f, false);
                     }
-                    if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, t);
+                    if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, t, windupTime - stepTime + 0.1f, TurtleReach + 0.2f);
                     if (stepTime >= windupTime)
                     {
                         StartStrike();
@@ -898,7 +948,7 @@ namespace StarlitTides
 
         // ------------------------------------------------------------------ mantas: breach and belly-flop
 
-        float BreachWarn { get { return Telegraph * 1.2f + 0.35f; } }
+        float BreachWarn { get { return Telegraph * 1.2f + 0.15f; } }
         const float BreachLeap = 1.3f;
 
         void TickBreacher(float dt, float tide, bool playing, ref bool solid, ref float pitch, ref float roll, ref float height)
@@ -932,12 +982,12 @@ namespace StarlitTides
                     float t = Mathf.Clamp01(stepTime / windupTime);
                     warmth = t;
                     aim.z -= tide * dt;
-                    SlideAim(t, windupTime - stepTime + BreachLeap, dt);
+                    SlideAim(t, windupTime - stepTime + BreachLeap, dt, windupTime - stepTime + BreachLeap * 0.75f, BreachEscape);
                     huntPos.x = Mathf.MoveTowards(huntPos.x, aim.x, 8f * dt);
                     huntPos.z = aim.z;
                     targetDepth = -0.35f; depthRate = 1.5f;
                     Mark(t, aim, 3.4f, false);
-                    if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, t);
+                    if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, t, windupTime - stepTime + BreachLeap * 0.75f, BreachEscape);
                     if (stepTime >= windupTime) { StartStrike(); huntPos.x = aim.x; Splash(huntPos, 0.9f); }
                     break;
                 }
@@ -947,6 +997,7 @@ namespace StarlitTides
                     aim.z -= tide * dt;
                     huntPos = aim;
                     float lt = stepTime / BreachLeap;
+                    if (lt < 0.75f && AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, 1f, BreachLeap * 0.75f - stepTime, BreachEscape);
                     if (lt <= 1f)
                     {
                         height = 4f * 4f * lt * (1f - lt);
@@ -999,6 +1050,25 @@ namespace StarlitTides
             hasToken = false;
         }
 
+        public override void SendAway(Vector3 from)
+        {
+            attemptsLeft = 0;
+            stunWaryUntil = 0f;
+            if (!IsStunned) Stun(1.5f, from);   // already stunned: it leaves when the stun ends
+        }
+
+        // A stun costs the creature the attempt it was on; with attempts left it shakes it off and
+        // comes back for another, so light buys time but dodging is what ends a hunt.
+        void RecoverFromStun()
+        {
+            attemptsLeft--;
+            attemptsMade++;
+            stunWaryUntil = Time.time + StunWarySeconds;
+            if (attemptsLeft <= 0 || hunt == HuntStyle.BowRider || huntTime > MaxHuntSeconds * 0.75f) { StartFlee(); return; }
+            regroupTime = 1.6f * Haste;
+            SetStep(HuntStep.Regroup);
+        }
+
         void StartFlee()
         {
             ReleaseToken();
@@ -1010,7 +1080,7 @@ namespace StarlitTides
 
         public override void Stun(float seconds, Vector3 from)
         {
-            if (!isActiveAndEnabled || step == HuntStep.Flee) return;
+            if (!isActiveAndEnabled || !Stunnable) return;
             if (hunt == HuntStyle.None)
             {
                 // Not hunting (a lunging humpback, a crossing creature): take over its movement for the stun.
@@ -1061,7 +1131,7 @@ namespace StarlitTides
             float t = Mathf.Clamp01(phaseTime / Mathf.Max(0.1f, ringTime));
             warmth = t;
             // The net follows your course for the first 60% of the warning, then settles.
-            if (t < 0.6f) position.x = Mathf.MoveTowards(position.x, LeadX(ringTime - phaseTime + 0.2f), 7f * dt);
+            if (t < 0.6f && !SignUp(ringTime - phaseTime + 0.15f, LungeEscape)) position.x = Mathf.MoveTowards(position.x, LeadX(ringTime - phaseTime + 0.2f), 7f * dt);
             // The whale rises under it during the last part, so it breaks the surface the moment the warning ends.
             if (t > 0.55f) { targetDepth = -bodyLength * 0.6f; depthRate = bodyLength * 0.8f; }
             markTimer -= dt;
@@ -1071,7 +1141,7 @@ namespace StarlitTides
                 markTimer = t > 0.65f ? 0.1f : 0.2f;
                 ocean.AddRipple(new Vector3(position.x, ocean.GetWaterHeight(position), position.z), t > 0.65f ? 4.4f : 3.8f, 1.4f + 2f * t, 0.35f);
             }
-            if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(new Vector3(position.x, 0f, position.z), t);
+            if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(new Vector3(position.x, 0f, position.z), t, ringTime - phaseTime + 0.15f, LungeEscape);
         }
     }
 }

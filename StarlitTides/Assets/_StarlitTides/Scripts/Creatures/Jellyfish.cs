@@ -90,7 +90,8 @@ namespace StarlitTides
             baseFloat = floatOffset;
         }
 
-        public override bool Stunnable { get { return true; } }
+        public override bool IsCreature { get { return true; } }
+        public override bool Stunnable { get { return !stunned; } }
         public override bool IsThreatening { get { return charging; } }
 
         protected override void OnSpawned()
@@ -261,7 +262,9 @@ namespace StarlitTides
                     charge += dt;
                     float t = Mathf.Clamp01(charge / chargeTime);
                     SetBellWarmth(t);
-                    if (t < 0.75f && director != null) aim = director.Intercept(pos, dartSpeed, chargeTime - charge, aimMode);
+                    // The aim follows the boat until the caution sign comes up, then holds.
+                    float signLeft = chargeTime - charge + new Vector2(aim.x - pos.x, aim.z - pos.z).magnitude / Mathf.Max(1f, dartSpeed);
+                    if (t < 0.75f && director != null && signLeft > director.CautionWindow(StingRadius + 0.2f)) aim = director.Intercept(pos, dartSpeed, chargeTime - charge, aimMode);
                     aim.y = 0f;
                     markTimer -= dt;
                     if (markTimer <= 0f)
@@ -271,7 +274,7 @@ namespace StarlitTides
                         Ripple(Vector3.Lerp(pos, aim, 0.5f), 1f, 0.8f + 1.6f * t, 0.3f);
                         Ripple(aim, StingRadius * (0.7f + 0.4f * t), 1f + 2f * t, 0.3f);
                     }
-                    if (director != null) director.Warn(aim, t);
+                    if (director != null) director.Warn(aim, t, signLeft, StingRadius + 0.2f);
                     if (!playing) { step = Step.Idle; EndAttack(false); break; }
                     if (charge >= chargeTime)
                     {
@@ -288,6 +291,8 @@ namespace StarlitTides
                     // The dart: a straight jet, stinging anything it brushes, and a pulse at the end.
                     extraDrift = dartDir * dartSpeed + new Vector3(0f, 0f, Tide);
                     SetBellWarmth(1f);
+                    // A long dart is still coming: keep the caution sign up over the spot until it lands.
+                    if (AttackDirector.Instance != null && dartLeft > 0.25f) AttackDirector.Instance.Warn(aim, 1f, dartLeft - 0.25f, StingRadius + 0.2f);
                     StingAt(pos, pos, StingRadius * 0.7f, boat);
                     dartLeft -= dt;
                     if (dartLeft <= 0f)
@@ -348,7 +353,7 @@ namespace StarlitTides
                     float t = Mathf.Clamp01(charge / chargeTime);
                     SetBellWarmth(t);
                     // The line it will strike along slides after you for 60% of the warning, then locks.
-                    if (t < 0.6f && director != null)
+                    if (t < 0.6f && director != null && chargeTime - charge > director.CautionWindow(LashWidth + 0.5f))
                     {
                         Vector3 want = LashLine(pos, b, director.Aim(chargeTime - charge, aimMode).x);
                         lashEnd = Vector3.MoveTowards(lashEnd, want, 9f * dt);
@@ -362,7 +367,7 @@ namespace StarlitTides
                         markTimer = t > 0.65f ? 0.1f : 0.16f;
                         for (float f = 0.15f; f <= 1.001f; f += 0.17f) Ripple(Vector3.Lerp(pos, end, f), 1.1f, 0.9f + 1.8f * t, 0.3f);
                     }
-                    if (director != null) director.Warn(new Vector3(Mathf.Lerp(pos.x, end.x, dz / Mathf.Max(1f, pos.z - end.z)), 0f, b.z), t);
+                    if (director != null) director.Warn(new Vector3(Mathf.Lerp(pos.x, end.x, dz / Mathf.Max(1f, pos.z - end.z)), 0f, b.z), t, chargeTime - charge, LashWidth + 0.5f);
                     if (!playing) { step = Step.Idle; EndAttack(false); attackCooldown = 1f; break; }
                     if (charge >= chargeTime) { step = Step.Strike; charge = 0f; for (float f = 0.1f; f <= 1.001f; f += 0.1f) Ripple(Vector3.Lerp(pos, end, f), 1.6f, 3f, 0.5f); }
                     break;

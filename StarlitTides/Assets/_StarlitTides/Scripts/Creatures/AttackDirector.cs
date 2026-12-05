@@ -15,8 +15,11 @@
 //     keep circling until a token frees up, so a crowd stays readable.
 //   - Strike spacing: two strikes never start within a fraction of a second of
 //     each other, so their warnings don't overlap.
-//   - Warning time: how long a strike is telegraphed (1.3 s at the start,
-//     0.45 s by the end of Aurora Deep).
+//   - Warning time: how long a strike is telegraphed (0.8 s at the start,
+//     0.4 s by the end of Aurora Deep). Kept short on purpose: Night Eyes
+//     is what buys more time. The on-screen caution sign is sized per attack:
+//     the time to react and steer clear of that attack's danger area, x1.3
+//     at the start to x1.05 at the end (CautionWindow).
 //   - Damage: creature hits cost more light as Heat rises (x1 at the start,
 //     x1.6 by the end of Aurora Deep, more on later voyages).
 //   - Targeting: a model of how the boat is moving and how this player dodges.
@@ -61,9 +64,13 @@ namespace StarlitTides
         public int[] strikesPerHunter = { 1, 2, 2, 3, 3, 4 };
         [Header("From the start (x) to the end of Aurora Deep (y)")]
         [Tooltip("Warning time.")]
-        public Vector2 telegraph = new Vector2(1.3f, 0.45f);
+        public Vector2 telegraph = new Vector2(0.8f, 0.4f);
         [Tooltip("Warnings never get shorter than this, however late the voyage.")]
-        public float minTelegraph = 0.4f;
+        public float minTelegraph = 0.34f;
+        [Tooltip("Seconds a player needs to see the caution sign and start steering.")]
+        public float reactionTime = 0.3f;
+        [Tooltip("The caution sign shows for the bare time it takes to react and steer clear of that attack, times this: start (x) to the end of Aurora Deep (y). Night Eyes stretches it.")]
+        public Vector2 cautionSlack = new Vector2(1.3f, 1.05f);
 
         [Header("Fairness")]
         [Tooltip("Seconds between the starts of two strikes.")]
@@ -180,11 +187,33 @@ namespace StarlitTides
 
         // ------------------------------------------------------------------ tokens
 
+        // Siren Song: lulled creatures may not start a strike until the lull ends.
+        static readonly Dictionary<MonoBehaviour, float> lulled = new Dictionary<MonoBehaviour, float>();
+
+        /// <summary>Stops a creature from starting any strike for 'seconds' (a strike already under way goes on).</summary>
+        public static void Lull(MonoBehaviour who, float seconds)
+        {
+            if (who == null) return;
+            float until;
+            lulled.TryGetValue(who, out until);
+            lulled[who] = Mathf.Max(until, Time.time + seconds);
+        }
+
+        public static bool IsLulled(MonoBehaviour who)
+        {
+            float until;
+            if (who == null || !lulled.TryGetValue(who, out until)) return false;
+            if (Time.time < until) return true;
+            lulled.Remove(who);
+            return false;
+        }
+
         /// <summary>Asks to start a strike. True = go (the token is held until EndStrike).</summary>
         public bool TryBeginStrike(MonoBehaviour who)
         {
             holders.RemoveAll(h => h == null || !h.isActiveAndEnabled);
             if (holders.Contains(who)) return true;
+            if (IsLulled(who)) return false;
             if (holders.Count >= MaxStrikers) return false;
             if (Time.time - lastGrant < strikeSpacing) return false;
             holders.Add(who);
@@ -335,6 +364,32 @@ namespace StarlitTides
         public void Warn(Vector3 position, float urgency)
         {
             warnings.Add(new Warning { position = position, urgency = Mathf.Clamp01(urgency) });
+        }
+
+        /// <summary>Seconds before impact that the caution sign appears for an attack the boat has to move
+        /// 'escape' metres sideways to get clear of: just enough to react and steer out at full speed,
+        /// with a little slack early on and almost none late (Night Eyes widens it). Creatures show
+        /// their intent earlier with their own body language; the sign is the last call.</summary>
+        public float CautionWindow(float escape)
+        {
+            BoatController boat = BoatController.Instance;
+            float speed = boat != null ? Mathf.Max(1f, boat.lateralSpeed) : 12.5f;
+            // React, about 0.15 s to get up to steering speed, then cross the danger.
+            float need = reactionTime + 0.15f + Mathf.Max(0f, escape) / speed;
+            return need * Mathf.Lerp(cautionSlack.x, cautionSlack.y, Heat) * Mathf.Pow(0.95f, Loop) * RunModifiers.TelegraphMul;
+        }
+
+        /// <summary>For tests: the last caution window shown, and the escape distance it was sized for.</summary>
+        public static System.Action<Vector3, float, float, float> OnCaution;
+
+        /// <summary>A strike lands at 'position' in 'secondsLeft', and the boat must move 'escape' metres to
+        /// get clear: the caution sign shows only inside CautionWindow(escape), its ring closing over it.</summary>
+        public void Warn(Vector3 position, float urgency, float secondsLeft, float escape)
+        {
+            float w = CautionWindow(escape);
+            if (secondsLeft > w) return;
+            if (OnCaution != null) OnCaution(position, secondsLeft, w, escape);
+            Warn(position, Mathf.Max(urgency, 1f - Mathf.Max(0f, secondsLeft) / w));
         }
 
         /// <summary>Called by ThreatIndicators once it has drawn this frame's warnings.</summary>

@@ -89,12 +89,19 @@ namespace StarlitTides
         /// <summary>True while it is winding up or making an attack (abilities aim for these first).</summary>
         public virtual bool IsThreatening { get { return false; } }
 
-        /// <summary>True for creatures that light can stun (SeaCreature, Jellyfish); rocks and logs can't be.</summary>
+        /// <summary>True for creatures (SeaCreature, Jellyfish); rocks and logs are not.</summary>
+        public virtual bool IsCreature { get { return Stunnable; } }
+
+        /// <summary>True while light can stun it right now (a creature that isn't already stunned,
+        /// leaving, or wary from its last stun); rocks and logs never can be.</summary>
         public virtual bool Stunnable { get { return false; } }
 
         /// <summary>A burst of light stuns the creature for 'seconds', pushing it away from 'from'.
-        /// It stops attacking, drops a few orbs and leaves.</summary>
+        /// It stops attacking and drops a few orbs; a hunter with attempts left comes back afterwards.</summary>
         public virtual void Stun(float seconds, Vector3 from) { }
+
+        /// <summary>Scripted calm (a boss ending): stun it and make sure it leaves afterwards.</summary>
+        public virtual void SendAway(Vector3 from) { Stun(1.5f, from); }
 
         /// <summary>The hit was blocked (Bubble Shield): it counts as spent, without the crash effects.</summary>
         public void MarkBlocked()

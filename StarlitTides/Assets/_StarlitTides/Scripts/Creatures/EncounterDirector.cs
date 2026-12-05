@@ -429,7 +429,7 @@ namespace StarlitTides
             foreach (DriftingObject thing in DriftingObject.Active)
             {
                 Obstacle o = thing as Obstacle;
-                if (o == null || o.Stunnable) continue;   // rocks and logs only
+                if (o == null || o.IsCreature) continue;   // rocks and logs only
                 Vector3 p = o.transform.position;
                 if (p.z < bz || p.z > bz + 30f) continue;
                 float d = Mathf.Abs(p.x - bx) + (p.z - bz) * 0.3f;

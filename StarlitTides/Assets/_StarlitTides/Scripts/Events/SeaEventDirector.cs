@@ -390,7 +390,7 @@ namespace StarlitTides
             {
                 if (live != null && !live()) yield break;
                 at.z -= Tide * Time.deltaTime;
-                if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(at, (Time.time - start) / warn);
+                if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(at, (Time.time - start) / warn, warn - (Time.time - start), radius + 0.2f);
                 yield return null;
             }
             GameManager game = GameManager.Instance;
