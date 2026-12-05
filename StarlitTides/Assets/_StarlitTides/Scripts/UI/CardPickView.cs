@@ -2,12 +2,24 @@
 //
 // Each card is a small tarot-like plate: a painting of what it does at the
 // top (UiKit.CardArt), its kind on a badge, its rank as gems on the edge of
-// the picture, the name, an ornament, and what it does. The frame colour says
-// what kind of card it is:
+// the picture, the name, an ornament, and what it does. The frame says how
+// rare (and how strong) the card is, in five ways at once, so it reads even
+// without colour:
 //
-//   blessing   gold         ability    moonlit silver-blue
-//   evolution  bright gold, with light running over the picture
-//   bargain    crimson      gift       sea green      route   its own colour
+//   Common     silver frame, round gem, plain
+//   Uncommon   sea-green frame with an inner line, leaf gem
+//   Rare       tide-blue frame, diamond gem, light sweeps over the picture
+//   Legendary  gold frame, star gem, faster sweep, rising motes, a glow
+//   Mythic     aurora frame that shifts colour, crescent gem, motes, glow
+//
+// The rarity's name sits on a ribbon at the top. Bargains keep a crimson body
+// and badge; routes keep their own colour. Cards are dealt from Common to
+// Mythic, and before they land a beam in the colour of the best card on offer
+// rises behind them (with a chime for Legendary and Mythic).
+//
+// Replacing: when a new card's slots are full, OpenReplace shows the cards you
+// hold in that group (with their ranks) to pick the one it replaces; Escape,
+// Backspace, the gamepad's B or the Back button return to the offer.
 //
 // Built in code at runtime on its own overlay canvas. Works with the mouse
 // (hover and click), the keyboard (arrows + Enter, or 1 / 2 / 3) and a gamepad
@@ -33,14 +45,11 @@ namespace StarlitTides
         [Tooltip("Real seconds the chosen card is shown before the screen closes.")]
         public float chooseTime = 0.42f;
 
-        const float CardW = 372f, CardH = 576f, ArtW = 348f, ArtH = 244f, Inset = 12f, Spacing = 410f;
+        const float CardW = 372f, CardH = 576f, ArtW = 348f, ArtH = 244f, Inset = 12f, Spacing = 410f, TightSpacing = 330f, TightScale = 0.82f;
+        const int MaxSlots = 5, MoteCount = 5;
 
-        static readonly Color AbilityTone = new Color(0.62f, 0.9f, 1f);
         static readonly Color BargainTone = new Color(1f, 0.42f, 0.52f);
-        static readonly Color GiftTone = new Color(0.45f, 1f, 0.85f);
-        static readonly Color EvolutionTone = new Color(1f, 0.86f, 0.42f);
         static readonly Color BargainBody = new Color(0.075f, 0.03f, 0.055f, 1f);
-        static readonly Color EvolutionBody = new Color(0.065f, 0.055f, 0.045f, 1f);
 
         class Slot
         {
@@ -52,6 +61,10 @@ namespace StarlitTides
             public RawImage picture;
             public TextMeshProUGUI title, tag, description, note, key, fallbackGlyph;
             public Image[] pips;
+            public Image[] motes;
+            public RectTransform ribbon;
+            public Image ribbonBack, ribbonGemL, ribbonGemR;
+            public TextMeshProUGUI ribbonText;
             public Color tone;
             public float lift;
             public Card card;
@@ -60,11 +73,17 @@ namespace StarlitTides
         Canvas canvas;
         CanvasGroup screen;
         TextMeshProUGUI heading, subheading, hint;
-        Image spot, ornamentL, ornamentR, gemL, gemR;
+        Image spot, beam, ornamentL, ornamentR, gemL, gemR;
+        Button backButton;
         readonly List<Slot> slots = new List<Slot>();
 
         Action<Card> onChosen;
-        bool open, unlocked;
+        Action onBack;
+        bool open, unlocked, replacing;
+        int pickLevel = 1, shownCount;
+        float cardScale = 1f;
+        Color beamColor;
+        float beamStrength;
         float openedAt;
         int chosen = -1;
         float chosenAt;
@@ -86,14 +105,31 @@ namespace StarlitTides
 
         public void Open(List<Card> cards, int level, Action<Card> done)
         {
-            Open(cards, "LEVEL " + level, null, done);
+            pickLevel = level;
+            bool full = false;
+            foreach (Card c in cards) if (RunCards.NeedsReplace(c, level) != null) full = true;
+            Open(cards, "LEVEL " + level, full ? "Slots full: a new card replaces one you hold, upgrades don't" : null, done);
         }
 
         /// <summary>Opens with a custom heading; a null subheading is worked out from the cards.</summary>
         public void Open(List<Card> cards, string title, string sub, Action<Card> done)
         {
+            OpenInternal(cards, title, sub, done, false, null);
+        }
+
+        /// <summary>Asks which held card 'incoming' replaces. 'back' returns to the offer.</summary>
+        public void OpenReplace(Card incoming, List<Card> held, Action<Card> replace, Action back)
+        {
+            string group = incoming.kind == CardKind.Ability ? "AN ABILITY" : "A BLESSING";
+            OpenInternal(held, "REPLACE " + group, incoming.name + " takes the place of the card you choose, at rank 1", replace, true, back);
+        }
+
+        void OpenInternal(List<Card> cards, string title, string sub, Action<Card> done, bool replace, Action back)
+        {
             if (canvas == null) Build();
             onChosen = done;
+            onBack = back;
+            replacing = replace;
             heading.text = title;
             bool anyBargain = false, anyEvolution = false;
             for (int i = 0; i < slots.Count; i++)
@@ -106,8 +142,22 @@ namespace StarlitTides
                 if (cards[i].kind == CardKind.Bargain) anyBargain = true;
                 if (cards[i].kind == CardKind.Evolution) anyEvolution = true;
             }
-            subheading.text = sub != null ? sub : anyEvolution ? "An ability is ready to evolve" : anyBargain ? "Choose a blessing, or strike a bargain" : "Choose a blessing";
+            subheading.text = sub != null ? sub : anyEvolution ? "An ability is ready to evolve" : anyBargain ? "Choose a card, or strike a bargain" : "Choose a card";
             Layout(cards.Count);
+
+            // The beam behind the cards takes the colour of the best card on offer.
+            Rarity best = Rarity.Common;
+            bool anyRoute = false;
+            foreach (Card c in cards) { if (c.rarity > best) best = c.rarity; if (c.kind == CardKind.Route) anyRoute = true; }
+            beamColor = Rarities.Color(best);
+            beamStrength = replace || anyRoute ? 0f : best >= Rarity.Legendary ? 1f : best == Rarity.Rare ? 0.45f : 0.15f;
+            spotColor = replace || anyRoute ? new Color(0.5f, 0.7f, 1f) : beamColor;
+            if (!replace && !anyRoute && best >= Rarity.Legendary && AudioManager.Instance != null)
+                AudioManager.Instance.PlaySfx(AudioManager.Instance.zoneChime, 0.45f, best == Rarity.Mythic ? 0.75f : 1.2f);
+            hint.text = replace
+                ? "<color=#FFD27A>1 - " + cards.Count + "</color>   replace        <color=#FFD27A>ESC</color>   back"
+                : "<color=#FFD27A>1 - " + cards.Count + "</color>   choose        <color=#FFD27A>ARROWS</color>   browse        <color=#FFD27A>ENTER</color>   take";
+            backButton.gameObject.SetActive(replace);
 
             // Space the ornaments to the heading's width.
             float half = heading.GetPreferredValues(title).x * 0.5f + 40f;
@@ -135,6 +185,15 @@ namespace StarlitTides
             chosenAt = Time.unscaledTime;
             screen.interactable = false;
             if (AudioManager.Instance != null) AudioManager.Instance.PlayClick();
+        }
+
+        void Back()
+        {
+            if (!open || !replacing || chosen >= 0) return;
+            Action back = onBack;
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayClick();
+            Close();
+            if (back != null) back();
         }
 
         void Close()
@@ -169,7 +228,12 @@ namespace StarlitTides
                     if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) Choose(0);
                     else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) Choose(1);
                     else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) Choose(2);
+                    else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) Choose(3);
+                    else if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) Choose(4);
+                    else if (replacing && (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame)) { Back(); return; }
                 }
+                Gamepad pad = Gamepad.current;
+                if (replacing && pad != null && pad.buttonEast.wasPressedThisFrame) { Back(); return; }
                 // Keep something selected for keyboard / gamepad players.
                 EventSystem es = EventSystem.current;
                 if (es != null && es.currentSelectedGameObject == null && slots.Count > 0) es.SetSelectedGameObject(slots[0].button.gameObject);
@@ -182,7 +246,10 @@ namespace StarlitTides
                 Slot s = slots[i];
                 if (s.card == null) continue;
                 bool lit = chosen < 0 ? unlocked && s.view.Highlighted : i == chosen;
-                if (lit) wantSpot = s.card.color;
+                if (lit) wantSpot = s.card.kind == CardKind.Route ? s.card.color : s.tone;
+                bool route = s.card.kind == CardKind.Route;
+                Rarity rarity = s.card.rarity;
+                if (!route && rarity == Rarity.Mythic) s.tone = Rarities.Aurora(now, i * 1.3f);
 
                 // Deal in one after another: rise, fade and settle with a little overshoot.
                 float t = Mathf.Clamp01((age - 0.06f - i * 0.08f) / 0.42f);
@@ -190,8 +257,8 @@ namespace StarlitTides
                 s.lift = Mathf.MoveTowards(s.lift, lit ? 1f : 0f, dt * 6f);
                 float lift = UiKit.EaseOut(s.lift);
                 float bob = Mathf.Sin(now * 1.3f + i * 1.7f) * 3f;
-                float y = -12f + (1f - appear) * -90f + lift * 18f + bob;
-                float scale = Mathf.Lerp(0.92f, 1f, appear) * (1f + 0.035f * lift);
+                float y = -26f + (1f - appear) * -90f + lift * 18f + bob;
+                float scale = Mathf.Lerp(0.92f, 1f, appear) * (1f + 0.035f * lift) * cardScale;
                 float alpha = Mathf.Clamp01(t * 2.2f);
                 if (chosen >= 0)
                 {
@@ -205,24 +272,34 @@ namespace StarlitTides
                 // Frame and aura brighten on the card under the cursor.
                 float pulse = 0.5f + 0.5f * Mathf.Sin(now * 2.4f + i);
                 s.frame.color = UiKit.Alpha(Color.Lerp(s.tone, Color.white, 0.15f * lift), Mathf.Lerp(0.55f, 1f, lift));
-                s.frameInner.color = UiKit.Alpha(s.tone, Mathf.Lerp(0.12f, 0.28f, lift));
-                s.aura.color = UiKit.Alpha(s.card.color, Mathf.Lerp(0.0f, 0.42f, lift) + 0.05f * pulse);
+                s.frameInner.color = UiKit.Alpha(s.tone, Mathf.Lerp(rarity >= Rarity.Rare ? 0.3f : 0.18f, 0.45f, lift));
+                float auraBase = route ? 0f : rarity >= Rarity.Legendary ? 0.16f : rarity == Rarity.Rare ? 0.06f : 0f;
+                s.aura.color = UiKit.Alpha(route ? s.card.color : s.tone, auraBase + Mathf.Lerp(0.0f, 0.42f, lift) + 0.05f * pulse);
+                if (!route)
+                {
+                    s.ribbonText.color = Color.Lerp(s.tone, Color.white, 0.2f);
+                    s.ribbonGemL.color = s.ribbonGemR.color = s.tone;
+                    s.ribbonBack.color = Color.Lerp(new Color(0.02f, 0.03f, 0.08f, 0.95f), UiKit.Alpha(s.tone, 0.95f), 0.18f);
+                    s.divider.color = UiKit.Alpha(s.tone, 0.55f);
+                    s.dividerGem.color = s.tone;
+                }
+                AnimateMotes(s, now, i, !route && rarity >= Rarity.Legendary);
                 s.crestGlow.color = UiKit.Alpha(s.tone, 0.2f + 0.3f * lift + 0.1f * pulse);
                 s.artEdge.color = UiKit.Alpha(s.tone, Mathf.Lerp(0.25f, 0.6f, lift));
                 s.keyRing.color = UiKit.Alpha(s.tone, Mathf.Lerp(0.35f, 0.9f, lift));
                 s.dimmer.color = UiKit.Alpha(Color.black, unlocked && chosen < 0 ? 0.22f * (1f - lift) : 0f);
                 if (s.artFallbackGlow.enabled) s.artFallbackGlow.color = UiKit.Alpha(s.card.color, 0.5f + 0.2f * pulse);
 
-                // Light runs over the picture: always on evolutions, once on hover for the rest.
-                bool evo = s.card.kind == CardKind.Evolution;
-                float period = evo ? 2.6f : 3.4f;
+                // Light runs over the picture: always on Rare and better (faster the rarer), on hover for the rest.
+                bool sweeps = !route && rarity >= Rarity.Rare;
+                float period = rarity == Rarity.Mythic ? 2.6f : rarity == Rarity.Legendary ? 3.4f : 5f;
                 float sweep = ((now + i * 0.7f) % period) / 1.1f;
-                bool running = (evo || lit) && sweep <= 1f;
+                bool running = (sweeps || lit) && sweep <= 1f;
                 s.shine.enabled = running;
                 if (running)
                 {
                     s.shine.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-ArtW * 0.9f, ArtW * 0.9f, sweep), 0f);
-                    s.shine.color = UiKit.Alpha(Color.white, (evo ? 0.16f : 0.1f) * Mathf.Sin(sweep * Mathf.PI));
+                    s.shine.color = UiKit.Alpha(Color.white, (rarity >= Rarity.Legendary ? 0.17f : 0.11f) * Mathf.Sin(sweep * Mathf.PI));
                 }
 
                 float flash = i == chosen ? Mathf.Clamp01(1f - pick * 1.6f) : 0f;
@@ -231,6 +308,12 @@ namespace StarlitTides
 
             spotColor = Color.Lerp(spotColor, wantSpot, 1f - Mathf.Exp(-dt * 5f));
             spot.color = UiKit.Alpha(spotColor, 0.16f);
+
+            // The beam rises fast as the screen opens, then settles to a soft column.
+            float rise = Mathf.Clamp01(age / 0.35f);
+            float settle = Mathf.Lerp(1f, 0.35f, Mathf.Clamp01((age - 0.35f) / 0.8f));
+            beam.color = UiKit.Alpha(beamColor, 0.55f * beamStrength * rise * settle * (1f - pick));
+            beam.rectTransform.sizeDelta = new Vector2(Mathf.Lerp(340f, 760f, 1f - settle) * (0.5f + 0.5f * rise), 1700f * UiKit.EaseOut(rise));
 
             if (chosen >= 0 && pick >= 1f)
             {
@@ -245,14 +328,23 @@ namespace StarlitTides
 
         static Color ToneOf(Card card)
         {
-            switch (card.kind)
+            if (card.kind == CardKind.Route) return Color.Lerp(card.color, Color.white, 0.2f);
+            return card.RarityColor;
+        }
+
+        void AnimateMotes(Slot s, float now, int index, bool on)
+        {
+            for (int m = 0; m < s.motes.Length; m++)
             {
-                case CardKind.Ability: return AbilityTone;
-                case CardKind.Bargain: return BargainTone;
-                case CardKind.Gift: return GiftTone;
-                case CardKind.Evolution: return EvolutionTone;
-                case CardKind.Route: return Color.Lerp(card.color, Color.white, 0.2f);
-                default: return UiKit.Gold;
+                Image mote = s.motes[m];
+                mote.enabled = on;
+                if (!on) continue;
+                float k = Mathf.Repeat(now * 0.32f + m * 0.21f + index * 0.37f, 1f);
+                float x = (Mathf.Repeat(m * 0.618f + index * 0.29f, 1f) - 0.5f) * ArtW * 0.85f + Mathf.Sin(now * 1.7f + m) * 8f;
+                mote.rectTransform.anchoredPosition = new Vector2(x, -Inset - ArtH + 20f + k * (ArtH - 30f));
+                float size = 9f + 6f * Mathf.Repeat(m * 0.37f, 1f);
+                mote.rectTransform.sizeDelta = new Vector2(size, size);
+                mote.color = UiKit.Alpha(Color.Lerp(s.tone, Color.white, 0.4f), Mathf.Sin(k * Mathf.PI) * 0.85f);
             }
         }
 
@@ -261,7 +353,9 @@ namespace StarlitTides
             s.card = card;
             s.tone = ToneOf(card);
             s.lift = 0f;
-            int rank = RunCards.Rank(card) + 1;   // the rank this pick would give
+            bool route = card.kind == CardKind.Route;
+            int held = RunCards.Rank(card);
+            int rank = replacing ? Mathf.Max(1, held) : held + 1;   // the rank this pick would give (or, replacing, the rank held)
 
             // The painting (or, if a card has none, its letters in a glow).
             Texture2D art = UiKit.CardArt(card);
@@ -272,7 +366,7 @@ namespace StarlitTides
             s.fallbackGlyph.text = card.glyph;
 
             s.title.text = card.name.ToUpper();
-            s.title.color = card.kind == CardKind.Bargain ? new Color(1f, 0.78f, 0.8f) : Color.Lerp(s.tone, Color.white, 0.35f);
+            s.title.color = card.kind == CardKind.Bargain ? new Color(1f, 0.78f, 0.8f) : Color.Lerp(s.tone, Color.white, route ? 0.35f : 0.55f);
             s.description.text = card.describe != null ? card.describe(Mathf.Min(rank, card.maxRank)) : "";
 
             string tag;
@@ -282,11 +376,12 @@ namespace StarlitTides
                 case CardKind.Gift: tag = "GIFT"; break;
                 case CardKind.Route: tag = "ROUTE"; break;
                 case CardKind.Evolution: tag = "EVOLUTION"; break;
-                case CardKind.Ability: tag = rank == 1 ? "NEW ABILITY" : "ABILITY"; break;
-                default: tag = rank == 1 ? "NEW BLESSING" : "BLESSING"; break;
+                case CardKind.Ability: tag = rank == 1 && !replacing ? "NEW ABILITY" : "ABILITY"; break;
+                default: tag = rank == 1 && !replacing ? "NEW BLESSING" : "BLESSING"; break;
             }
+            if (replacing) tag = "REPLACE";
             s.tag.text = tag;
-            s.tag.color = Color.Lerp(s.tone, Color.white, 0.25f);
+            s.tag.color = card.kind == CardKind.Bargain ? BargainTone : Color.Lerp(s.tone, Color.white, 0.25f);
             s.badge.sizeDelta = new Vector2(s.tag.GetPreferredValues(tag).x + 30f, 28f);
             s.badgeBack.color = new Color(0.02f, 0.03f, 0.08f, 0.78f);
 
@@ -300,18 +395,32 @@ namespace StarlitTides
                 s.pips[p].gameObject.SetActive(used);
                 if (!used) continue;
                 shown++;
-                Color c = card.color;
-                if (p < rank - 1) c.a = 0.85f;
-                else if (p == rank - 1) c = Color.Lerp(c, Color.white, 0.45f);
+                Color c = route ? card.color : s.tone;
+                bool fresh = !replacing && p == rank - 1;
+                if (p < rank - 1 || (replacing && p < rank)) c.a = 0.85f;
+                else if (fresh) c = Color.Lerp(c, Color.white, 0.45f);
                 else c = new Color(0.25f, 0.3f, 0.42f, 0.9f);
                 s.pips[p].color = c;
-                s.pips[p].rectTransform.localScale = Vector3.one * (p == rank - 1 ? 1.25f : 1f);
+                s.pips[p].rectTransform.localScale = Vector3.one * (fresh ? 1.25f : 1f);
             }
             for (int p = 0; p < s.pips.Length; p++)
                 s.pips[p].rectTransform.anchoredPosition = new Vector2((p - (shown - 1) * 0.5f) * 21f, 0f);
             s.pipRow.sizeDelta = new Vector2(shown * 21f + 18f, 24f);
 
-            s.body.color = card.kind == CardKind.Bargain ? BargainBody : card.kind == CardKind.Evolution ? EvolutionBody : UiKit.Night;
+            s.body.color = card.kind == CardKind.Bargain ? BargainBody : route ? UiKit.Night : Color.Lerp(UiKit.Night, new Color(s.tone.r, s.tone.g, s.tone.b, 1f), card.rarity >= Rarity.Legendary ? 0.09f : 0.05f);
+            s.frameInner.enabled = route || card.rarity >= Rarity.Uncommon;
+            s.ribbon.gameObject.SetActive(!route);
+            if (!route)
+            {
+                string label = Rarities.Name(card.rarity).ToUpper();
+                s.ribbonText.text = label;
+                float w = s.ribbonText.GetPreferredValues(label).x;
+                s.ribbon.sizeDelta = new Vector2(w + 74f, 30f);
+                s.ribbonGemL.sprite = s.ribbonGemR.sprite = UiKit.RarityGem(card.rarity);
+                s.ribbonGemL.rectTransform.anchoredPosition = new Vector2(-w * 0.5f - 18f, 0f);
+                s.ribbonGemR.rectTransform.anchoredPosition = new Vector2(w * 0.5f + 18f, 0f);
+            }
+            s.crest.enabled = route;
             s.tint.color = UiKit.Alpha(card.color, 0.05f);
             s.divider.color = UiKit.Alpha(s.tone, 0.55f);
             s.dividerGem.color = s.tone;
@@ -319,6 +428,21 @@ namespace StarlitTides
 
             // Abilities say what they evolve with, so evolutions can be planned.
             s.note.text = "";
+            Card evolved = card.kind == CardKind.Ability ? Cards.EvolutionOf(card.id) : null;
+            if (replacing)
+            {
+                s.note.text = evolved != null && RunCards.Rank(evolved) > 0 ? "Its evolution, " + evolved.name + ", goes too" : "Rank " + rank + " of " + card.maxRank;
+                s.note.color = UiKit.Alpha(UiKit.Gold, 0.9f);
+                s.key.text = (index + 1).ToString();
+                return;
+            }
+            if (!route && RunCards.NeedsReplace(card, pickLevel) != null)
+            {
+                s.note.text = "Slots full: replaces a card you hold";
+                s.note.color = UiKit.Alpha(new Color(1f, 0.7f, 0.6f), 0.95f);
+                s.key.text = (index + 1).ToString();
+                return;
+            }
             if (card.kind == CardKind.Ability)
             {
                 Card evolution = Cards.EvolutionOf(card.id);
@@ -332,11 +456,26 @@ namespace StarlitTides
 
         void Layout(int count)
         {
+            shownCount = Mathf.Min(count, slots.Count);
+            float spacing = count > 3 ? TightSpacing : Spacing;
+            cardScale = count > 3 ? TightScale : 1f;
             for (int i = 0; i < slots.Count; i++)
             {
-                float x = (i - (count - 1) * 0.5f) * Spacing;
-                slots[i].root.anchoredPosition = new Vector2(x, -12f);
+                float x = (i - (count - 1) * 0.5f) * spacing;
+                slots[i].root.anchoredPosition = new Vector2(x, -26f);
             }
+            // Arrow keys move among the cards on show only.
+            for (int i = 0; i < shownCount; i++)
+            {
+                Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
+                nav.selectOnLeft = slots[(i + shownCount - 1) % shownCount].button;
+                nav.selectOnRight = slots[(i + 1) % shownCount].button;
+                if (replacing) nav.selectOnDown = backButton;
+                slots[i].button.navigation = nav;
+            }
+            Navigation backNav = new Navigation { mode = Navigation.Mode.Explicit };
+            if (shownCount > 0) backNav.selectOnUp = slots[0].button;
+            backButton.navigation = backNav;
         }
 
         // ------------------------------------------------------------------ building
@@ -366,6 +505,7 @@ namespace StarlitTides
             bottom.rectTransform.pivot = new Vector2(0.5f, 0f);
             Vector2 centre = new Vector2(0.5f, 0.5f);
             spot = UiKit.Image("Spot", root, UiKit.Glow, Color.white, centre, new Vector2(0, -20), new Vector2(1900, 1050));
+            beam = UiKit.Image("Beam", root, UiKit.Glow, Color.clear, centre, new Vector2(0, -60), new Vector2(560, 1400));
 
             heading = UiKit.Text("Heading", root, "LEVEL 2", true, 70, UiKit.Gold, TextAlignmentOptions.Center, centre, new Vector2(0, 380), new Vector2(1400, 96), 12f);
             if (UiKit.TitleGlow != null) heading.fontSharedMaterial = UiKit.TitleGlow;
@@ -373,18 +513,28 @@ namespace StarlitTides
             ornamentR = UiKit.Image("Ornament R", root, UiKit.FadeSide, UiKit.Alpha(UiKit.Gold, 0.7f), centre, Vector2.zero, new Vector2(240, 2));
             gemL = UiKit.Image("Gem L", root, UiKit.Diamond, UiKit.Gold, centre, Vector2.zero, new Vector2(12, 12));
             gemR = UiKit.Image("Gem R", root, UiKit.Diamond, UiKit.Gold, centre, Vector2.zero, new Vector2(12, 12));
-            subheading = UiKit.Text("Subheading", root, "Choose a blessing", false, 27, UiKit.Alpha(UiKit.Ink, 0.88f), TextAlignmentOptions.Center, centre, new Vector2(0, 318), new Vector2(1400, 44), 1f);
+            subheading = UiKit.Text("Subheading", root, "Choose a blessing", false, 27, UiKit.Alpha(UiKit.Ink, 0.88f), TextAlignmentOptions.Center, centre, new Vector2(0, 326), new Vector2(1400, 44), 1f);
             hint = UiKit.Text("Hint", root, "<color=#FFD27A>1  2  3</color>   choose        <color=#FFD27A>ARROWS</color>   browse        <color=#FFD27A>ENTER</color>   take",
                 false, 20, UiKit.Muted, TextAlignmentOptions.Center, centre, new Vector2(0, -408), new Vector2(1400, 34), 2f);
 
-            for (int i = 0; i < 3; i++) slots.Add(BuildSlot(root, i));
-            for (int i = 0; i < slots.Count; i++)
-            {
-                Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
-                nav.selectOnLeft = slots[(i + slots.Count - 1) % slots.Count].button;
-                nav.selectOnRight = slots[(i + 1) % slots.Count].button;
-                slots[i].button.navigation = nav;
-            }
+            for (int i = 0; i < MaxSlots; i++) slots.Add(BuildSlot(root, i));
+
+            // Back (replacing only): returns to the offer.
+            RectTransform back = Rect("Back", root, centre, new Vector2(0, -360), new Vector2(200, 44));
+            Image backBack = UiKit.Image("Back", back, UiKit.Pill, new Color(0.02f, 0.03f, 0.08f, 0.85f), centre, Vector2.zero, Vector2.zero, true, 1.15f);
+            Stretchy(backBack.rectTransform);
+            backBack.raycastTarget = true;
+            Image backEdge = UiKit.Image("Edge", back, UiKit.OutlineThin, UiKit.Alpha(UiKit.Gold, 0.5f), centre, Vector2.zero, Vector2.zero, true, 0.7f);
+            Stretchy(backEdge.rectTransform);
+            UiKit.Text("Label", back, "BACK", true, 20, UiKit.Gold, TextAlignmentOptions.Center, centre, Vector2.zero, new Vector2(200, 44), 4f);
+            backButton = back.gameObject.AddComponent<Button>();
+            backButton.targetGraphic = backBack;
+            ColorBlock colors = backButton.colors;
+            colors.highlightedColor = new Color(1f, 0.95f, 0.8f);
+            colors.selectedColor = new Color(1f, 0.95f, 0.8f);
+            backButton.colors = colors;
+            backButton.onClick.AddListener(Back);
+            back.gameObject.SetActive(false);
             canvas.enabled = false;
         }
 
@@ -483,6 +633,25 @@ namespace StarlitTides
             s.frameInner = UiKit.Image("Frame Inner", r, UiKit.OutlineThin, Color.white, centre, Vector2.zero, new Vector2(CardW - 12, CardH - 12), true, 0.5f);
             s.crestGlow = UiKit.Image("Crest Glow", r, UiKit.Glow, Color.white, top, new Vector2(0, 0), new Vector2(46, 46));
             s.crest = UiKit.Image("Crest", r, UiKit.Diamond, Color.white, top, new Vector2(0, 0), new Vector2(18, 18));
+
+            // Rarity ribbon across the top edge: a gem, the rarity's name, a gem.
+            s.ribbon = Rect("Rarity", r, top, new Vector2(0, 0), new Vector2(160, 30));
+            s.ribbon.pivot = new Vector2(0.5f, 0.5f);
+            s.ribbonBack = UiKit.Image("Back", s.ribbon, UiKit.Pill, new Color(0.02f, 0.03f, 0.08f, 0.95f), centre, Vector2.zero, Vector2.zero, true, 1.2f);
+            Stretchy(s.ribbonBack.rectTransform);
+            Image ribbonEdge = UiKit.Image("Edge", s.ribbon, UiKit.OutlineThin, new Color(1f, 1f, 1f, 0.22f), centre, Vector2.zero, Vector2.zero, true, 0.8f);
+            Stretchy(ribbonEdge.rectTransform);
+            s.ribbonText = UiKit.Text("Name", s.ribbon, "", true, 15, Color.white, TextAlignmentOptions.Center, centre, Vector2.zero, new Vector2(220, 30), 5f);
+            s.ribbonGemL = UiKit.Image("Gem L", s.ribbon, UiKit.Circle, Color.white, centre, Vector2.zero, new Vector2(15, 15));
+            s.ribbonGemR = UiKit.Image("Gem R", s.ribbon, UiKit.Circle, Color.white, centre, Vector2.zero, new Vector2(15, 15));
+
+            // Motes that rise over the picture of Legendary and Mythic cards.
+            s.motes = new Image[MoteCount];
+            for (int m = 0; m < MoteCount; m++)
+            {
+                s.motes[m] = UiKit.Image("Mote " + (m + 1), r, UiKit.Sparkle, Color.clear, top, Vector2.zero, new Vector2(12, 12));
+                s.motes[m].enabled = false;
+            }
             s.dimmer = UiKit.Image("Dimmer", r, UiKit.Rounded, Color.clear, centre, Vector2.zero, new Vector2(CardW, CardH), true);
             s.flash = UiKit.Image("Flash", r, UiKit.Rounded, Color.clear, centre, Vector2.zero, new Vector2(CardW, CardH), true);
             return s;

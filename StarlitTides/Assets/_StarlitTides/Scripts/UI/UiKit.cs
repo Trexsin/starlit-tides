@@ -24,7 +24,7 @@ namespace StarlitTides
         public static readonly Color Glass = new Color(0.025f, 0.035f, 0.09f, 0.72f);
         public static readonly Color Night = new Color(0.035f, 0.045f, 0.11f, 1f);
 
-        static Sprite rounded, roundedSmall, outline, outlineThin, circle, ring, ringThin, ticks, glow, diamond, sparkle, fadeDown, fadeUp, fadeSide, pill;
+        static Sprite rounded, roundedSmall, outline, outlineThin, circle, ring, ringThin, ringMid, ticks, glow, diamond, sparkle, fadeDown, fadeUp, fadeSide, pill, leaf, star5, crescent;
         static TMP_FontAsset titleFont, bodyFont;
         static Material titleGlow;
         static readonly Dictionary<string, Texture2D> art = new Dictionary<string, Texture2D>();
@@ -83,6 +83,8 @@ namespace StarlitTides
         public static Sprite Circle { get { return circle != null ? circle : circle = Radial(128, d => Edge(d, 0.5f)); } }
         /// <summary>A thick ring (for radial meters).</summary>
         public static Sprite Ring { get { return ring != null ? ring : ring = Radial(256, d => Edge(d, 0.5f) * (1f - Edge(d, 0.4f))); } }
+        /// <summary>A medium ring (the light meter's reserve arc).</summary>
+        public static Sprite RingMid { get { return ringMid != null ? ringMid : ringMid = Radial(256, d => Edge(d, 0.5f) * (1f - Edge(d, 0.462f))); } }
         public static Sprite RingThin { get { return ringThin != null ? ringThin : ringThin = Radial(256, d => Edge(d, 0.5f) * (1f - Edge(d, 0.485f))); } }
         /// <summary>Soft round glow, brightest in the middle.</summary>
         public static Sprite Glow { get { return glow != null ? glow : glow = Radial(128, d => { float t = Mathf.Clamp01(1f - d * 2f); return t * t * (3f - 2f * t); }); } }
@@ -102,6 +104,74 @@ namespace StarlitTides
                 });
             }
         }
+        /// <summary>A pointed leaf (two overlapping circles): the Uncommon gem.</summary>
+        public static Sprite Leaf
+        {
+            get
+            {
+                if (leaf != null) return leaf;
+                return leaf = Shape(64, (x, y) =>
+                {
+                    float d1 = Mathf.Sqrt((x - 0.24f) * (x - 0.24f) + y * y);
+                    float d2 = Mathf.Sqrt((x + 0.24f) * (x + 0.24f) + y * y);
+                    return Edge(Mathf.Max(d1, d2), 0.46f);
+                });
+            }
+        }
+
+        /// <summary>A five-pointed star: the Legendary gem.</summary>
+        public static Sprite Star5
+        {
+            get
+            {
+                if (star5 != null) return star5;
+                return star5 = Shape(128, (x, y) => Edge(StarDistance(x, y, 0.48f, 0.42f), 0f));
+            }
+        }
+
+        /// <summary>A crescent moon: the Mythic gem.</summary>
+        public static Sprite Crescent
+        {
+            get
+            {
+                if (crescent != null) return crescent;
+                return crescent = Shape(96, (x, y) =>
+                {
+                    float outer = Edge(Mathf.Sqrt(x * x + y * y), 0.46f);
+                    float bite = Edge(Mathf.Sqrt((x - 0.2f) * (x - 0.2f) + (y - 0.1f) * (y - 0.1f)), 0.37f);
+                    return outer * (1f - bite);
+                });
+            }
+        }
+
+        /// <summary>The gem shape of a rarity, so tiers read without colour too.</summary>
+        public static Sprite RarityGem(Rarity r)
+        {
+            switch (r)
+            {
+                case Rarity.Uncommon: return Leaf;
+                case Rarity.Rare: return Diamond;
+                case Rarity.Legendary: return Star5;
+                case Rarity.Mythic: return Crescent;
+                default: return Circle;
+            }
+        }
+
+        // Signed distance to a five-pointed star (negative inside), pointing up.
+        static float StarDistance(float px, float py, float r, float rf)
+        {
+            Vector2 k1 = new Vector2(0.809016994f, -0.587785252f);
+            Vector2 k2 = new Vector2(-k1.x, k1.y);
+            Vector2 p = new Vector2(Mathf.Abs(px), py);
+            p -= 2f * Mathf.Max(Vector2.Dot(k1, p), 0f) * k1;
+            p -= 2f * Mathf.Max(Vector2.Dot(k2, p), 0f) * k2;
+            p.x = Mathf.Abs(p.x);
+            p.y -= r;
+            Vector2 ba = rf * new Vector2(-k1.y, k1.x) - new Vector2(0f, 1f);
+            float h = Mathf.Clamp(Vector2.Dot(p, ba) / Vector2.Dot(ba, ba), 0f, r);
+            return (p - ba * h).magnitude * Mathf.Sign(p.y * ba.x - p.x * ba.y);
+        }
+
         /// <summary>Twelve tick marks around a circle (the light meter's dial).</summary>
         public static Sprite Ticks
         {

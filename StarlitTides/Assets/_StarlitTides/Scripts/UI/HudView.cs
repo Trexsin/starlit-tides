@@ -22,6 +22,9 @@ namespace StarlitTides
         public Image meterFill;
         public Image meterGlow;
         public TextMeshProUGUI meterText;
+        /// <summary>The outer reserve arc (HudSkin builds it): extra light the lantern can hold (Deep Lantern),
+        /// its dim track the size of the extra room, its fill the light held above 100%.</summary>
+        [System.NonSerialized] public Image reserveTrack, reserveFill;
         [Tooltip("'-25% LIGHT' under the meter when the boat hits something.")]
         public TextMeshProUGUI damageText;
 
@@ -55,12 +58,16 @@ namespace StarlitTides
 
         static readonly Color FullColor = new Color(0.35f, 0.95f, 1f);
         static readonly Color LowColor = new Color(1f, 0.35f, 0.35f);
+        static readonly Color ReserveColor = new Color(1f, 0.82f, 0.45f);
 
         float shownScore;
         // Last values written to the texts, so a string is only built when the number changes.
         int meterPercent = -1, scoreShown = -1, bestShown = -1;
         float popupTime = -10f;
-        float fps;
+        float fps, fpsTime, fpsSlowest;
+        int fpsFrames;
+        bool fpsStyled;
+        Color fpsBaseColor;
         float bannerStart = -100f;
         float damageTime = -100f;
         LightMeter subscribed;
@@ -167,7 +174,23 @@ namespace StarlitTides
         void UpdateLightMeter()
         {
             if (lightMeter == null) return;
-            float light = Mathf.Clamp01(lightMeter.SmoothValue);
+            float held = Mathf.Max(0f, lightMeter.SmoothValue);
+            float light = Mathf.Clamp01(held);
+            float room = Mathf.Max(0f, lightMeter.MaxValue - 1f);
+            if (reserveTrack != null)
+            {
+                bool show = room > 0.001f;
+                reserveTrack.enabled = show;
+                reserveFill.enabled = show;
+                if (show)
+                {
+                    reserveTrack.fillAmount = Mathf.Min(1f, room);
+                    reserveFill.fillAmount = Mathf.Clamp(held - 1f, 0f, Mathf.Min(1f, room));
+                    // The reserve glows brighter while it holds light.
+                    Color r = ReserveColor; r.a = held > 1f ? 1f : 0.85f;
+                    reserveFill.color = r;
+                }
+            }
             Color color = Color.Lerp(LowColor, FullColor, Mathf.InverseLerp(0.1f, 0.6f, light));
 
             // Just hit: the ring flashes red and gives a little jolt, and "-25% LIGHT" fades out below it.
@@ -185,7 +208,7 @@ namespace StarlitTides
 
             meterFill.fillAmount = light;
             meterFill.color = color;
-            int percent = Mathf.RoundToInt(light * 100f);
+            int percent = Mathf.RoundToInt(held * 100f);
             if (percent != meterPercent)
             {
                 meterPercent = percent;
@@ -279,10 +302,30 @@ namespace StarlitTides
             fpsText.enabled = showFps;
             if (showFps)
             {
+                // The average hides hitches (one 100 ms frame barely moves it), so the
+                // counter also shows the slowest frame of the last half second, in amber
+                // when it was long enough to see.
                 float realDt = FramePacer.Instance != null ? FramePacer.RealDeltaTime : Time.unscaledDeltaTime;
-                float current = 1f / Mathf.Max(realDt, 0.0001f);
-                fps = Mathf.Lerp(fps, current, 0.05f);
-                fpsText.text = Mathf.RoundToInt(fps) + " FPS";
+                fpsFrames++;
+                fpsTime += realDt;
+                fpsSlowest = Mathf.Max(fpsSlowest, realDt);
+                if (fpsTime >= 0.5f)
+                {
+                    fps = fpsFrames / fpsTime;
+                    double hz = Screen.currentResolution.refreshRateRatio.value;
+                    float interval = 1f / (float)(hz > 1.0 ? hz : 60.0);
+                    bool hitch = fpsSlowest > interval * 1.7f;
+                    fpsText.text = Mathf.RoundToInt(fps) + " FPS   slowest " + Mathf.RoundToInt(fpsSlowest * 1000f) + " ms";
+                    if (!fpsStyled)
+                    {
+                        fpsStyled = true;
+                        fpsBaseColor = fpsText.color;
+                        fpsText.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+                        fpsText.rectTransform.sizeDelta = new Vector2(Mathf.Max(fpsText.rectTransform.sizeDelta.x, 420f), fpsText.rectTransform.sizeDelta.y);
+                    }
+                    fpsText.color = hitch ? new Color(1f, 0.72f, 0.3f, fpsBaseColor.a) : fpsBaseColor;
+                    fpsFrames = 0; fpsTime = 0f; fpsSlowest = 0f;
+                }
             }
         }
     }

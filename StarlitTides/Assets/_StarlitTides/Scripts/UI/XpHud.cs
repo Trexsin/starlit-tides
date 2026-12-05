@@ -8,8 +8,11 @@
 //
 // Ability slots show the card's painting; a dark sweep runs round while it
 // recharges, the frame lights up when it's ready, and the slot flashes and
-// pops when it fires. Evolved abilities get a gold frame. The dash slot works
-// the same way from the boat's dash cooldown.
+// pops when it fires. Each frame is in its card's rarity colour; evolved
+// abilities get the shifting Mythic aurora. Open slots show as empty frames,
+// and until level 8 a locked fourth slot shows "LV 8". Blessing chips are
+// framed in their rarity colour too. The dash slot works the same way from the
+// boat's dash cooldown. The XP bar brightens and pulses as it nears full.
 //
 // Added at runtime under the HUD canvas (so it shows and hides with the HUD).
 // The XP bar fills smoothly; on a level-up it runs to the end, flashes, and
@@ -25,8 +28,6 @@ namespace StarlitTides
     public class XpHud : MonoBehaviour
     {
         static readonly Color BarColor = new Color(0.55f, 1f, 0.78f);
-        static readonly Color AbilityTone = new Color(0.62f, 0.9f, 1f);
-        static readonly Color EvolvedTone = new Color(1f, 0.84f, 0.42f);
         const float BarWidth = 300f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f;
 
         class Slot
@@ -59,7 +60,7 @@ namespace StarlitTides
         void OnEnable() { RunCards.OnChanged += MarkDirty; LevelSystem.OnLevelUp += HandleLevelUp; }
         void OnDisable() { RunCards.OnChanged -= MarkDirty; LevelSystem.OnLevelUp -= HandleLevelUp; }
         void MarkDirty() { iconsDirty = true; }
-        void HandleLevelUp(int level) { flash = 1f; }
+        void HandleLevelUp(int level) { flash = 1f; iconsDirty = true; }
 
         void LateUpdate()
         {
@@ -78,8 +79,11 @@ namespace StarlitTides
             barClip.sizeDelta = new Vector2(BarWidth * fill, barClip.sizeDelta.y);
             barTip.anchoredPosition = new Vector2(BarWidth * fill, 0f);
             flash = Mathf.MoveTowards(flash, 0f, dt * 1.5f);
-            barGlow.color = UiKit.Alpha(BarColor, 0.5f * flash);
-            barFill.color = Color.Lerp(BarColor, Color.white, flash * 0.7f);
+            // Nearly full: the bar brightens and pulses, so the coming level-up is felt.
+            float near = Mathf.Clamp01((fill - 0.75f) / 0.25f);
+            float throb = near * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (4f + near * 4f)));
+            barGlow.color = UiKit.Alpha(BarColor, 0.5f * flash + 0.3f * throb);
+            barFill.color = Color.Lerp(BarColor, Color.white, Mathf.Max(flash * 0.7f, 0.35f * throb));
             barTipGlow.color = UiKit.Alpha(Color.Lerp(BarColor, Color.white, 0.4f), fill > 0.01f ? 0.55f + 0.25f * Mathf.Sin(Time.unscaledTime * 4f) : 0f);
             if (shownLevel != levelTextShown)
             {
@@ -115,7 +119,7 @@ namespace StarlitTides
                 bool fired = abilities != null && abilities.SinceFired(s.card.id) < 0.05f;
                 Card evo = Cards.EvolutionOf(s.card.id);
                 bool evolved = evo != null && RunCards.Rank(evo) > 0;
-                Animate(s, ready, fired, evolved ? EvolvedTone : AbilityTone, s.card.color, now, dt, i);
+                Animate(s, ready, fired, evolved ? Rarities.Aurora(now, i) : s.card.RarityColor, s.card.color, now, dt, i);
             }
 
             BoatController boat = BoatController.Instance;
@@ -148,6 +152,8 @@ namespace StarlitTides
         void RefreshIcons()
         {
             iconsDirty = false;
+            int level = LevelSystem.Instance != null ? LevelSystem.Instance.Level : 1;
+            int open = RunCards.AbilitySlots(level);
             int chip = 0, ability = 0;
             foreach (KeyValuePair<Card, int> held in RunCards.Held)
             {
@@ -155,7 +161,7 @@ namespace StarlitTides
                 if (card.kind == CardKind.Evolution) continue;   // shown as a gold frame on its ability
                 if (card.kind == CardKind.Ability)
                 {
-                    if (ability >= Cards.MaxAbilities) continue;
+                    if (ability >= open) continue;
                     Slot s = EnsureAbility(ability++);
                     Show(s, card, held.Value);
                 }
@@ -164,11 +170,19 @@ namespace StarlitTides
                     if (chip >= 8) continue;
                     Slot s = EnsureChip(chip++);
                     Show(s, card, held.Value);
-                    s.frame.color = UiKit.Alpha(card.kind == CardKind.Bargain ? new Color(1f, 0.45f, 0.55f) : UiKit.Gold, 0.75f);
+                    s.frame.color = UiKit.Alpha(card.kind == CardKind.Bargain ? new Color(1f, 0.45f, 0.55f) : card.RarityColor, 0.8f);
                     s.glow.color = UiKit.Alpha(card.color, 0.25f);
                 }
             }
-            for (int i = ability; i < abilitySlots.Count; i++) { abilitySlots[i].root.gameObject.SetActive(false); abilitySlots[i].card = null; }
+            // Open slots as empty frames (once you hold an ability), and the slot that opens at level 8.
+            int shown = ability;
+            if (ability > 0)
+            {
+                for (; shown < open; shown++) ShowEmpty(EnsureAbility(shown), "");
+                if (level < LevelSystem.UnlockSlotLevel) ShowEmpty(EnsureAbility(shown++), "LV " + LevelSystem.UnlockSlotLevel);
+            }
+            for (int i = shown; i < abilitySlots.Count; i++) { abilitySlots[i].root.gameObject.SetActive(false); abilitySlots[i].card = null; }
+            ability = shown;
             for (int i = chip; i < chips.Count; i++) { chips[i].root.gameObject.SetActive(false); chips[i].card = null; }
 
             // Centre the ability row with the dash slot at its right end.
@@ -181,8 +195,27 @@ namespace StarlitTides
             dash.root.anchoredPosition = new Vector2(x, 0f);
         }
 
+        static void ShowEmpty(Slot s, string label)
+        {
+            bool locked = label.Length > 0;
+            s.card = null;
+            s.root.gameObject.SetActive(true);
+            s.root.localScale = Vector3.one;
+            s.art.enabled = false;
+            s.glyph.enabled = true;
+            s.glyph.text = locked ? "" : "+";
+            s.glyph.color = new Color(0.5f, 0.58f, 0.75f, 0.35f);
+            s.sweep.fillAmount = 0f;
+            s.flash.color = Color.clear;
+            s.glow.color = Color.clear;
+            s.frame.color = new Color(0.6f, 0.68f, 0.85f, locked ? 0.14f : 0.28f);
+            s.label.text = label;
+            foreach (Image p in s.pips) p.gameObject.SetActive(false);
+        }
+
         static void Show(Slot s, Card card, int rank)
         {
+            s.label.text = "";
             s.card = card;
             s.root.gameObject.SetActive(true);
             Texture2D art = UiKit.CardArt(card);

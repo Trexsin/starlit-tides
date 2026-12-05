@@ -1,4 +1,4 @@
-// ComboHud: the combo display, top right under the score (HudSkin places it).
+// ComboHud: the combo display, upper middle under the voyage plate (HudSkin places it).
 //
 //                 .  *   rays   *  .
 //              *     x2.5  COMBO 12     *      <- glow behind, sparkles circling
@@ -7,10 +7,13 @@
 // It gets more intense as the multiplier climbs (x1 -> x6):
 //   - colour: cool cyan, then gold, then coral, then violet-white at the top,
 //     cycling through hues at the maximum
-//   - the glow grows and pulses faster, rays appear and turn faster, more
-//     sparkles circle the text, and near the top the whole thing trembles
+//   - the whole display grows, the glow grows and pulses faster, rays appear
+//     and turn faster, more sparkles circle the text, rings of light beat
+//     outwards from about x2.5 (faster and brighter as it climbs), and near
+//     the top the whole thing trembles
 //   - every orb gives a small punch; a step up in multiplier gives a big punch,
 //     a white flash and a ring bursting outwards
+// It steps aside while the zone banner is up, and during a card pick.
 // Built on the HUD's existing combo group (HudSkin adds this and calls Build).
 // Unscaled time throughout, so hit slow-downs don't slow the HUD.
 
@@ -24,6 +27,7 @@ namespace StarlitTides
     {
         const int SparkleCount = 14;
         const int RayCount = 10;
+        const int AuraCount = 3;
 
         static readonly Color Cool = new Color(0.62f, 0.93f, 1f);
         static readonly Color Gold = new Color(1f, 0.82f, 0.45f);
@@ -34,8 +38,9 @@ namespace StarlitTides
         CanvasGroup group;
         RectTransform body, rays, barRoot;
         TextMeshProUGUI text;
-        Image glow, ring, bar, barTrack;
+        Image glow, shade, ring, bar, barTrack;
         Image[] rayImages = new Image[RayCount];
+        Image[] auras = new Image[AuraCount];
         Image[] sparkles = new Image[SparkleCount];
         float[] sparkleSeed = new float[SparkleCount];
 
@@ -65,7 +70,11 @@ namespace StarlitTides
                 r.rectTransform.localRotation = Quaternion.Euler(0f, 0f, i * 180f / RayCount);
                 rayImages[i] = r;
             }
+            for (int i = 0; i < AuraCount; i++)
+                auras[i] = UiKit.Image("Aura", body, UiKit.RingThin, Color.clear, c, Vector2.zero, new Vector2(200f, 90f));
             ring = UiKit.Image("Burst", body, UiKit.RingThin, Color.clear, c, Vector2.zero, new Vector2(200f, 200f));
+            // A soft dark streak right behind the text keeps it readable on the bright sunset sky.
+            shade = UiKit.Image("Shade", body, UiKit.Glow, new Color(0.02f, 0.01f, 0.06f, 0.5f), c, new Vector2(0f, -6f), new Vector2(620f, 150f));
             for (int i = 0; i < SparkleCount; i++)
             {
                 sparkles[i] = UiKit.Image("Sparkle", body, UiKit.Sparkle, Color.clear, c, Vector2.zero, new Vector2(22f, 22f));
@@ -82,6 +91,7 @@ namespace StarlitTides
                 text.rectTransform.sizeDelta = new Vector2(700f, 70f);
                 text.alignment = TextAlignmentOptions.Center;
                 text.textWrappingMode = TextWrappingModes.NoWrap;
+                UiKit.Shadow(text);
             }
             barRoot = UiKit.Rect("Timer", body, c, new Vector2(0f, -46f), new Vector2(240f, 5f));
             foreach (Transform child in root)
@@ -128,9 +138,10 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             bool centreFree = game == null || game.State != GameState.LevelUp;
             bool show = combo != null && combo.Combo >= 2 && centreFree;
+            float banner = hud.zoneTitle != null ? hud.zoneTitle.alpha : 0f;     // the zone banner sits where the combo does
             float dt = Time.unscaledDeltaTime;
             float now = Time.unscaledTime;
-            group.alpha = Mathf.MoveTowards(group.alpha, show ? 1f : 0f, dt * (show ? 6f : 3f));
+            group.alpha = Mathf.MoveTowards(group.alpha, show ? 1f - banner : 0f, dt * (show ? 6f : 3f));
             if (group.alpha <= 0f || combo == null) return;
 
             float max = Mathf.Max(1.01f, combo.maxMultiplier);
@@ -161,7 +172,7 @@ namespace StarlitTides
             // Punch, breathing, and a tremble near the top.
             float beat = 2f + k * 6f;
             float pulse = 0.5f + 0.5f * Mathf.Sin(now * beat * Mathf.PI);
-            float scale = 1f + punchSize * punch * punch + 0.03f * k * pulse;
+            float scale = (1f + 0.3f * k) * (1f + punchSize * punch * punch + 0.04f * k * pulse);
             body.localScale = Vector3.one * scale;
             float shake = Mathf.Clamp01((k - 0.55f) / 0.45f) * 3.5f + step * 6f;
             body.anchoredPosition = shake > 0f
@@ -169,7 +180,8 @@ namespace StarlitTides
                 : Vector2.zero;
 
             // Glow behind the text.
-            glow.color = UiKit.Alpha(tint, (0.16f + 0.45f * k) * (0.75f + 0.25f * pulse) + step * 0.4f);
+            glow.color = UiKit.Alpha(tint, (0.14f + 0.34f * k) * (0.75f + 0.25f * pulse) + step * 0.3f);
+            shade.color = new Color(0.02f, 0.01f, 0.06f, 0.4f + 0.25f * k);
             glow.rectTransform.sizeDelta = new Vector2(520f, 200f) * (1f + 0.7f * k + step * 0.5f);
 
             // Rays: appear from about x2, turn faster as it climbs.
@@ -182,6 +194,17 @@ namespace StarlitTides
                 float flicker = 0.7f + 0.3f * Mathf.Sin(now * (3f + i * 0.7f) + i * 1.9f);
                 rayImages[i].color = UiKit.Alpha(Color.Lerp(tint, Color.white, 0.3f), rayA * flicker);
                 rayImages[i].rectTransform.sizeDelta = new Vector2(14f + 8f * k, rayLen * (0.75f + 0.25f * flicker));
+            }
+
+            // Rings of light beating outwards from about x2.5, faster and brighter as it climbs.
+            float auraA = Mathf.Clamp01((k - 0.3f) / 0.5f) * 0.45f;
+            float auraBeat = now * (0.6f + 1.4f * k);
+            for (int i = 0; i < AuraCount; i++)
+            {
+                float t = Mathf.Repeat(auraBeat + (float)i / AuraCount, 1f);
+                auras[i].color = UiKit.Alpha(Color.Lerp(tint, Color.white, 0.25f), auraA * (1f - t) * (1f - t) * Mathf.Clamp01(t * 6f));
+                float w = Mathf.Lerp(300f, 540f + 140f * k, UiKit.EaseOut(t));
+                auras[i].rectTransform.sizeDelta = new Vector2(w, w * 0.34f);
             }
 
             // Burst ring on a step up.

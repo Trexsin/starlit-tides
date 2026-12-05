@@ -6,8 +6,8 @@
 //
 //   top-left     light meter: a glass dial with a thick ring and tick marks;
 //                level, XP and blessings beside it (XpHud)
-//   top-centre   voyage progress (VoyageHud)
-//   top-right    score, best, the combo under them (ComboHud), then Starburst
+//   top-centre   voyage progress (VoyageHud), the combo under it (ComboHud)
+//   top-right    score, best, then Starburst
 //   centre       pop-ups on a soft dark streak, the zone banner
 //   bottom       abilities and dash (XpHud); a quiet photo-mode hint, right
 //
@@ -23,6 +23,20 @@ namespace StarlitTides
     public static class HudSkin
     {
         public const float Margin = 40f;
+
+        // A radial arc the same way round as the meter's fill (from the top, anticlockwise), just outside the dial.
+        static Image ReserveArc(string name, Transform meter, Color color)
+        {
+            Image img = UiKit.Image(name, meter, UiKit.RingMid, color, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(194f, 194f));
+            img.type = Image.Type.Filled;
+            img.fillMethod = Image.FillMethod.Radial360;
+            img.fillOrigin = (int)Image.Origin360.Top;
+            img.fillClockwise = false;
+            img.fillAmount = 0f;
+            img.raycastTarget = false;
+            img.enabled = false;
+            return img;
+        }
 
         public static void Apply(HudView hud)
         {
@@ -55,6 +69,11 @@ namespace StarlitTides
             hud.meterFill.rectTransform.sizeDelta = new Vector2(150f, 150f);
             Image rim = UiKit.Image("Rim", meter, UiKit.RingThin, new Color(1f, 1f, 1f, 0.16f), centre, Vector2.zero, new Vector2(154f, 154f));
             rim.transform.SetSiblingIndex(hud.meterFill.transform.GetSiblingIndex() + 1);
+            // Reserve arc outside the dial: the extra room Deep Lantern adds, filling with light past 100%.
+            hud.reserveTrack = ReserveArc("Reserve Track", meter, new Color(1f, 0.82f, 0.45f, 0.18f));
+            hud.reserveFill = ReserveArc("Reserve Fill", meter, new Color(1f, 0.82f, 0.45f, 1f));
+            hud.reserveTrack.transform.SetSiblingIndex(rim.transform.GetSiblingIndex() + 1);
+            hud.reserveFill.transform.SetSiblingIndex(hud.reserveTrack.transform.GetSiblingIndex() + 1);
             if (hud.meterText != null)
             {
                 hud.meterText.fontSize = 40f;
@@ -97,20 +116,21 @@ namespace StarlitTides
                 rule.rectTransform.anchoredPosition = new Vector2(-Margin + 40f, -128f);
             }
 
-            // ---------------------------------------------------------------- combo (right, under the score: out of the way of the sea)
+            // ---------------------------------------------------------------- combo (upper middle, under the voyage plate, above the sea)
             if (hud.comboGroup != null)
             {
                 RectTransform combo = (RectTransform)hud.comboGroup.transform;
-                Place(combo, topRight, new Vector2(-Margin + 60f, -136f), new Vector2(700f, 160f));
-                combo.localScale = Vector3.one * 0.6f;
+                Place(combo, new Vector2(0.5f, 1f), new Vector2(0f, -192f), new Vector2(700f, 160f));
+                combo.pivot = new Vector2(0.5f, 0.5f);
+                combo.localScale = Vector3.one * 0.7f;
                 hud.comboFx = combo.gameObject.AddComponent<ComboHud>();
                 hud.comboFx.Build(hud);
             }
-            // ---------------------------------------------------------------- Starburst (right, under the combo)
+            // ---------------------------------------------------------------- Starburst (right, under the score)
             if (hud.starburstGroup != null)
             {
                 RectTransform star = (RectTransform)hud.starburstGroup.transform;
-                Place(star, topRight, new Vector2(-Margin, -240f), new Vector2(480f, 60f));
+                Place(star, topRight, new Vector2(-Margin, -146f), new Vector2(480f, 60f));
                 foreach (RectTransform child in star)
                 {
                     child.anchorMin = child.anchorMax = child.pivot = topRight;
