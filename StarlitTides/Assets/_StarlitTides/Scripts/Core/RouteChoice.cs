@@ -129,7 +129,9 @@ namespace StarlitTides
         static void GiveKeepsake()
         {
             List<Card> blessings = new List<Card>();
-            foreach (Card c in Cards.All) if (c.kind == CardKind.Blessing && RunCards.Rank(c) == 0) blessings.Add(c);
+            if (!RunCards.HasFreeSlot(CardKind.Blessing, 1)) return;
+            foreach (Card c in Cards.All)
+                if (c.kind == CardKind.Blessing && !c.noSlot && c.rarity <= Rarity.Rare && RunCards.Rank(c) == 0) blessings.Add(c);
             if (blessings.Count == 0) return;
             Card pick = blessings[GameRandom.Offers.Range(0, blessings.Count)];
             RunCards.Take(pick);

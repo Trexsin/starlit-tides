@@ -5,7 +5,12 @@
 // level-up screen and the pause menu. At rank 5, with its partner blessing,
 // each can evolve (Evolved), which changes how it works:
 //
-//   Lantern Flare -> Supernova       15 m nova, 3 s stun, gives back 10% light
+// Rarities: Glow Trail is Common, Wisp Orbit and Starcall Uncommon, Lantern
+// Flare and Bubble Shield Rare, Moonbeam Legendary. Stunning abilities recharge
+// slowly on purpose (20 s for the weakest up to 40 s for Whale Song at rank 1):
+// they are a safety net, dodging is the main defence. The newer abilities live in Abilities.New.cs.
+//
+//   Lantern Flare -> Supernova       15 m nova, 2.2 s stun, gives back 10% light
 //   Wisp Orbit    -> Constellation   six wisps joined by stunning threads of light
 //   Starcall      -> Meteor Shower   two stars, faster; during Starburst stars rain
 //   Bubble Shield -> Nautilus Shell  two charges; a block bursts into a flare
@@ -55,6 +60,12 @@ namespace StarlitTides
         protected float R(params float[] perRank) { return perRank[Mathf.Clamp(Rank - 1, 0, perRank.Length - 1)]; }
 
         protected static float EaseOut(float t) { t = Mathf.Clamp01(t); return 1f - (1f - t) * (1f - t); }
+
+        /// <summary>How fast cooldowns run (Blood Moon).</summary>
+        protected static float Haste { get { return RunModifiers.AbilityHaste; } }
+
+        /// <summary>Echo Lantern: right after firing, the ability is ready again (almost) at once.</summary>
+        public virtual void Echo() { wait = Mathf.Min(wait, 0.35f); }
     }
 
     // ------------------------------------------------------------------------ Lantern Flare
@@ -76,9 +87,9 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(7f, 6.5f, 6f, 5.5f, 5f);
+            cooldown = R(28f, 26.5f, 25f, 23.5f, 22f);
             Vector3 p = boat.transform.position;
-            if (playing) wait -= dt;
+            if (playing) wait -= dt * Haste;
             // Supernova reaches far, but only spends itself early on a creature that is attacking.
             bool reason = Evolved
                 ? AbilitySystem.AnyCreatureWithin(p, 4f) || AbilitySystem.NearestCreature(p, Radius, true) != null
@@ -101,7 +112,7 @@ namespace StarlitTides
         {
             wait = cooldown;
             LastFired = Time.time;
-            int stunned = AbilitySystem.StunAround(p, Radius, Evolved ? 3f : R(1.5f, 1.7f, 1.9f, 2.2f, 2.5f));
+            int stunned = AbilitySystem.StunAround(p, Radius, Evolved ? 2.2f : R(1.1f, 1.2f, 1.3f, 1.45f, 1.6f));
             if (burst == null)
             {
                 mat = sys.Glow(Warm, 0.03f, 1.2f, 1.6f, 0f, 0.2f);
@@ -166,7 +177,7 @@ namespace StarlitTides
         Material threadMat;
         float angle;
 
-        int Count { get { return Evolved ? 6 : Mathf.RoundToInt(R(1f, 2f, 2f, 3f, 3f)); } }
+        int Count { get { return Evolved ? 6 : Mathf.RoundToInt(R(2f, 2f, 3f, 3f, 4f)); } }
 
         public override float Ready01
         {
@@ -182,7 +193,7 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = Evolved ? 1.2f : R(3f, 2.8f, 2.5f, 2.2f, 1.8f);
+            cooldown = Evolved ? 12f : R(20f, 19f, 18f, 17f, 16f);
             int count = Count;
             while (wisps.Count < count)
             {
@@ -197,9 +208,9 @@ namespace StarlitTides
                 wisps.Add(w);
             }
 
-            angle += (Evolved ? 120f : R(150f, 165f, 180f, 195f, 210f)) * dt;
+            angle += (Evolved ? 120f : R(120f, 150f, 175f, 195f, 210f)) * dt;
             float orbit = Evolved ? 3.8f : Rank >= 4 ? 3.2f : 2.8f;
-            float stun = R(1.2f, 1.4f, 1.6f, 1.8f, 2f);
+            float stun = R(0.7f, 0.8f, 0.9f, 1f, 1.1f);
             Vector3 b = boat.transform.position;
             for (int i = 0; i < wisps.Count; i++)
             {
@@ -211,7 +222,7 @@ namespace StarlitTides
                 p.y = AbilitySystem.WaterHeight(p) + 0.9f + Mathf.Sin(Time.time * 2.3f + i) * 0.15f;
                 w.go.transform.position = p;
 
-                if (playing && w.recharge > 0f) w.recharge -= dt;
+                if (playing && w.recharge > 0f) w.recharge -= dt * Haste;
                 bool ready = w.recharge <= 0f;
                 float charge = ready ? 1f : 1f - Mathf.Clamp01(w.recharge / cooldown);
                 w.go.transform.localScale = Vector3.one * Mathf.Lerp(0.26f, 0.5f, ready ? 1f : charge * 0.6f);
@@ -292,12 +303,12 @@ namespace StarlitTides
                     Obstacle o = thing as Obstacle;
                     if (o == null || !o.Stunnable) continue;
                     float last;
-                    if (threadHits.TryGetValue(o, out last) && Time.time - last < 2.5f) continue;
+                    if (threadHits.TryGetValue(o, out last) && Time.time - last < 6f) continue;
                     if (DistanceToSegment(o.transform.position, pa, pb) <= 0.7f + o.radius * 0.4f) targets.Add(o);
                 }
                 foreach (Obstacle o in targets)
                 {
-                    o.Stun(1.5f, Vector3.Lerp(pa, pb, 0.5f));
+                    o.Stun(0.9f, Vector3.Lerp(pa, pb, 0.5f));
                     AbilityFx.StunBurst(o.transform.position);
                     threadHits[o] = Time.time;
                     LastFired = Time.time;
@@ -323,6 +334,8 @@ namespace StarlitTides
         {
             foreach (Wisp w in wisps) w.recharge = 0f;
         }
+
+        public override void Echo() { }   // each wisp recharges on its own
     }
 
     // ------------------------------------------------------------------------ Moonbeam
@@ -364,9 +377,9 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(8f, 7.2f, 6.5f, 5.8f, 5f);
+            cooldown = R(35f, 33f, 31f, 29f, 27f);
             Vector3 b = boat.transform.position;
-            if (playing && sweepT < 0f) wait -= dt;
+            if (playing && sweepT < 0f) wait -= dt * Haste;
             if (playing && sweepT < 0f && wait <= 0f && CreatureAhead(b)) Begin();
             if (sweepT < 0f) return;
 
@@ -380,7 +393,7 @@ namespace StarlitTides
             Vector3 c2 = new Vector3(-c.x, 0f, c.z);
             c2.y = AbilitySystem.WaterHeight(c2) - 0.6f;
 
-            float fade = Mathf.Sqrt(Mathf.Sin(t * Mathf.PI));
+            float fade = Mathf.Sqrt(Mathf.Max(0f, Mathf.Sin(t * Mathf.PI)));
             foreach (Material m in mats) m.SetFloat(AbilitySystem.FadeId, fade);
             Place(rig, c, t, fade, dir);
             if (rig2 != null)
@@ -393,7 +406,7 @@ namespace StarlitTides
 
             if (playing)
             {
-                float stun = R(2f, 2.2f, 2.5f, 2.8f, 3f);
+                float stun = R(1.1f, 1.2f, 1.3f, 1.45f, 1.6f);
                 targets.Clear();
                 foreach (DriftingObject thing in DriftingObject.Active)
                 {
@@ -567,7 +580,7 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(9f, 8f, 7f, 6f, 5f) * (Evolved ? 0.7f : 1f);
+            cooldown = R(24f, 23f, 22f, 21f, 20f) * (Evolved ? 0.7f : 1f);
             if (!playing) return;
 
             // Meteor Shower: during Starburst, stars rain on every creature in sight.
@@ -587,7 +600,7 @@ namespace StarlitTides
                 }
             }
 
-            wait -= dt;
+            wait -= dt * Haste;
             if (wait > 0f) return;
             Vector3 b = boat.transform.position;
             Obstacle target = AbilitySystem.NearestCreature(b, 30f, true);
@@ -636,7 +649,7 @@ namespace StarlitTides
             Vector3 p = target != null && target.isActiveAndEnabled ? target.transform.position : fallback;
             p.y = AbilitySystem.WaterHeight(p);
             float radius = R(3f, 3.4f, 3.8f, 4.2f, 4.8f);
-            AbilitySystem.StunAround(p, radius, R(2.5f, 2.7f, 3f, 3.2f, 3.5f));
+            AbilitySystem.StunAround(p, radius, R(1.3f, 1.4f, 1.5f, 1.65f, 1.8f));
             AbilitySystem.Ripple(p, radius, 1.4f, 1f);
             if (VfxLibrary.Instance != null)
             {
@@ -689,9 +702,9 @@ namespace StarlitTides
         public override void Tick(float dt, bool playing, BoatController boat)
         {
             lastBoat = boat;
-            float life = Evolved ? 6f : R(2.5f, 3f, 3.5f, 4f, 4.5f);
-            float radius = R(1.6f, 1.7f, 1.9f, 2f, 2.3f) * (Evolved ? 1.5f : 1f);
-            float stun = R(1.5f, 1.7f, 1.9f, 2.2f, 2.5f);
+            float life = Evolved ? 6f : R(3.5f, 4f, 4.5f, 5f, 5.5f);
+            float radius = R(1.9f, 2.05f, 2.25f, 2.4f, 2.75f) * (Evolved ? 1.5f : 1f);
+            float stun = R(1f, 1.1f, 1.2f, 1.35f, 1.5f);
 
             if (playing && Time.time < dropUntil && Time.time >= nextDrop)
             {
@@ -771,15 +784,16 @@ namespace StarlitTides
         public override float Ready01 { get { return charges >= MaxCharges ? 1f : base.Ready01; } }
 
         protected override void OnGained() { charges = 1; growT = 0f; }
+        public override void Echo() { }   // a free extra bubble would be too much
         protected override void OnLost() { charges = 0; popT = -1f; }
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(22f, 19f, 16f, 14f, 12f);
+            cooldown = R(40f, 36f, 32f, 28f, 24f);
             Vector3 b = boat.transform.position;
             if (charges < MaxCharges && playing)
             {
-                wait -= dt;
+                wait -= dt * Haste;
                 if (wait <= 0f)
                 {
                     charges++;
@@ -861,7 +875,7 @@ namespace StarlitTides
                 if (Evolved)
                 {
                     // The shell bursts into a flare.
-                    AbilitySystem.StunAround(p, 6f, 2f);
+                    AbilitySystem.StunAround(p, 6f, 1.3f);
                     AbilitySystem.Ripple(p, 6f, 1.2f, 0.8f);
                     if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p + Vector3.up * 0.4f);
                 }

@@ -16,6 +16,9 @@
 //   MagnetRadius                     Orb (orbs drift to the boat from this far away)
 //   NearMissLight                    NearMissDetector (light given back for a near miss)
 //   PearlMul                         Pearls.Earn
+//   AbilityHaste, EchoChance         Ability (recharge speed; chance to recharge at once after firing)
+//   SecondWind                       AbilitySystem (relight once per zone)
+//   Luck                             RunCards.Offer (Rare and better cards more likely)
 //
 // Everything goes back to neutral when a run starts (GameManager.StartRun);
 // harbour upgrades, the Tide Pact and the chosen route are added back on every reset.
@@ -43,6 +46,10 @@ namespace StarlitTides
         public static float MagnetRadius = 0f;
         public static float NearMissLight = 0f;
         public static float PearlMul = 1f;
+        public static float AbilityHaste = 1f;
+        public static float EchoChance = 0f;
+        public static bool SecondWind;
+        public static float Luck = 0f;
 
         public static void Reset()
         {
@@ -65,6 +72,10 @@ namespace StarlitTides
             MagnetRadius = 0f;
             NearMissLight = 0f;
             PearlMul = 1f;
+            AbilityHaste = 1f;
+            EchoChance = 0f;
+            SecondWind = false;
+            Luck = 0f;
             Harbour.Apply();
             TidePact.Apply();
             RouteChoice.ApplyCurrent();

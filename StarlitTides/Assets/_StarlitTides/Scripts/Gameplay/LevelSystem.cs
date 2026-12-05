@@ -1,20 +1,29 @@
 // LevelSystem: orbs are XP too.
 //
-// Every orb still refills light, and now also gives XP:
-//   1 XP per orb, more on a big combo (+0.5 per step of the combo multiplier),
-//   +2 for a secret orb found in the lighthouse beam, double during Starburst,
-//   times RunModifiers.XpMul (Plankton Sense).
-// XP needed for the next level: 6, 10, 14, 18 ... (6 + 4 per level), so the
-// first level comes about fifteen seconds in and later ones further apart.
+// Every orb still refills light, and also gives XP:
+//   1 XP per orb (half for orbs a stunned creature drops), more on a big combo
+//   (+0.5 per step of the combo multiplier), +2 for a secret orb found in the
+//   lighthouse beam, double during Starburst, times RunModifiers.XpMul.
+//   A Perfect Chain gives +4 (OrbSpawner); activities and calmed bosses give a
+//   whole level (ActivityDirector.FreeLevel).
+// XP needed for the next level: 30, then 50, 70, 90 ... (+20 a level). The
+// first level comes about two minutes in; a steady run reaches about level 2-3
+// by the end of Lantern Bay and 11 by the end of Aurora Deep, a skilled one
+// about 13, so each level is earned and every pick counts.
 //
-// On a level-up the sea flashes, the run freezes (GameState.LevelUp) and
-// CardPickView offers three cards. Several level-ups in a row are picked one
-// after another before the run continues, which eases back in from slow motion.
+// A level-up is a moment: the run slows for a beat, a ring of light washes
+// over the sea, a chime climbs a little higher with each level, then the run
+// freezes (GameState.LevelUp) and CardPickView offers three cards. Taking a
+// new card when its group's slots are full asks which held card it replaces
+// (RunCards.NeedsReplace). Several level-ups in a row are picked one after
+// another before the run continues, which eases back in from slow motion.
+// At level 8 a fourth ability slot opens.
 //
 // Each new zone after the first also gives back a little light.
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace StarlitTides
@@ -27,8 +36,9 @@ namespace StarlitTides
         public static event Action<int> OnLevelUp;
 
         [Header("XP curve")]
-        public float firstLevelXp = 6f;
-        public float extraXpPerLevel = 4f;
+        public float firstLevelXp = 30f;
+        public float secondLevelXp = 50f;
+        public float extraXpPerLevel = 20f;
 
         [Header("XP from orbs")]
         public float xpPerOrb = 1f;
@@ -41,16 +51,19 @@ namespace StarlitTides
         public float zoneLightRefill = 0.15f;
         [Tooltip("Real seconds the game takes to ease back to full speed after a pick.")]
         public float resumeEase = 0.5f;
+        [Tooltip("Real seconds of slow motion before the card screen opens.")]
+        public float levelBeat = 0.45f;
 
         public int Level { get; private set; } = 1;
         public float Xp { get; private set; }
         public int Pending { get; private set; }
-        public float XpToNext { get { return firstLevelXp + extraXpPerLevel * (Level - 1); } }
+        public float XpToNext { get { return Level <= 1 ? firstLevelXp : secondLevelXp + extraXpPerLevel * (Level - 2); } }
         public float Progress01 { get { return Mathf.Clamp01(Xp / Mathf.Max(1f, XpToNext)); } }
         /// <summary>The level the current card pick is for.</summary>
         public int PickingLevel { get; private set; }
 
-        Coroutine ease;
+        Coroutine ease, beat;
+        List<Card> offer;
 
         void Awake()
         {
@@ -81,14 +94,16 @@ namespace StarlitTides
             Level = 1;
             Xp = 0f;
             Pending = 0;
+            if (beat != null) { StopCoroutine(beat); beat = null; TimeEffects.Clear(TimeEffect.LevelEase); }
             RunCards.Clear();
         }
 
         void HandleOrb(Orb orb)
         {
-            float xp = xpPerOrb;
+            float worth = orb != null ? orb.xpValue : 1f;
+            float xp = xpPerOrb * worth;
             ComboSystem combo = ComboSystem.Instance;
-            if (combo != null && combo.Multiplier > 1f) xp += (combo.Multiplier - 1f) / Mathf.Max(0.01f, combo.multiplierPerStep) * comboBonusPerStep;
+            if (combo != null && combo.Multiplier > 1f) xp += (combo.Multiplier - 1f) / Mathf.Max(0.01f, combo.multiplierPerStep) * comboBonusPerStep * worth;
             if (orb != null && orb.IsSecret) xp += secretOrbBonus;
             if (PowerUpManager.Instance != null && PowerUpManager.Instance.StarburstActive) xp *= 2f;
             AddXp(xp * RunModifiers.XpMul);
@@ -124,24 +139,62 @@ namespace StarlitTides
             // Hold the freeze: short hit-stops and slow motions restore the time scale when they end.
             if (game.State == GameState.LevelUp) { Time.timeScale = 0f; return; }
 
-            if (Pending > 0 && game.State == GameState.Playing && !PhotoMode.IsActive
+            if (Pending > 0 && beat == null && game.State == GameState.Playing && !PhotoMode.IsActive
                 && game.lightMeter != null && !game.lightMeter.IsEmpty && CardPickView.Instance != null)
+                beat = StartCoroutine(LevelBeat());
+        }
+
+        // The beat before the card screen: slow motion, a ring of light, the chime. Then the freeze.
+        IEnumerator LevelBeat()
+        {
+            if (ease != null) { StopCoroutine(ease); ease = null; }
+            int level = Level - Pending + 1;
+            Celebrate(level);
+            float t = 0f;
+            while (t < levelBeat)
             {
-                Celebrate();
-                game.BeginLevelUp();
-                OpenPick();
+                GameManager g = GameManager.Instance;
+                if (g == null || g.State != GameState.Playing) break;
+                t += Time.unscaledDeltaTime;
+                TimeEffects.Set(TimeEffect.LevelEase, Mathf.Lerp(0.6f, 0.15f, t / levelBeat));
+                yield return null;
             }
+            TimeEffects.Clear(TimeEffect.LevelEase);
+            beat = null;
+            GameManager game = GameManager.Instance;
+            if (game == null || game.State != GameState.Playing || Pending <= 0 || CardPickView.Instance == null
+                || game.lightMeter == null || game.lightMeter.IsEmpty) yield break;
+            game.BeginLevelUp();
+            OpenPick();
         }
 
         void OpenPick()
         {
             PickingLevel = Level - Pending + 1;
-            CardPickView.Instance.Open(RunCards.Offer(3, PickingLevel), PickingLevel, Choose);
+            offer = RunCards.Offer(3, PickingLevel);
+            ShowOffer();
+        }
+
+        void ShowOffer()
+        {
+            CardPickView.Instance.Open(offer, PickingLevel, Choose);
         }
 
         void Choose(Card card)
         {
+            List<Card> rivals = RunCards.NeedsReplace(card, PickingLevel);
+            if (rivals != null)
+            {
+                // Its slots are full: pick the card it replaces (or go back to the offer).
+                CardPickView.Instance.OpenReplace(card, rivals, old => { RunCards.Replace(old, card); Picked(); }, ShowOffer);
+                return;
+            }
             RunCards.Take(card);
+            Picked();
+        }
+
+        void Picked()
+        {
             Pending = Mathf.Max(0, Pending - 1);
             if (Pending > 0) { OpenPick(); return; }
 
@@ -152,16 +205,28 @@ namespace StarlitTides
             ease = StartCoroutine(EaseBackIn());
         }
 
-        // A burst of light from the boat as the run freezes.
-        void Celebrate()
+        // A burst of light from the boat and a ring washing over the sea; the chime climbs with the level.
+        void Celebrate(int level)
         {
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.PlaySfx(AudioManager.Instance.zoneChime, 0.5f, Mathf.Pow(2f, Mathf.Min(level - 2, 12) / 24f));
+            if (level == UnlockSlotLevel && HudView.Instance != null) HudView.Instance.Popup("A FOURTH ABILITY SLOT OPENS");
             BoatController boat = BoatController.Instance;
             if (boat == null) return;
             Vector3 p = boat.transform.position;
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p + Vector3.up * 0.4f);
-            if (OceanController.Instance != null) OceanController.Instance.AddRipple(p, 6f, 3.5f, 1.2f);
+            if (OceanController.Instance != null) OceanController.Instance.AddRipple(p, 8f, 1.3f, 1.4f);
+            Color gold = new Color(2.6f, 2.0f, 1.0f);
+            AbilityFx.Flare(p + Vector3.up * 1f, 7f, gold, 0.5f);
+            AbilityFx.Shockwave(p, 14f, gold * 0.6f, 0.9f);
+            AbilityFx.Shockwave(p, 22f, gold * 0.25f, 1.3f);
+            AbilityFx.Pillar(p, 18f, 1.6f, gold * 0.7f, 0.7f);
+            AbilityFx.Motes(p, 24, gold * 0.5f, 3f, 2.2f);
             if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.2f, 0.35f);
         }
+
+        /// <summary>The level at which the fourth ability slot opens.</summary>
+        public const int UnlockSlotLevel = 8;
 
         // Out of the freeze through a moment of slow motion, so the player can get their bearings.
         IEnumerator EaseBackIn()

@@ -3,8 +3,11 @@
 // Abilities are cards (Cards.cs) with up to 5 ranks. They fire by themselves,
 // so the controls stay "steer and dash": each one waits until it's ready and
 // there is something worth hitting, then fires. All of them work with light:
-// they stun creatures (Obstacle.Stun), which stops an attack mid-strike,
-// sends the creature away, and leaves orbs (light and XP) behind.
+// they stun creatures (Obstacle.Stun), which stops an attack mid-strike and
+// leaves orbs (light and XP) behind. A stun costs a hunter one attempt; one
+// with attempts left recovers, stays wary of light for a few seconds and comes
+// back, so abilities buy breathing room and dodging still ends a hunt.
+// Cooldowns are long on purpose: they are a safety net, not a shield.
 //
 //   Lantern Flare  a burst of light from the boat stuns everything close by
 //   Wisp Orbit     little wisps of light circle the boat and stun what they touch
@@ -32,6 +35,8 @@ namespace StarlitTides
         readonly List<Ability> abilities = new List<Ability>();
         readonly Dictionary<string, Ability> byId = new Dictionary<string, Ability>();
         readonly List<Material> materials = new List<Material>();
+        readonly Dictionary<Ability, float> lastSeenFire = new Dictionary<Ability, float>();
+        bool secondWindUsed;
         Shader glowShader;
         Mesh sphere, column;
         LightMeter tinted;
@@ -51,6 +56,11 @@ namespace StarlitTides
             Add(new Starcall(this));
             Add(new GlowTrail(this));
             Add(new BubbleShield(this));
+            Add(new FireflyLure(this));
+            Add(new PaperCranes(this));
+            Add(new SirenSong(this));
+            Add(new Undertow(this));
+            Add(new WhaleSong(this));
         }
 
         void Add(Ability a) { abilities.Add(a); byId[a.Id] = a; }
@@ -68,15 +78,21 @@ namespace StarlitTides
         {
             RunCards.OnChanged += Sync;
             GameManager.OnRunStarted += Sync;
+            GameManager.OnRunStarted += ResetSecondWind;
+            VoyageDirector.OnZoneStarted += HandleZone;
             BoatController.OnDash += HandleDash;
             BoatController.BlockHit = TryBlock;
+            LightMeter.Relight = SecondWind;
         }
 
         void OnDisable()
         {
             RunCards.OnChanged -= Sync;
             GameManager.OnRunStarted -= Sync;
+            GameManager.OnRunStarted -= ResetSecondWind;
+            VoyageDirector.OnZoneStarted -= HandleZone;
             BoatController.OnDash -= HandleDash;
+            if (LightMeter.Relight == SecondWind) LightMeter.Relight = null;
             if (BoatController.BlockHit == TryBlock) BoatController.BlockHit = null;
         }
 
@@ -101,7 +117,44 @@ namespace StarlitTides
             {
                 if (a.Rank <= 0 || !live || boat == null) { a.Hide(); continue; }
                 a.Tick(Time.deltaTime, playing, boat);
+
+                // Echo Lantern: a fresh firing may recharge at once.
+                float seen;
+                if (!lastSeenFire.TryGetValue(a, out seen)) seen = a.LastFired;
+                if (a.LastFired > seen && RunModifiers.EchoChance > 0f && Random.value < RunModifiers.EchoChance)
+                {
+                    a.Echo();
+                    Vector3 p = boat.transform.position;
+                    AbilityFx.Shockwave(p, 3f, new Color(2.4f, 1.8f, 1f), 0.4f);
+                    AbilityFx.Motes(p, 8, new Color(1.6f, 1.2f, 0.6f), 1.2f, 1.4f, 0.3f);
+                }
+                lastSeenFire[a] = a.LastFired;
             }
+        }
+
+        void ResetSecondWind() { secondWindUsed = false; }
+        void HandleZone(VoyageDirector.Zone zone, int voyage) { secondWindUsed = false; }
+
+        // Second Wind: once per zone the lantern relights instead of going out.
+        float SecondWind()
+        {
+            GameManager game = GameManager.Instance;
+            if (!RunModifiers.SecondWind || secondWindUsed || game == null || !game.IsPlaying) return 0f;
+            secondWindUsed = true;
+            BoatController boat = BoatController.Instance;
+            if (boat != null)
+            {
+                boat.GrantInvulnerability(2f);
+                Vector3 p = boat.transform.position;
+                Color warm = new Color(2.8f, 2f, 1.1f);
+                AbilityFx.Flare(p + Vector3.up, 9f, warm, 0.5f);
+                AbilityFx.Shockwave(p, 10f, warm * 0.6f, 0.8f);
+                AbilityFx.Pillar(p, 20f, 2f, warm * 0.8f, 0.8f);
+                AbilitySystem.StunAround(p, 8f, 2f);
+            }
+            if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.35f, 0.5f);
+            if (HudView.Instance != null) HudView.Instance.Popup("SECOND WIND");
+            return 0.3f;
         }
 
         void HandleDash()

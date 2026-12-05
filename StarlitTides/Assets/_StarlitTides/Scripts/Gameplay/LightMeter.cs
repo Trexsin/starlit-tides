@@ -20,6 +20,9 @@ namespace StarlitTides
         public event Action OnEmpty;
         public event Action<float> OnDamaged;    // sends the amount lost
         public event Action<float> OnRestored;   // sends the amount gained
+        /// <summary>Asked when the light is about to run out: a value above 0 relights the lantern to it
+        /// instead (Second Wind).</summary>
+        public static Func<float> Relight;
 
         [Header("Meter")]
         [Range(0f, 1f)] public float startValue = 1f;
@@ -104,6 +107,17 @@ namespace StarlitTides
             Value = Mathf.Clamp(newValue, 0f, MaxValue);
 
             if (Value != oldValue && OnChanged != null) OnChanged(Value);
+
+            if (Value <= 0f && !emptyEventSent && Relight != null)
+            {
+                float relit = Relight();
+                if (relit > 0f)
+                {
+                    Value = Mathf.Min(relit, MaxValue);
+                    if (OnChanged != null) OnChanged(Value);
+                    return;
+                }
+            }
 
             if (Value <= 0f && !emptyEventSent)
             {

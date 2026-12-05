@@ -108,6 +108,9 @@ namespace StarlitTides
         /// <summary>1 right after a forward dash, fading to 0: a short burst of extra speed.</summary>
         public float Surge { get; private set; }
         public bool IsInvulnerable { get { return Time.time < invulnerableUntil; } }
+
+        /// <summary>Untouchable for a moment (Second Wind).</summary>
+        public void GrantInvulnerability(float seconds) { invulnerableUntil = Mathf.Max(invulnerableUntil, Time.time + seconds); }
         /// <summary>1 just after a hit, easing back to 0 as the boat picks up speed again.</summary>
         public float HitSlow
         {
