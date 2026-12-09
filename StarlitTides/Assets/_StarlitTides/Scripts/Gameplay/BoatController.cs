@@ -48,7 +48,7 @@ namespace StarlitTides
         public float dashSpeed = 24f;
         public float dashDuration = 0.18f;
         [Tooltip("Seconds between dashes. Too short and players can dash through everything.")]
-        public float dashCooldown = 2.5f;
+        public float dashCooldown = 3.5f;
         [Tooltip("Seconds you can't be hit at the start of a dash.")]
         public float dashInvulnerability = 0.2f;
         [Tooltip("A dash pressed this many real seconds before the cooldown ends still fires when it does.")]
@@ -174,6 +174,10 @@ namespace StarlitTides
             // Throttle: forward/back input eases in and out (the sea speeds up or slows down).
             bool canSteer = GameManager.Instance == null || GameManager.Instance.IsPlaying;
             float wantThrottle = canSteer ? Mathf.Clamp(input.y, -1f, 1f) : 0f;
+            // Auto-accelerate (Settings): full throttle without holding forward; back still slows
+            // (half back = cruising). Only the sea speeds up: the boat stays where it is steered.
+            if (canSteer && SettingsManager.Instance != null && SettingsManager.Instance.AutoAccelerate)
+                wantThrottle = 1f + 2f * Mathf.Min(0f, input.y);
             Throttle = Mathf.Lerp(Throttle, wantThrottle, 1f - Mathf.Exp(-4f * Time.deltaTime));
             Surge = Mathf.MoveTowards(Surge, 0f, Time.deltaTime * 1.4f);
 
@@ -193,17 +197,13 @@ namespace StarlitTides
             dashPressedAt = -10f;
 
             // Dash the way the player is steering: left, right, forward, or diagonally.
-            // With no input, dash sideways the way we're already moving (or right if still).
+            // With no input, dash forward.
             Vector3 direction = new Vector3(input.x, 0f, input.y);
-            if (direction.sqrMagnitude < 0.01f)
-            {
-                float side = velocity.x < 0f ? -1f : 1f;
-                direction = new Vector3(side, 0f, 0f);
-            }
+            if (direction.sqrMagnitude < 0.01f) direction = Vector3.forward;
             // Snap near-pure directions so W+Space is a clean forward dash and A/D+Space clean sideways.
             if (Mathf.Abs(direction.x) < 0.3f) direction.x = 0f;
             if (Mathf.Abs(direction.z) < 0.3f) direction.z = 0f;
-            if (direction.sqrMagnitude < 0.01f) direction = new Vector3(velocity.x < 0f ? -1f : 1f, 0f, 0f);
+            if (direction.sqrMagnitude < 0.01f) direction = Vector3.forward;
 
             dashDirection = direction.normalized;
             // A forward dash is also a burst of speed: the whole sea rushes past faster for a moment.
@@ -412,6 +412,9 @@ namespace StarlitTides
             if (obstacle != null) TakeHit(obstacle);
         }
 
+        /// <summary>Scales the light every hit takes (rocks, pieces, creatures, hazards alike).</summary>
+        public const float CollisionDrain = 0.85f;
+
         public void TakeHit(Obstacle obstacle)
         {
             if (IsInvulnerable || obstacle.HasHitBoat) return;
@@ -437,7 +440,7 @@ namespace StarlitTides
             away.y = 0f;
             velocity = away.normalized * 8f;
 
-            float damage = obstacle.lightDamage * RunModifiers.DamageTakenMul;
+            float damage = obstacle.lightDamage * CollisionDrain * RunModifiers.DamageTakenMul;
             if (obstacle.type == ObstacleType.SeaCreature || obstacle.type == ObstacleType.Jellyfish)
                 damage *= RunModifiers.CreatureDamageMul * (AttackDirector.Instance != null ? AttackDirector.Instance.CreatureDamage : 1f);
             if (lightMeter != null) lightMeter.Damage(damage);

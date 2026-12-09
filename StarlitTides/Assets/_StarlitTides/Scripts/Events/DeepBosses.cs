@@ -10,24 +10,24 @@
 //   MantaMatriarch  Sunset Channel. A huge manta. Her shadow and ring follow
 //                   your course, then hold: she leaps from ahead of the ring
 //                   and belly-flops on it. Two daughters join in, then she
-//                   glides close alongside (stun her) and breaches twice, fast.
+//                   glides close alongside and breaches twice, fast.
 //   Frostfin        Orca Strait. An old orca matriarch. Her pod circles and
 //                   takes turns to charge, then she charges herself down a line
 //                   of lights (it follows your course, then locks white). Then
-//                   she spyhops beside you (stun her) and tail-slaps: her tail
+//                   she spyhops beside you and tail-slaps: her tail
 //                   rises over a ring and comes down on it.
 //   StormSinger     Storm Reach. A humpback and her two calves. The calves
 //                   surface across the lane, showing their backs (steer round
 //                   them, or through the gap between two). She breaches high
 //                   out of the storm and comes down on her mark, a bolt
 //                   following where you'd dodge; she rests at the surface
-//                   (stun her), then one great net closes round you and she
+//                  , then one great net closes round you and she
 //                   lunges up through it.
 //   StarWhale       Aurora Deep, the finale. A vast whale and her pod. She sings
 //                   rows of stars down across the lane (find the gap), her pod
 //                   surfaces around you (backs across the lane, a calf in the
 //                   air, her own 24 m back), then she breaches on you twice,
-//                   glides close (stun her) and breaches once more, faster.
+//                   glides close and breaches once more, faster.
 
 using System.Collections;
 using System.Collections.Generic;
@@ -45,6 +45,16 @@ namespace StarlitTides
         static float ClampX(float x) { return Mathf.Clamp(x, -BossKit.Lane, BossKit.Lane); }
         static float Smooth(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
         static float Sign() { return GameRandom.Encounter.Value < 0.5f ? -1f : 1f; }
+
+        /// <summary>True once the caution sign is up for a danger 'escape' metres wide that lands in 'secondsLeft': time to stop following.</summary>
+        public static bool SignUp(float secondsLeft, float escape)
+        {
+            AttackDirector a = AttackDirector.Instance;
+            return a != null && secondsLeft <= a.CautionWindow(escape) * 0.7f;   // the ring locks a little after the sign shows
+        }
+
+        // A breach is quicker than a whale in a slow arc: the same height, a harder fall.
+        const float BreachDrop = 1.35f;
 
         // ------------------------------------------------------------------ marks on the water
 
@@ -103,9 +113,9 @@ namespace StarlitTides
             }
 
             /// <summary>Slides toward where the boat will be in 'seconds' (until locked).</summary>
-            public void Follow(float seconds, AttackDirector.AimMode mode)
+            public void Follow(float seconds, AttackDirector.AimMode mode, float speed = 9f)
             {
-                if (!Locked) at.x = Mathf.MoveTowards(at.x, ClampX(SeaEventDirector.AimX(seconds, mode)), 9f * Time.deltaTime);
+                if (!Locked) at.x = Mathf.MoveTowards(at.x, ClampX(SeaEventDirector.AimX(seconds, mode)), speed * Time.deltaTime);
             }
 
             public void Lock()
@@ -136,7 +146,7 @@ namespace StarlitTides
                 }
             }
 
-            public bool Hits(Vector3 p, float pad = 0.8f)
+            public bool Hits(Vector3 p, float pad = 1.1f)
             {
                 float dx = (p.x - at.x) / (rx + pad), dz = (p.z - at.z) / (rz + pad);
                 return dx * dx + dz * dz <= 1f;
@@ -162,6 +172,30 @@ namespace StarlitTides
             public Vector3 pos;
             public float yaw, pitch, roll, depth = -3f;
             public int token;   // the move that owns it now (a newer move stops an older one's tail end)
+            /// <summary>0..1: banks into its turns and pitches with its climb or dive on top of the scripted pose
+            /// (an orca's body language). Fades out while a move holds a steep pitch of its own.</summary>
+            public float lean;
+            /// <summary>0..1: the fluke beat quickens and the body flexes harder (gathering for a charge, flat out in it).</summary>
+            public float thrash;
+            /// <summary>A calf: it escorts its mother between moves (PuppetBoss.Escort) instead of hiding.</summary>
+            public bool calf, escort;
+            /// <summary>How much more the body bends than the creature's own swimming does: a whale's tail sweeps about a fifth of
+            /// its length from side to side of the stroke, far more than the ambient creatures show.</summary>
+            const float BodyWave = 2.6f;
+            /// <summary>How it really moved over the last frame (m/s, flat, past the boat).</summary>
+            public Vector3 Velocity { get; private set; }
+            Vector3 slip, drift;
+            int approachToken = -1;
+            bool lined;
+            bool settling, coasting;
+
+            // Body motion worked out from how it actually moves: the fluke beat (through the shader's
+            // animation clock, faster the faster it swims), bank and climb.
+            static readonly int AnimTimeId = Shader.PropertyToID("_AnimTime"), SwimSpeedId = Shader.PropertyToID("_SwimSpeed"), SwimAmountId = Shader.PropertyToID("_SwimAmount");
+            Renderer[] skin;
+            MaterialPropertyBlock block;
+            float shaderSwim = -1f, shaderAmount = -1f, thrashNow, cruise = 1f, heave, stroke, bank, climb, lastTime = -1f, lastYaw, lastDepth;
+            Vector3 lastPos;
 
             public bool Alive { get { return go != null; } }
             public Vector3 Forward { get { return Quaternion.Euler(0f, yaw, 0f) * Vector3.forward; } }
@@ -176,24 +210,195 @@ namespace StarlitTides
                 SeaCreature c = prefab.GetComponent<SeaCreature>();
                 r.length = (c != null ? c.bodyLength : 6f) * scale;
                 Tint(r.go, glow, scale);
+                SwimWake wake = r.go.GetComponent<SwimWake>();
+                if (wake == null) wake = r.go.AddComponent<SwimWake>();
+                wake.Setup(r.length);
                 if (!shown) r.go.SetActive(false);
                 return r;
             }
 
             public void Show(bool on) { if (go != null && go.activeSelf != on) go.SetActive(on); }
 
+            // ---- Swimming, as an animal does it: it has momentum, it turns on a radius (the body points the way it
+            // really swims through the water, never sideways), and a move hands over to the next without a jump.
+
+            /// <summary>The way it is swimming through the water: its motion past the boat plus the tide it keeps pace with.</summary>
+            public Vector3 WaterVelocity { get { return Velocity + new Vector3(0f, 0f, BossKit.Tide); } }
+
+            /// <summary>Swims toward 'target' (flat, past the boat): speeds up and slows down at 'accel' m/s2, eases in as it
+            /// arrives, and (face) turns to point the way it swims.</summary>
+            public void Glide(Vector3 target, float maxSpeed, float accel, float dt, bool face = true)
+            {
+                settling = coasting = false;
+                Vector3 p = Flat(pos), to = Flat(target) - p;
+                float dist = to.magnitude;
+                float want = Mathf.Min(maxSpeed, Mathf.Sqrt(2f * accel * 0.7f * dist));
+                Vector3 desired = dist > 0.05f ? to / dist * want : Vector3.zero;
+                Vector3 v = Vector3.MoveTowards(Velocity, desired, accel * dt);
+                pos = p + v * dt;
+                Velocity = v;
+                if (face)
+                {
+                    Vector3 w = WaterVelocity;
+                    if (w.sqrMagnitude > 9f) Steer(Mathf.Atan2(w.x, w.z) * Mathf.Rad2Deg, dt);
+                }
+            }
+
+            /// <summary>Swims in to 'target' to come through it heading along 'fwd' (yaw 'yaw'): from the side or from ahead she first
+            /// swims, nose first, to a lead-in point about a body length back along that heading, then runs in along it, so she
+            /// doesn't slide sideways to the mark or turn on the spot. When 'timeLeft' is too short for that detour she swims
+            /// straight at the target, still nose first, and turns onto the heading only as she arrives. Once she is lined up
+            /// she stays lined up for the rest of the move (no turning back if she overshoots).</summary>
+            public void Approach(Vector3 target, Vector3 fwd, float yaw, float maxSpeed, float accel, float dt, float timeLeft, float turn = 1.4f)
+            {
+                if (approachToken != token) { approachToken = token; lined = false; }
+                Vector3 p = Flat(pos), t = Flat(target), rel = p - t;
+                float along = Vector3.Dot(rel, fwd), lat = (rel - fwd * along).magnitude;
+                float leadDist = length * 0.9f;
+                Vector3 lead = t - fwd * leadDist;
+                if (!lined)
+                {
+                    bool facing = Vector3.Dot(Forward, fwd) > 0.3f;
+                    lined = (along < 0f && lat < length * 0.45f && facing) || (p - lead).magnitude < length * 0.5f || rel.magnitude < length * 0.6f;
+                }
+                if (lined)
+                {
+                    Glide(t, maxSpeed, accel, dt, false);
+                    Steer(yaw, dt, turn);
+                    return;
+                }
+                float cruise = Mathf.Max(5f, maxSpeed * 0.6f);
+                bool roomForDetour = ((p - lead).magnitude + leadDist) / cruise < timeLeft;
+                Glide(roomForDetour ? lead : t, maxSpeed, accel, dt, true);
+            }
+
+            /// <summary>Where she is put when a move has to bring her in from nowhere: a little back along her heading and deep
+            /// (below where the see-through water shows anything), so she is seen rising and swimming in, not appearing.</summary>
+            public void Enter(Vector3 target, Vector3 fwd, float yaw, float depthWanted)
+            {
+                pos = Flat(target) - fwd * (length * 0.6f + 6f);
+                depth = Mathf.Min(depthWanted, -6f); this.yaw = yaw; pitch = 0f; roll = 0f;
+                Velocity = fwd * 8f - new Vector3(0f, 0f, BossKit.Tide);
+                Apply();
+            }
+
+            /// <summary>Turns toward a heading as fast as a body this long can at the speed it is swimming (a turn radius of
+            /// about half a body length; a slow swimmer is a little tighter). 'scale' > 1 is a sharper turn.</summary>
+            public void Steer(float wantYaw, float dt, float scale = 1f)
+            {
+                float speed = WaterVelocity.magnitude;
+                float rate = Mathf.Clamp(speed / Mathf.Max(2f, length * 0.55f) * Mathf.Rad2Deg, 35f, 160f) * scale;
+                yaw = Mathf.MoveTowardsAngle(yaw, wantYaw, rate * dt);
+            }
+
+            /// <summary>Stops swimming and carries on along its own momentum, slowing (a whale that has finished a breach or a charge).</summary>
+            public void Coast(float dt, float drag, float maxSpeed = 30f)
+            {
+                if (!coasting) { coasting = true; settling = false; drift = Vector3.ClampMagnitude(Velocity, maxSpeed); }
+                drift *= Mathf.Exp(-drag * dt);
+                pos = Flat(pos) + drift * dt;
+            }
+
+            /// <summary>For a move that poses it exactly: the first call keeps where it really is as an offset that fades out
+            /// over a moment, so taking over from the glide never jumps.</summary>
+            public Vector3 Settle(Vector3 want, float dt)
+            {
+                want = Flat(want);
+                if (!settling) { settling = true; coasting = false; slip = Flat(pos) - want; }
+                slip = Vector3.Lerp(slip, Vector3.zero, 1f - Mathf.Exp(-5f * dt));
+                return want + slip;
+            }
+
             public void Apply()
             {
                 if (go == null) return;
                 Vector3 p = Flat(pos); p.y = BossDirector.Water(p) + depth;
-                BossKit.Pose(go, p, yaw, pitch, roll);
+                float pt = pitch, rl = roll;
+                Body(ref pt, ref rl);
+                p.y += heave;
+                BossKit.Pose(go, p, yaw, pt, rl);
             }
 
             /// <summary>Poses it directly ('world.y' is the height above the water).</summary>
             public void Set(Vector3 world, Quaternion rotation)
             {
                 pos = Flat(world); depth = world.y;
+                float pt = 0f, rl = 0f;
+                Body(ref pt, ref rl, false);
                 if (go != null) go.transform.SetPositionAndRotation(new Vector3(world.x, BossDirector.Water(world) + world.y, world.z), rotation);
+            }
+
+            void Body(ref float pitchOut, ref float rollOut, bool leans = true)
+            {
+                float now = Time.time, dt = now - lastTime;
+                Vector3 flat = Flat(pos);
+                if (lastTime < 0f || dt > 0.25f || (flat - lastPos).sqrMagnitude > 400f)
+                {
+                    // First pose, or back after being hidden / moved far: start from rest here.
+                    lastTime = now; lastPos = flat; lastDepth = depth; lastYaw = yaw;
+                    bank = climb = 0f;
+                    Velocity = Vector3.zero;
+                }
+                else if (dt > 0f)
+                {
+                    lastTime = now;
+                    // Through the water: its move past the boat plus the tide it keeps pace with.
+                    Vector3 v = (flat - lastPos) / dt; v.z += BossKit.Tide;
+                    Velocity = (flat - lastPos) / dt;
+                    float rise = (depth - lastDepth) / dt;
+                    float yawRate = Mathf.DeltaAngle(lastYaw, yaw) / dt;
+                    lastPos = flat; lastDepth = depth; lastYaw = yaw;
+                    float across = new Vector2(v.x, v.z).magnitude;
+                    bank = Mathf.Lerp(bank, Mathf.Clamp(-yawRate * 0.22f, -32f, 32f), 1f - Mathf.Exp(-6f * dt));
+                    climb = Mathf.Lerp(climb, Mathf.Clamp(Mathf.Atan2(rise, Mathf.Max(across, 2f)) * Mathf.Rad2Deg * 1.2f, -14f, 14f), 1f - Mathf.Exp(-8f * dt));
+                    float speed = Mathf.Sqrt(across * across + rise * rise);
+                    thrashNow = Mathf.MoveTowards(thrashNow, thrash, (thrash > thrashNow ? 5f : 2.5f) * dt);
+                    // A swimmer beats about once per body length covered... slower than that: real flukes go 0.5-2 times a second.
+                    float beats = Mathf.Clamp(0.8f * speed / Mathf.Max(1f, length), 0.4f, 1.7f) * (1f + 0.45f * thrashNow);
+                    cruise = Mathf.Clamp(0.6f + 0.6f * speed / Mathf.Max(1f, length), 0.65f, 1.25f);   // a lazy swimmer's tail swings less
+                    stroke = Mathf.Repeat(stroke + beats * 2f * Mathf.PI * dt, 2f * Mathf.PI * 1000f);
+                }
+                if (leans && lean > 0f)
+                {
+                    float w = lean * (1f - Mathf.SmoothStep(0f, 1f, (Mathf.Abs(pitchOut) - 8f) / 14f));
+                    // The whole body works with each beat: the head nods against the tail, the back heaves up and down.
+                    pitchOut += (climb + Mathf.Sin(stroke) * (3.2f + 3.5f * thrashNow)) * w;
+                    rollOut += (bank + Mathf.Sin(stroke * 0.5f) * 2.5f) * w;
+                    heave = Mathf.Cos(stroke) * length * (0.014f + 0.012f * thrashNow) * w;
+                }
+                else heave = 0f;
+                Stroke();
+            }
+
+            // The shader's body wave runs at (time + _AnimTime) * _SwimSpeed: set the offset so its phase is ours.
+            void Stroke()
+            {
+                if (go == null) return;
+                if (skin == null)
+                {
+                    var list = new List<Renderer>();
+                    foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+                    {
+                        Material m = r.sharedMaterial;
+                        if (m == null || !m.HasProperty(AnimTimeId)) continue;
+                        list.Add(r);
+                        if (shaderSwim < 0f && m.HasProperty(SwimSpeedId)) shaderSwim = Mathf.Max(0.1f, m.GetFloat(SwimSpeedId));
+                    }
+                    skin = list.ToArray();
+                    block = new MaterialPropertyBlock();
+                    if (shaderSwim < 0f) shaderSwim = 6f;
+                    foreach (Renderer r in skin)
+                        if (r != null && r.sharedMaterial.HasProperty(SwimAmountId)) { shaderAmount = r.sharedMaterial.GetFloat(SwimAmountId); break; }
+                }
+                float offset = stroke / shaderSwim - Time.timeSinceLevelLoad;
+                foreach (Renderer r in skin)
+                {
+                    if (r == null) continue;
+                    r.GetPropertyBlock(block);
+                    block.SetFloat(AnimTimeId, offset);
+                    if (shaderAmount >= 0f) block.SetFloat(SwimAmountId, shaderAmount * BodyWave * cruise * (1f + 0.45f * thrashNow));
+                    r.SetPropertyBlock(block);
+                }
             }
         }
 
@@ -256,7 +461,7 @@ namespace StarlitTides
         /// <summary>How long a whale of this length (and gravity) is in the air before it slams down.</summary>
         public static float FlightTime(float length, float gravity)
         {
-            return BreachMotion.Create(length, 0.72f, 78f, 0f, 9.81f * gravity).SlamTime;
+            return BreachMotion.Create(length, 0.72f, 78f, 0f, 9.81f * gravity * BreachDrop).SlamTime;
         }
 
         /// <summary>A whale breaches high and comes down on a mark. The mark (whale-shaped, along the lane) follows your
@@ -267,30 +472,47 @@ namespace StarlitTides
             if (!r.Alive) yield break;
             int token = ++r.token;
             float L = r.length;
-            BreachMotion motion = BreachMotion.Create(L, 0.72f, 78f, Sign() * GameRandom.Encounter.Range(100f, 160f), 9.81f * gravity);
+            BreachMotion motion = BreachMotion.Create(L, 0.72f, 78f, Sign() * GameRandom.Encounter.Range(100f, 160f), 9.81f * gravity * BreachDrop);
             float flight = motion.SlamTime;
             float yaw = GameRandom.Encounter.Range(-25f, 25f);
             Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             motion.Evaluate(flight, out Vector3 slamOffset, out _, out _);
             Vector3 back = fwd * slamOffset.z;   // the breach starts this far behind the spot she lands on
             var m = new Mark(d, SeaEventDirector.AimX(warn + flight, mode), L * 0.2f + 1.3f, L * 0.42f, color, warn + flight);
-            if (!r.go.activeSelf) { r.pos = m.at - back; r.depth = -L * 0.6f; r.yaw = yaw; r.pitch = 0f; r.roll = 0f; r.Apply(); }
+            r.escort = false;
+            if (!r.go.activeSelf) r.Enter(m.at - back, fwd, yaw, -L * 0.7f);
             r.Show(true);
+            // In the last moments of the warning she swims up into the breach (BreachMotion's approach),
+            // so she leaves the water already moving instead of springing out of a standstill.
+            float approach = Mathf.Min(motion.ApproachTime, warn * 0.5f);
+            motion.Evaluate(-approach, out Vector3 dive, out float divePitch, out _);
             float start = Time.time, nextRipple = 0f;
             while (Time.time - start < warn)
             {
                 if (!r.Live(d) || r.token != token) { m.Close(); yield break; }
-                float dt = Time.deltaTime, t = (Time.time - start) / warn;
-                if (t < 0.85f) m.Follow(m.Left, mode); else m.Lock();
+                float dt = Time.deltaTime, t = (Time.time - start) / warn, left = warn - (Time.time - start);
+                // The ring keeps following your course until the caution sign is up, then locks: a whale
+                // that has been aimed at where you are going, not at where you were three seconds ago.
+                if (!m.Locked && !SignUp(m.Left, m.rx + 0.5f)) m.Follow(m.Left, mode, 12f); else m.Lock();
                 m.Step();
                 Vector3 origin = m.at - back;
-                r.pos = Vector3.MoveTowards(Flat(r.pos), origin, (BossKit.Tide + 30f) * dt);
-                r.yaw = Mathf.LerpAngle(r.yaw, yaw, 1f - Mathf.Exp(-4f * dt));
-                float rise = Smooth((t - 0.55f) / 0.45f);
-                r.depth = Mathf.MoveTowards(r.depth, Mathf.Lerp(-L * 0.5f, motion.startY, rise), L * 0.6f * dt);
-                r.pitch = Mathf.Lerp(0f, motion.exitPitch, rise);
-                r.roll = Mathf.MoveTowards(r.roll, 0f, 120f * dt);
-                r.Apply();
+                if (left <= approach)
+                {
+                    motion.Pose(-left, origin, yaw, out Vector3 up, out Quaternion upRot);
+                    Vector3 sp = r.Settle(up, dt);
+                    up.x = sp.x; up.z = sp.z;
+                    r.Set(up, upRot);
+                }
+                else
+                {
+                    // She swims in under the mark, turning to the heading she will breach on.
+                    r.Approach(origin + fwd * dive.z, fwd, yaw, BossKit.Tide + 26f, 34f, dt, left - approach);
+                    float rise = Smooth((t - 0.4f) / 0.6f);
+                    r.depth = Mathf.MoveTowards(r.depth, Mathf.Lerp(-L * 0.5f, dive.y, rise), L * 0.6f * dt);
+                    r.pitch = Mathf.Lerp(0f, divePitch, rise);
+                    r.roll = Mathf.MoveTowards(r.roll, 0f, 120f * dt);
+                    r.Apply();
+                }
                 if (t > 0.4f && Time.time >= nextRipple)
                 {
                     // The water boils over her as she comes up.
@@ -312,9 +534,16 @@ namespace StarlitTides
             {
                 if (!r.Alive || r.token != token) { m.Close(); yield break; }
                 s += Time.deltaTime;
-                if (!slammed) { m.Step(); centre = m.at; }
+                if (!slammed)
+                {
+                    // (Still in the air, she only drifts a little: the ring slides slowly until the sign is up.)
+                    if (!m.Locked && !SignUp(m.Left, m.rx + 0.5f)) m.Follow(m.Left, mode, 5f); else m.Lock();
+                    m.Step(); centre = m.at;
+                }
                 else centre.z -= BossKit.Tide * Time.deltaTime;
                 motion.Pose(s, centre - back, yaw, out Vector3 p, out Quaternion q);
+                Vector3 settled = r.Settle(p, Time.deltaTime);
+                p.x = settled.x; p.z = settled.z;
                 r.Set(p, q);
                 if (!slammed && s >= flight)
                 {
@@ -324,7 +553,7 @@ namespace StarlitTides
                     SeaEventDirector.Ripple(centre, L * 0.9f, 4f, 1.8f);
                     BossKit.Cue(AudioManager.SeaCue.BigSplash, centre, 1.2f);
                     Rumble(0.4f + L * 0.02f);
-                    Strike(d, r, m, damage, 0.8f);
+                    Strike(d, r, m, damage, 1.3f);
                     if (r.Live(d)) Wash(centre, m.rx + 7f, 6f);
                     m.Close();
                 }
@@ -348,20 +577,21 @@ namespace StarlitTides
             float yaw = dir >= 0f ? 90f : -90f;
             Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             var m = new Mark(d, x, L * 0.5f + 0.6f, 2.2f, color, warn + T * 0.5f);
-            r.yaw = yaw; r.pitch = 0f; r.roll = 0f;
-            r.pos = m.at - fwd * (L * 0.35f); r.depth = -L * 0.35f;
-            r.Apply();
+            r.escort = false;
+            if (!r.go.activeSelf) r.Enter(m.at - fwd * (L * 0.35f), fwd, yaw, -L * 0.6f);
             r.Show(true);
             float start = Time.time, nextRipple = 0f;
             while (Time.time - start < warn)
             {
                 if (!r.Live(d) || r.token != token) { m.Close(); yield break; }
-                float t = (Time.time - start) / warn;
+                float dt = Time.deltaTime, t = (Time.time - start) / warn;
                 if (t > 0.6f) m.Lock();
                 m.Step();
-                r.pos = m.at - fwd * (L * Mathf.Lerp(0.35f, 0.25f, t));
-                r.depth = Mathf.Lerp(-L * 0.35f, -L * 0.24f, t);
-                r.pitch = Mathf.Lerp(0f, 20f, t);
+                // She swims in below the surface, turning broadside to the lane, and rises under the row of lights.
+                r.Approach(m.at - fwd * (L * Mathf.Lerp(0.35f, 0.25f, t)), fwd, yaw, BossKit.Tide + 20f, 30f, dt, warn * (1f - t), 1.6f);
+                r.depth = Mathf.MoveTowards(r.depth, Mathf.Lerp(-L * 0.45f, -L * 0.24f, t), L * 0.5f * dt);
+                r.pitch = Mathf.MoveTowards(r.pitch, 20f * t, 40f * dt);
+                r.roll = Mathf.MoveTowards(r.roll, 0f, 60f * dt);
                 r.Apply();
                 if (t > 0.3f && Time.time >= nextRipple)
                 {
@@ -387,7 +617,8 @@ namespace StarlitTides
                 if (!crossed) { m.Step(); centre = m.at; }
                 else centre.z -= BossKit.Tide * dt;
                 // Head up, over the top like the rim of a turning wheel, head down: the hump shows last.
-                r.pos = centre + fwd * (L * 0.5f * (u - 0.5f));
+                r.yaw = Mathf.MoveTowardsAngle(r.yaw, yaw, 120f * dt);
+                r.pos = r.Settle(centre + fwd * (L * 0.5f * (u - 0.5f)), dt);
                 r.depth = -L * 0.24f + L * 0.2f * Mathf.Sin(u * Mathf.PI);
                 r.pitch = Mathf.Lerp(20f, -24f, u);
                 r.roll = Mathf.Sin(u * Mathf.PI) * 6f * dir;
@@ -396,7 +627,7 @@ namespace StarlitTides
                 {
                     crossed = true;
                     SeaEventDirector.Ripple(centre, L * 0.6f, 2f, 1f);
-                    Strike(d, r, m, damage, 0.6f);
+                    Strike(d, r, m, damage, 1.0f);
                     m.Close();
                 }
                 yield return null;
@@ -423,7 +654,7 @@ namespace StarlitTides
                 if (!splashed && v > 0.9f) { splashed = true; Splash(r.pos - fwd * (L * 0.15f)); }
                 yield return null;
             }
-            if (r.token == token) r.Show(false);
+            if (r.token == token && r.calf) r.escort = true;   // (a calf rejoins her mother; a mother is left to swim off)
         }
 
         /// <summary>Two whales surface side by side, backs across the lane with a gap between them (golden posts):
@@ -506,7 +737,8 @@ namespace StarlitTides
             body = d.Body(BodyRadius);
             rig.pos = new Vector3(BossKit.Lane * 0.4f, 0f, SeaEventDirector.BoatZ + 80f);
             rig.depth = CruiseDepth;
-            rig.yaw = 180f;
+            rig.yaw = 0f;   // (swimming the way the boat is going)
+            rig.lean = 1f;
             if (enc != null) Extras(d, enc);
             d.StartCoroutine(Cruise(d));
             yield return SeaEventDirector.Wait(2.5f);
@@ -514,9 +746,36 @@ namespace StarlitTides
 
         protected BossMoves.Rig Calf(BossDirector d, GameObject prefab, float scale, Color glow)
         {
-            BossMoves.Rig c = BossMoves.Rig.Make(d, this, prefab, scale, Title + " Calf", glow, false);
+            BossMoves.Rig c = BossMoves.Rig.Make(d, this, prefab, scale, Title + " Calf", glow, true);
+            c.calf = c.escort = true;
+            c.lean = 1f;
+            c.pos = BossMoves.Flat(rig.pos) + EscortSpot(calves.Count);
+            c.depth = CruiseDepth + 0.8f;
             calves.Add(c);
             return c;
+        }
+
+        // Where a calf swims beside its mother: out to one side and a little behind her.
+        Vector3 EscortSpot(int slot)
+        {
+            float side = slot % 2 == 0 ? -1f : 1f;
+            return new Vector3(side * (rig.length * 0.5f + 4f + slot * 1.5f), 0f, -rig.length * 0.4f - slot * 4f);
+        }
+
+        /// <summary>A calf keeps close to its mother between moves, swimming as she does.</summary>
+        protected void Escort(float dt)
+        {
+            for (int i = 0; i < calves.Count; i++)
+            {
+                BossMoves.Rig c = calves[i];
+                if (!c.Alive || !c.escort) continue;
+                c.Show(true);
+                c.Glide(BossMoves.Flat(rig.pos) + EscortSpot(i), BossKit.Tide * 0.5f + 20f, 14f, dt);
+                c.depth = Mathf.MoveTowards(c.depth, Mathf.Min(-0.8f, rig.depth + 0.8f), 2.5f * dt);
+                c.pitch = Mathf.MoveTowards(c.pitch, 0f, 60f * dt);
+                c.roll = Mathf.MoveTowards(c.roll, Mathf.Sin(Time.time * 0.8f + i * 2f) * 6f, 60f * dt);
+                c.Apply();
+            }
         }
 
         IEnumerator Cruise(BossDirector d)
@@ -527,47 +786,37 @@ namespace StarlitTides
                 if (!scripted)
                 {
                     Vector3 hold = new Vector3(Mathf.Sin(Time.time * 0.3f) * BossKit.Lane * 0.5f, 0f, SeaEventDirector.BoatZ + 34f);
-                    Vector3 to = hold - BossMoves.Flat(rig.pos);
-                    float face = to.sqrMagnitude > 4f ? Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg : 0f;
-                    rig.yaw = Mathf.LerpAngle(rig.yaw, face, 1f - Mathf.Exp(-2f * dt));
-                    rig.pos = Vector3.MoveTowards(BossMoves.Flat(rig.pos), hold, (BossKit.Tide * 0.3f + 8f) * dt);
+                    // She swims to her station ahead and keeps it, pointing the way she swims (forward, with the boat).
+                    rig.Glide(hold, BossKit.Tide * 0.35f + 12f, 7f, dt);
                     rig.depth = Mathf.MoveTowards(rig.depth, CruiseDepth + Mathf.Sin(Time.time * 0.7f) * 0.4f, 2f * dt);
                     rig.pitch = Mathf.MoveTowards(rig.pitch, 0f, 60f * dt);
                     rig.roll = Mathf.MoveTowards(rig.roll, Mathf.Sin(Time.time * 0.6f) * 8f, 60f * dt);
                     rig.Apply();
                 }
+                Escort(dt);
                 if (body != null) body.transform.position = BossMoves.Flat(rig.pos);
                 yield return null;
             }
         }
 
-        /// <summary>It dives where it is and comes back far ahead (never back up through the boat).</summary>
+        /// <summary>It sounds: nose down, sinking, carried on by its own momentum. Then it swims back to its station
+        /// ahead, deep at first (a turn of its own radius), surfacing as it comes. It never vanishes and reappears.</summary>
         protected IEnumerator Sound(BossDirector d)
         {
             scripted = true;
             float s = 0f, L = rig.length;
-            while (s < 1.1f && rig.Alive)
+            while (s < 1.4f && rig.Alive)
             {
                 float dt = Time.deltaTime;
                 s += dt;
-                rig.depth = Mathf.MoveTowards(rig.depth, -L * 0.6f, L * 0.6f * dt);
-                rig.pitch = Mathf.MoveTowards(rig.pitch, -30f, 80f * dt);
-                rig.roll = Mathf.MoveTowards(rig.roll, 0f, 150f * dt);
-                rig.pos.z -= BossKit.Tide * dt;
+                rig.Coast(dt, 1.3f);
+                rig.depth = Mathf.MoveTowards(rig.depth, -L * 0.5f, L * 0.4f * dt);
+                rig.pitch = Mathf.MoveTowards(rig.pitch, -24f, 55f * dt);
+                rig.roll = Mathf.MoveTowards(rig.roll, 0f, 100f * dt);
                 rig.Apply();
                 yield return null;
             }
-            Relocate();
             scripted = false;
-        }
-
-        protected void Relocate()
-        {
-            rig.Show(false);
-            rig.pos = new Vector3(GameRandom.Encounter.Range(-0.5f, 0.5f) * BossKit.Lane, 0f, SeaEventDirector.BoatZ + 80f);
-            rig.depth = -rig.length * 0.5f; rig.yaw = 180f; rig.pitch = 0f; rig.roll = 0f;
-            rig.Apply();
-            rig.Show(true);
         }
 
         /// <summary>A whale breach onto a mark (BossMoves.SkyBreach), then it sounds.</summary>
@@ -582,11 +831,9 @@ namespace StarlitTides
         protected IEnumerator Surface(BossDirector d, Color color, float damage, float warn)
         {
             scripted = true;
-            rig.Show(false);   // (out of sight while it takes its place under the mark)
             float T = BossMoves.RollTime(rig.length);
             float dir = SeaEventDirector.BoatX > 0f ? -1f : 1f;
             yield return BossMoves.BackRoll(d, rig, color, damage, SeaEventDirector.AimX(warn + T * 0.5f), warn, dir, true);
-            Relocate();
             scripted = false;
         }
 
@@ -606,8 +853,8 @@ namespace StarlitTides
                 if (t < follow) m.Follow(m.Left, AttackDirector.AimMode.Lead); else m.Lock();
                 m.Step();
                 Vector3 launch = m.at + Vector3.forward * run;
-                rig.yaw = Mathf.LerpAngle(rig.yaw, 180f, 1f - Mathf.Exp(-5f * dt));
-                rig.pos = Vector3.MoveTowards(BossMoves.Flat(rig.pos), launch, (BossKit.Tide + 25f) * dt);
+                rig.Glide(launch, BossKit.Tide + 22f, 30f, dt, false);
+                rig.Steer(180f, dt, 1.3f);
                 rig.depth = Mathf.MoveTowards(rig.depth, Mathf.Lerp(CruiseDepth, CruiseDepth * 0.4f, t), 4f * dt);
                 rig.pitch = Mathf.MoveTowards(rig.pitch, 0f, 90f * dt);
                 rig.roll = Mathf.MoveTowards(rig.roll, 0f, 90f * dt);
@@ -625,9 +872,9 @@ namespace StarlitTides
                 s += Time.deltaTime;
                 float lt = Mathf.Clamp01(s / leap);
                 m.Step();
-                rig.pos = m.at + Vector3.forward * (run * (1f - lt));
+                rig.pos = rig.Settle(m.at + Vector3.forward * (run * (1f - lt)), Time.deltaTime);
                 rig.depth = CruiseDepth * 0.4f * (1f - lt) + 4f * height * lt * (1f - lt);
-                rig.yaw = 180f;
+                rig.yaw = Mathf.MoveTowardsAngle(rig.yaw, 180f, 200f * Time.deltaTime);
                 rig.pitch = Mathf.Lerp(55f, -45f, lt);
                 rig.roll = Mathf.Sin(lt * Mathf.PI) * 25f * spin;
                 rig.Apply();
@@ -663,9 +910,10 @@ namespace StarlitTides
             {
                 float dt = Time.deltaTime, t = Time.time - begin;
                 Vector3 want = new Vector3(Mathf.Clamp(SeaEventDirector.BoatX + side * sideDistance, -BossKit.Lane, BossKit.Lane), 0f, SeaEventDirector.BoatZ + 4f + Mathf.Sin(t * 0.8f) * 2f);
-                rig.pos = Vector3.MoveTowards(BossMoves.Flat(rig.pos), want, (BossKit.Tide + 24f) * dt);
+                rig.Glide(want, BossKit.Tide + 20f, 18f, dt, false);
                 if (!arrived && (BossMoves.Flat(rig.pos) - want).sqrMagnitude < 36f) { arrived = true; start = Time.time; nextBlow = t + 0.6f; }
-                rig.yaw = Mathf.LerpAngle(rig.yaw, 0f, 1f - Mathf.Exp(-3f * dt));
+                // Coming in she points where she swims; alongside, forward with the boat.
+                rig.Steer(arrived ? 0f : Mathf.Atan2(rig.WaterVelocity.x, rig.WaterVelocity.z) * Mathf.Rad2Deg, dt);
                 rig.depth = Mathf.MoveTowards(rig.depth, depthTo, 4f * dt);
                 rig.pitch = Mathf.MoveTowards(rig.pitch, pitchTo, 50f * dt);
                 rig.roll = Mathf.MoveTowards(rig.roll, Mathf.Sin(t * 1.5f) * 8f, 90f * dt);
@@ -696,10 +944,12 @@ namespace StarlitTides
         {
             // It dives and swims away ahead; the calves go with it.
             scripted = true;
-            foreach (var c in calves) { c.token++; c.Show(false); }
+            foreach (var c in calves) { c.token++; c.escort = true; }
             float start = Time.time;
             while (Time.time - start < 2.5f && rig.Alive)
             {
+                rig.Steer(0f, Time.deltaTime);
+                Escort(Time.deltaTime);
                 rig.depth = Mathf.MoveTowards(rig.depth, -rig.length * 0.6f, 4f * Time.deltaTime);
                 rig.pitch = Mathf.MoveTowards(rig.pitch, -15f, 30f * Time.deltaTime);
                 rig.roll = Mathf.MoveTowards(rig.roll, 0f, 90f * Time.deltaTime);
@@ -731,7 +981,7 @@ namespace StarlitTides
             {
                 case 0: return "Her shadow follows you. Leave the ring before she lands";
                 case 1: return "Her daughters join the hunt";
-                default: return "She glides close. Stun her, then dodge";
+                default: return "She glides close. Then dodge her breaches";
             }
         }
 
@@ -783,7 +1033,9 @@ namespace StarlitTides
         protected override float CruiseDepth { get { return -1.2f; } }
 
         static readonly Color Line = new Color(1.6f, 2.2f, 2.8f), Slap = new Color(2.2f, 2.6f, 3f);
-        const float ChargeAhead = 46f, ChargeWidth = 2.6f;
+        const float ChargeAhead = 36f, ChargeWidth = 2.6f, ChargeSlant = 7.5f;
+        const float ChargeKick = 16f, ChargeTop = 44f, ChargeAccel = 95f;   // m/s, m/s, m/s^2
+        const float LungeFrom = 11f, LungeHeight = 1.9f;                      // the last stretch is a leap
 
         public override string PhaseHint(int phase)
         {
@@ -791,7 +1043,7 @@ namespace StarlitTides
             {
                 case 0: return "Her pod circles. Step aside when one turns to charge";
                 case 1: return "She charges! Leave the line of lights before it turns white";
-                default: return "She spyhops beside you. Stun her, then dodge her tail";
+                default: return "She spyhops beside you. Dodge her tail";
             }
         }
 
@@ -808,25 +1060,43 @@ namespace StarlitTides
                     yield return d.WaitGone(pod, 30f);
                     break;
                 case 1:
-                    for (int i = 0; i < 4; i++) { yield return Charge(d, i < 2 ? 1f : 0.85f); yield return SeaEventDirector.Wait(0.5f); }
+                {
+                    // Straight down the lane, then slanting in from one side, then the other: the last two are quicker.
+                    float side = GameRandom.Encounter.Value < 0.5f ? -1f : 1f;
+                    float[] slant = { 0f, side * ChargeSlant, 0f, -side * ChargeSlant };
+                    for (int i = 0; i < 4; i++) { yield return Charge(d, i < 2 ? 1f : 0.8f, slant[i]); yield return SeaEventDirector.Wait(0.35f); }
+                }
                     break;
                 default:
                     yield return Alongside(d, 4.5f, 6.5f, -2.2f, 75f, false);
                     if (Rage > 0) BossMoves.Carousel(d, pod, 1, 1);
-                    for (int i = 0; i < 3; i++) yield return TailSlap(d, i < 2 ? 1f : 0.8f);
+                    for (int i = 0; i < 3; i++) yield return TailSlap(d, i < 2 ? 1f : 0.75f, i == 2 && Rage > 0);
                     yield return Sound(d);
                     yield return d.WaitGone(pod, 10f);
                     break;
             }
         }
 
-        // A line of lights runs down the lane from her to your row, following your course and then locking (it turns
-        // white). Then she rams straight down it, fin cutting the water, and sounds once past you.
-        IEnumerator Charge(BossDirector d, float speed)
+        protected override void Extras(BossDirector d, EncounterDirector enc) { rig.lean = 1f; }
+
+        // Seconds she needs from the burst to your row (she gathers speed, then holds it).
+        static float RunTime { get { float ramp = (ChargeTop - ChargeKick) / ChargeAccel; return ramp + (ChargeAhead - (ChargeTop + ChargeKick) * 0.5f * ramp) / ChargeTop; } }
+
+        static bool SignUp(float secondsLeft, float escape)
+        {
+            AttackDirector a = AttackDirector.Instance;
+            return a != null && secondsLeft <= a.CautionWindow(escape) * 0.7f;   // the ring locks a little after the sign shows
+        }
+
+        // A line of lights runs down the lane from her to your row, following your course until the caution
+        // sign shows (then it locks white). She sinks to gather herself at its head, bursts down it with her
+        // back and fin cutting the water, and the last stretch is a low lunge that crashes down on your row.
+        IEnumerator Charge(BossDirector d, float speed, float slant)
         {
             scripted = true;
-            float warn = (BossDirector.Telegraph * 1.3f + 0.9f) * speed;
-            float lineX = Mathf.Clamp(SeaEventDirector.AimX(warn), -BossKit.Lane + 1f, BossKit.Lane - 1f);
+            float warn = (BossDirector.Telegraph * 0.9f + 0.55f) * speed;
+            float run = RunTime;
+            float lineX = Mathf.Clamp(SeaEventDirector.AimX(warn + run), -BossKit.Lane + 1f, BossKit.Lane - 1f);
             var dots = new List<EventProps.Prop>();
             for (int k = 0; k < 16; k++)
             {
@@ -837,64 +1107,142 @@ namespace StarlitTides
             bool locked = false;
             while (Time.time - start < warn)
             {
-                if (!rig.Live(d)) yield break;
-                float dt = Time.deltaTime, el = Time.time - start, t = el / warn;
-                if (t < 0.6f) lineX = Mathf.MoveTowards(lineX, Mathf.Clamp(SeaEventDirector.AimX(warn - el), -BossKit.Lane + 1f, BossKit.Lane - 1f), 8f * dt);
-                else if (!locked)
+                if (!rig.Live(d)) { foreach (var p in dots) d.Props.Kill(p); yield break; }
+                float dt = Time.deltaTime, el = Time.time - start, t = el / warn, toImpact = warn - el + run;
+                if (!locked && (t >= 0.85f || SignUp(toImpact, ChargeWidth + 0.3f)))
                 {
                     locked = true;
                     foreach (var p in dots) d.Props.Recolor(p, new Color(3.2f, 3.2f, 3.4f), 1.8f, 0.4f);
                     BossKit.Cue(AudioManager.SeaCue.OrcaCall, rig.pos, 0.8f);
                 }
+                if (!locked) lineX = Mathf.MoveTowards(lineX, Mathf.Clamp(SeaEventDirector.AimX(toImpact), -BossKit.Lane + 1f, BossKit.Lane - 1f), 8f * dt);
                 for (int k = 0; k < dots.Count; k++)
                 {
                     float z = SeaEventDirector.BoatZ - 6f + k * (ChargeAhead + 6f) / (dots.Count - 1);
-                    if (dots[k].Alive) dots[k].t.position = new Vector3(lineX, 0.25f + Mathf.Max(0f, Mathf.Sin(k * 0.6f - t * 14f)) * 0.35f * t, z);
+                    float along = Mathf.Max(0f, z - SeaEventDirector.BoatZ) / ChargeAhead;
+                    if (dots[k].Alive) dots[k].t.position = new Vector3(lineX - HeadOffset(lineX, slant) * along, 0.25f + Mathf.Max(0f, Mathf.Sin(k * 0.6f - t * 14f)) * 0.35f * t, z);
                 }
-                // She lines up at the head of the line, fin cutting the surface, facing you.
-                Vector3 head = new Vector3(lineX, 0f, SeaEventDirector.BoatZ + ChargeAhead);
-                rig.pos = Vector3.MoveTowards(BossMoves.Flat(rig.pos), head, (BossKit.Tide + 30f) * dt);
-                rig.yaw = Mathf.LerpAngle(rig.yaw, 180f, 1f - Mathf.Exp(-5f * dt));
-                rig.depth = Mathf.MoveTowards(rig.depth, rig.pos.z < SeaEventDirector.BoatZ + 14f ? -6f : -0.4f, 4f * dt);
-                rig.pitch = 0f; rig.roll = 0f;
+                // She lines up at the head of the line facing you, fin cutting the surface, and in the last
+                // moments sinks a little to gather herself (only the fin shows).
+                Vector3 head = new Vector3(lineX - HeadOffset(lineX, slant), 0f, SeaEventDirector.BoatZ + ChargeAhead);
+                // She swims round to the head of the line (a turn of her own radius) and settles facing down it.
+                bool far = (BossMoves.Flat(rig.pos) - head).sqrMagnitude > 64f;
+                rig.Glide(head, BossKit.Tide + 24f, 38f, dt, far);
+                if (!far) rig.Steer(ChargeYaw(HeadOffset(lineX, slant)), dt, 1.5f);
+                rig.thrash = t > 0.55f ? 1f : 0f;   // she gathers herself: the beat quickens
+                float sit = rig.pos.z < SeaEventDirector.BoatZ + 14f ? -6f : t > 0.8f ? -1.1f : -0.4f;
+                rig.depth = Mathf.MoveTowards(rig.depth, sit, 4f * dt);
+                rig.pitch = Mathf.MoveTowards(rig.pitch, 0f, 60f * dt); rig.roll = Mathf.MoveTowards(rig.roll, 0f, 60f * dt);
                 rig.Apply();
-                BossDirector.Warn(new Vector3(lineX, 0f, SeaEventDirector.BoatZ + ChargeAhead * (1f - t)), t, warn - el, Mathf.Max(0f, ChargeWidth - Mathf.Abs(SeaEventDirector.BoatX - lineX)) + 0.3f);
+                BossDirector.Warn(new Vector3(lineX, 0f, SeaEventDirector.BoatZ + ChargeAhead * (1f - t)), t, toImpact, Mathf.Max(0f, ChargeWidth - Mathf.Abs(SeaEventDirector.BoatX - lineX)) + 0.3f);
                 yield return null;
             }
             foreach (var p in dots) d.Props.Kill(p);
             BossKit.Cue(AudioManager.SeaCue.OrcaCall, rig.pos, 1.1f);
             BossMoves.Splash(rig.pos);
-            float rel = ChargeAhead, nextWake = 0f;
-            bool passed = false;
-            while (rel > -6f)
+            SeaEventDirector.Ripple(BossMoves.Flat(rig.pos), 3f, 2f, 0.6f);
+
+            float lean = rig.lean;
+            rig.lean = 0f;   // (the run is posed by hand)
+            rig.thrash = 1f;
+            float slantNow = HeadOffset(lineX, slant), runYaw = ChargeYaw(slantNow);
+            float rel = ChargeAhead, v = ChargeKick, s = 0f, nextWake = 0f, depth = rig.depth, rock = 0f;
+            bool passed = false, launched = false;
+            while (rel > -10f)
             {
-                if (!rig.Alive) yield break;
-                rel -= 46f * Time.deltaTime;
-                rig.pos = new Vector3(lineX, 0f, SeaEventDirector.BoatZ + rel);
-                rig.yaw = 180f; rig.depth = -0.3f; rig.pitch = Mathf.Sin(Time.time * 12f) * 4f; rig.roll = 0f;
+                if (!rig.Alive) { rig.lean = lean; yield break; }
+                float dt = Time.deltaTime;
+                s += dt;
+                v = Mathf.Min(ChargeTop, v + ChargeAccel * dt);
+                rel -= v * dt;
+                float pitch;
+                if (rel > LungeFrom)
+                {
+                    // The surge: up from her crouch and flat out. A fast orca rocks with every stroke (head swinging from
+                    // side to side, shoulders rolling) and rises and falls through the surface, back and fin showing,
+                    // throwing water off her head.
+                    float swing = Mathf.Sin(s * 7.5f);
+                    depth = Mathf.MoveTowards(depth, -0.5f + 0.4f * Mathf.Sin(s * 5.2f), 6f * dt);
+                    pitch = 6f * Mathf.Cos(s * 5.2f);
+                    rock = swing;
+                }
+                else if (rel > 0f)
+                {
+                    // The lunge: a low arc out of the water that comes down on your row.
+                    if (!launched)
+                    {
+                        launched = true;
+                        BossMoves.Splash(BossMoves.Flat(rig.pos));
+                        BossKit.Cue(AudioManager.SeaCue.MediumSplash, rig.pos, 0.8f);
+                    }
+                    float u = 1f - rel / LungeFrom;
+                    depth = -0.35f + 4f * LungeHeight * u * (1f - u);
+                    pitch = Mathf.Lerp(26f, -24f, u);
+                }
+                else
+                {
+                    // Back under past you, nose down.
+                    depth = Mathf.MoveTowards(depth, -rig.length * 0.3f, 12f * dt);
+                    pitch = Mathf.MoveTowards(rig.pitch, -18f, 120f * dt);
+                }
+                rig.pos = rig.Settle(new Vector3(lineX - slantNow * (rel / ChargeAhead), 0f, SeaEventDirector.BoatZ + rel), dt);
+                rock = Mathf.MoveTowards(rock, 0f, 6f * dt * (rel > LungeFrom ? 0f : 1f));
+                rig.yaw = Mathf.MoveTowardsAngle(rig.yaw, runYaw + rock * 4f, 240f * dt); rig.depth = depth; rig.pitch = pitch; rig.roll = rock * 9f;
                 rig.Apply();
-                if (Time.time >= nextWake) { nextWake = Time.time + 0.06f; SeaEventDirector.Ripple(rig.pos, 2.2f, 1.6f, 0.5f); }
+                if (rel > 0f && Time.time >= nextWake)
+                {
+                    // The bow wave: water thrown up off her head (the wake behind her comes from SwimWake).
+                    nextWake = Time.time + 0.09f;
+                    Vector3 head = rig.pos + rig.Forward * (rig.length * 0.4f);
+                    head.y = BossDirector.Water(head);
+                    SplashFx.Play(head, 0.5f, 4f, false);
+                }
+                if (!passed)
+                {
+                    float escape = Mathf.Max(0f, ChargeWidth - Mathf.Abs(SeaEventDirector.BoatX - lineX)) + 0.3f;
+                    BossDirector.Warn(new Vector3(lineX, 0f, SeaEventDirector.BoatZ), 1f, Mathf.Max(0f, rel) / v, escape);
+                }
                 if (!passed && rel <= 0f)
                 {
                     passed = true;
-                    SeaEventDirector.Ripple(BossMoves.Flat(rig.pos), 5f, 2.5f, 0.8f);
-                    BossKit.Cue(AudioManager.SeaCue.MediumSplash, rig.pos, 0.9f);
+                    Vector3 hitAt = new Vector3(lineX, 0f, SeaEventDirector.BoatZ);
+                    BossMoves.Splash(hitAt);
+                    BossMoves.Splash(hitAt + new Vector3(0f, 0f, -2f));
+                    SeaEventDirector.Ripple(hitAt, 5f, 3f, 0.9f);
+                    BossKit.Cue(AudioManager.SeaCue.BigSplash, rig.pos, 0.9f);
+                    BossMoves.Rumble(0.25f);
                     if (rig.Live(d) && Mathf.Abs(SeaEventDirector.BoatX - lineX) < ChargeWidth) d.StrikeAt(BossKit.Boat, 1f, 0.17f);
                     else BossKit.Orb(new Vector3(lineX, 0f, SeaEventDirector.BoatZ + 10f));
                 }
                 yield return null;
             }
+            rig.lean = lean;
+            rig.thrash = 0f;
             yield return Sound(d);
         }
 
+        // How far to the side of the line's end she starts it (the line slants in from there), kept inside the lane.
+        static float HeadOffset(float lineX, float slant)
+        {
+            return lineX - Mathf.Clamp(lineX - slant, -BossKit.Lane - 3f, BossKit.Lane + 3f);
+        }
+
+        static float ChargeYaw(float slant) { return Mathf.Atan2(slant, -ChargeAhead) * Mathf.Rad2Deg; }
+
         // She lies beside the mark, head down, her tail rising high over it; when the mark reaches you the tail
         // comes down on it.
-        IEnumerator TailSlap(BossDirector d, float speed)
+        IEnumerator TailSlap(BossDirector d, float speed, bool twice = false)
+        {
+            yield return SlapOnce(d, speed);
+            if (twice && rig.Live(d)) yield return SlapOnce(d, 0.6f);
+        }
+
+        IEnumerator SlapOnce(BossDirector d, float speed)
         {
             scripted = true;
             const float Radius = 3.4f;
             float L = rig.length;
-            float warn = (BossDirector.Telegraph * 1.3f + 0.8f) * speed;
+            float warn = (BossDirector.Telegraph * 0.9f + 0.55f) * speed;
             var m = new BossMoves.Mark(d, SeaEventDirector.AimX(warn), Radius, Radius, Slap, warn);
             float side = m.at.x > 0f ? -1f : 1f;   // she lies toward the middle of the lane
             float yaw = side > 0f ? 90f : -90f;    // head away from the mark, tail over it
@@ -904,11 +1252,12 @@ namespace StarlitTides
             {
                 if (!rig.Live(d)) { m.Close(); yield break; }
                 float dt = Time.deltaTime, t = (Time.time - start) / warn;
-                if (t < 0.55f) m.Follow(m.Left, AttackDirector.AimMode.Lead); else m.Lock();
+                // The ring follows your course until the caution sign shows, then it locks.
+                if (t < 0.75f && !SignUp(m.Left + 0.22f, Radius + 0.2f)) m.Follow(m.Left, AttackDirector.AimMode.Lead); else m.Lock();
                 m.Step();
                 Vector3 centre = m.at + fwd * (L * 0.45f);
-                rig.pos = Vector3.MoveTowards(BossMoves.Flat(rig.pos), centre, (BossKit.Tide + 30f) * dt);
-                rig.yaw = Mathf.LerpAngle(rig.yaw, yaw, 1f - Mathf.Exp(-6f * dt));
+                rig.Glide(centre, BossKit.Tide + 24f, 34f, dt, false);
+                rig.Steer(yaw, dt, 1.6f);
                 rig.depth = Mathf.MoveTowards(rig.depth, -L * 0.12f, 3f * dt);
                 rig.pitch = Mathf.Lerp(rig.pitch, -58f * Mathf.Clamp01(t * 1.4f), 1f - Mathf.Exp(-6f * dt));
                 rig.roll = Mathf.Sin(Time.time * 3f) * 4f;
@@ -922,8 +1271,10 @@ namespace StarlitTides
             {
                 s += Time.deltaTime;
                 c.z -= BossKit.Tide * Time.deltaTime;
-                rig.pos = c + fwd * (L * 0.45f);
-                rig.pitch = Mathf.Lerp(-58f, 6f, s / 0.22f);
+                rig.pos = rig.Settle(c + fwd * (L * 0.45f), Time.deltaTime);
+                float k = s / 0.22f;
+                rig.pitch = Mathf.Lerp(-58f, 6f, k * k);                     // the tail whips down, fastest at the end
+                rig.depth = Mathf.Lerp(-L * 0.12f, -L * 0.2f, k);           // (her head drops as the tail comes over)
                 rig.Apply();
                 yield return null;
             }
@@ -973,14 +1324,14 @@ namespace StarlitTides
             {
                 case 0: return "Her calves surface. Steer round their backs";
                 case 1: return "She breaches! Get out of her shadow before she lands";
-                default: return "She sings at the surface. Stun her, then flee the great net";
+                default: return "She sings at the surface. Flee the great net";
             }
         }
 
         public override float PhaseCalm(int phase) { return 0.3f; }
 
-        static float RollWarn { get { return BossDirector.Telegraph * 1.3f + 0.9f; } }
-        static float LeapWarn { get { return BossDirector.Telegraph * 1.2f + 0.8f; } }
+        static float RollWarn { get { return BossDirector.Telegraph * 1.1f + 0.75f; } }
+        static float LeapWarn { get { return BossDirector.Telegraph * 1.0f + 0.65f; } }
 
         public override IEnumerator Phase(int phase, BossDirector d)
         {
@@ -1032,7 +1383,7 @@ namespace StarlitTides
             float warn = BossDirector.Telegraph * 1.2f + 0.6f;
             yield return SeaEventDirector.Wait(Mathf.Max(0.2f, landIn - warn));
             if (!live()) yield break;
-            yield return SeaEventDirector.Slam(d.Props, SeaEventDirector.AimX(warn, AttackDirector.AimMode.Read), 3f, Bolt, warn, 0.12f, live);
+            yield return SeaEventDirector.Slam(d.Props, SeaEventDirector.AimX(warn, AttackDirector.AimMode.Read), 3f, Bolt, warn, d.Hit(0.12f), live);
             if (live() && SkyController.Instance != null) SkyController.Instance.TriggerLightning(1f);
         }
 
@@ -1040,7 +1391,7 @@ namespace StarlitTides
         IEnumerator GreatNet(BossDirector d)
         {
             scripted = true;
-            const float Radius = 7f, Up = 1.1f, Fall = 1.5f;
+            const float Radius = 7f, Up = 1.3f, Fall = 1.5f;
             float L = rig.length;
             float warn = BossDirector.Telegraph * 1.6f + 1.4f;
             var m = new BossMoves.Mark(d, SeaEventDirector.AimX(warn), Radius, Radius, NetGlow, warn + 0.25f);
@@ -1050,10 +1401,11 @@ namespace StarlitTides
             {
                 if (!rig.Live(d)) { m.Close(); yield break; }
                 float dt = Time.deltaTime, t = (Time.time - start) / warn;
-                if (t < 0.35f) m.Follow(m.Left, AttackDirector.AimMode.Lead); else m.Lock();
+                if (!m.Locked && !BossMoves.SignUp(m.Left + 0.3f, Radius + 0.3f)) m.Follow(m.Left, AttackDirector.AimMode.Lead, 11f); else m.Lock();
                 m.Step();
-                rig.pos = Vector3.MoveTowards(BossMoves.Flat(rig.pos), m.at, (BossKit.Tide + 25f) * dt);
-                rig.depth = Mathf.MoveTowards(rig.depth, -L * 0.75f, L * 0.5f * dt);
+                rig.Glide(m.at, BossKit.Tide + 20f, 28f, dt, true);
+                rig.Steer(rig.yaw, dt);
+                rig.depth = Mathf.MoveTowards(rig.depth, -L * 0.62f, L * 0.5f * dt);   // (snout just under the net)
                 rig.pitch = Mathf.MoveTowards(rig.pitch, 85f, 60f * dt);
                 rig.roll = Mathf.MoveTowards(rig.roll, 0f, 90f * dt);
                 rig.Apply();
@@ -1069,7 +1421,7 @@ namespace StarlitTides
             BossKit.Cue(AudioManager.SeaCue.BigSplash, m.at, 1f);
             BossMoves.Splash(m.at);
             Vector3 c = m.at, fwd = rig.Forward;
-            float s = 0f, spin = GameRandom.Encounter.Value < 0.5f ? -1f : 1f;
+            float s = 0f, spin = GameRandom.Encounter.Value < 0.5f ? -1f : 1f, from = rig.depth;
             bool struck = false, landed = false;
             while (s < Up + Fall)
             {
@@ -1079,8 +1431,10 @@ namespace StarlitTides
                 if (!struck) { m.Step(); c = m.at; } else c.z -= BossKit.Tide * dt;
                 if (s < Up)
                 {
-                    rig.pos = c;
-                    rig.depth = Mathf.Lerp(-L * 0.75f, L * 0.15f, Mathf.Sin(s / Up * Mathf.PI * 0.5f));
+                    rig.pos = rig.Settle(c, Time.deltaTime);
+                    // Bursting out and slowing to the top (no pop to a dead stop).
+                    float u = s / Up;
+                    rig.depth = Mathf.Lerp(from, L * 0.15f, 1f - (1f - u) * (1f - u));
                     rig.pitch = 85f;
                 }
                 else
@@ -1149,14 +1503,14 @@ namespace StarlitTides
             {
                 case 0: return "She sings the stars down. Find the gap in each row";
                 case 1: return "Her pod surfaces around you. Steer round their backs";
-                default: return "She breaches on you. Leave her shadow, stun her when she's close";
+                default: return "She breaches on you. Leave her shadow";
             }
         }
 
         public override float PhaseCalm(int phase) { return phase == 0 ? 0.25f : 0.3f; }
 
-        static float RollWarn { get { return BossDirector.Telegraph * 1.3f + 0.9f; } }
-        static float LeapWarn { get { return BossDirector.Telegraph * 1.2f + 0.8f; } }
+        static float RollWarn { get { return BossDirector.Telegraph * 1.1f + 0.75f; } }
+        static float LeapWarn { get { return BossDirector.Telegraph * 1.0f + 0.65f; } }
 
         public override IEnumerator Phase(int phase, BossDirector d)
         {
@@ -1174,7 +1528,7 @@ namespace StarlitTides
                     yield return BossMoves.BackRoll(d, calfA, Back, 0.15f, SeaEventDirector.AimX(RollWarn + T * 0.5f), RollWarn, dir, false);
                     yield return SeaEventDirector.Wait(0.3f);
                     yield return BossMoves.SkyBreach(d, calfB, Rise, 0.16f, LeapWarn, 1.1f, AttackDirector.AimMode.Lead);
-                    calfB.Show(false);
+                    calfB.escort = true;
                     yield return SeaEventDirector.Wait(0.3f);
                     yield return Surface(d, Back, 0.18f, RollWarn + 0.6f);
                     yield return SeaEventDirector.Wait(0.3f);
@@ -1183,7 +1537,7 @@ namespace StarlitTides
                     {
                         yield return SeaEventDirector.Wait(0.3f);
                         yield return BossMoves.SkyBreach(d, calfA, Rise, 0.16f, LeapWarn, 1.25f, AttackDirector.AimMode.Read);
-                        calfA.Show(false);
+                        calfA.escort = true;
                     }
                     yield return SeaEventDirector.Wait(1f);
                     break;
@@ -1203,27 +1557,20 @@ namespace StarlitTides
             }
         }
 
-        // A row of stars marked across the lane drifts in to your row; the stars fall out of the sky onto every mark
-        // but the gap.
+        // A row of stars marked across the lane drifts in to your row; each star hangs above its mark and drops in the
+        // last moments, onto every mark but the gap. Every other row lands as a sweep from one side. Sail into a mark and
+        // its star drops at once, so the row can't be driven through.
         IEnumerator Starfall(BossDirector d, int row)
         {
-            const float Radius = 2.4f, Height = 28f;
-            float warn = BossDirector.Telegraph * 1.4f + 0.8f;
-            float gapWidth = row < 2 ? 8f : 6.5f;
+            const float Radius = 2.4f;
+            float warn = BossDirector.Telegraph * 1.1f + 0.7f;
+            float gapWidth = row < 2 ? 7.5f : 6.2f;
             float gap = Mathf.Clamp(SeaEventDirector.AimX(warn) + GameRandom.Encounter.Range(-9f, 9f), -BossKit.Lane + gapWidth * 0.5f, BossKit.Lane - gapWidth * 0.5f);
             System.Func<bool> live = () => d.Current == this && d.Calm < 1f;
-            float z = SeaEventDirector.BoatZ + BossKit.Tide * warn;
-            for (float x = -BossKit.Lane; x <= BossKit.Lane + 0.1f; x += Radius * 1.8f)
-                if (Mathf.Abs(x - gap) > gapWidth * 0.5f + Radius)
-                {
-                    d.StartCoroutine(SeaEventDirector.Slam(d.Props, x, Radius, Star, warn, 0.14f, live));
-                    // The star itself, falling to land on its mark as the mark reaches you.
-                    d.Props.Glow(new Vector3(x, Height, z), Star, 1.2f, warn / 0.75f, Vector3.down * (Height / warn), 1.8f, 0.5f, PropShape.Star);
-                }
-            d.Props.Column(new Vector3(gap - gapWidth * 0.5f, 0f, z), BossMoves.Gold, 0.25f, 3f, warn + 0.3f);
-            d.Props.Column(new Vector3(gap + gapWidth * 0.5f, 0f, z), BossMoves.Gold, 0.25f, 3f, warn + 0.3f);
-            BossKit.Orb(new Vector3(gap, 0f, z + 3f));
-            yield return SeaEventDirector.Wait(warn * 0.65f + 0.6f);
+            bool sweep = row % 2 == 1;
+            SeaEventDirector.StarRow(d.Props, gap, gapWidth, Radius, Star, warn, sweep ? 0.07f : 0f, GameRandom.Encounter.Value < 0.5f ? 1f : -1f, d.Hit(0.14f), live);
+            BossKit.Orb(new Vector3(gap, 0f, SeaEventDirector.BoatZ + BossKit.Tide * warn + 3f));
+            yield return SeaEventDirector.Wait(warn * 0.6f + 0.55f);
         }
     }
 }

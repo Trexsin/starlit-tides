@@ -1,4 +1,4 @@
-// VoyageHud: the zone you're in, how far you've sailed in it, and whether the dark is rising.
+// VoyageHud: the zone you're in, how far you've sailed this run, and whether the dark is rising.
 //
 //              GLOW REEF  •  1.2 km
 //                objective line (activities, the rising dark)
@@ -131,7 +131,9 @@ namespace StarlitTides
                 zoneText.text = zoneName.ToUpper();
             }
             // Tenths of a kilometre, the precision shown.
-            int distance = Mathf.RoundToInt(voyage.ZoneDistance / 100f);
+            // The whole run's distance, not the zone's.
+            float sailed = ScoreManager.Instance != null ? ScoreManager.Instance.Distance : voyage.ZoneDistance;
+            int distance = Mathf.RoundToInt(sailed / 100f);
             if (distance != distanceShown)
             {
                 distanceShown = distance;

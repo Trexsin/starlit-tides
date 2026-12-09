@@ -1,7 +1,7 @@
 // STARLIT TIDES - Bioluminescent whale
 //
 // A dark whale covered in glowing plankton spots.
-// VERTEX:   a gentle swimming wave runs along the body, strongest at the tail
+// VERTEX:   a gentle up-and-down fluke wave runs along the body, strongest at the tail
 //           (uv.y = 0 at the tail, 1 at the head).
 // FRAGMENT: dark navy back, lighter belly with glowing grooves, twinkling
 //           spots (one random dot per cell, like the ocean's plankton), and a
@@ -69,10 +69,11 @@ Shader "StarlitTides/Whale"
                 UNITY_SETUP_INSTANCE_ID(IN);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
-                // Swimming: a sideways wave travels from head to tail, bigger toward the tail.
+                // Swimming: like every whale it beats its flukes up and down (a fish sways side to side),
+                // a slow wave travelling from head to tail, bigger toward the tail.
                 float3 p = IN.positionOS.xyz;
                 float tail = 1.0 - IN.uv.y;
-                p.x += sin(_Time.y * 2.2 + p.z * 0.35) * _SwimAmount * tail * tail;
+                p.y += sin(_Time.y * 1.8 + p.z * 0.35) * _SwimAmount * tail * tail;
 
                 OUT.positionWS = TransformObjectToWorld(p);
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);

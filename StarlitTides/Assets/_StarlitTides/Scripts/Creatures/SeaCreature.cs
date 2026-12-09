@@ -76,6 +76,9 @@ namespace StarlitTides
         // per-behaviour settings
         float stalkTime, chargeSpeed, chargeHold, turnTime = 0.7f;
         float ringTime, breathTime, nextSurface;
+        float lungeYaw, lungeSide = 1f, lungeFrom, lungeTop;   // humpback lunge pose
+        bool lungeSplashed;
+        const float LungeRise = 1.05f, LungeHang = 0.45f, LungeTip = 1.2f;
         float rideSide, rideUntil, rideOffsetZ;
 
         float baseLight;
@@ -87,6 +90,8 @@ namespace StarlitTides
             if (hitCollider == null) hitCollider = GetComponent<Collider>();
             if (glowLight != null) baseLight = glowLight.intensity;
             baseDamage = lightDamage;
+            // Anything big enough to leave a wake at the surface does (see SwimWake).
+            if (bodyLength >= 2.4f && GetComponent<SwimWake>() == null) gameObject.AddComponent<SwimWake>().Setup(bodyLength);
         }
 
         protected override void OnSpawned()
@@ -205,8 +210,10 @@ namespace StarlitTides
             ringTime = ring;
             phase = Phase.Ring; phaseTime = 0f;
             speed = 0f; holdTide = 0f;
-            depth = targetDepth = -bodyLength;   // deep below the ring
-            transform.rotation = Quaternion.Euler(-85f, GameRandom.Encounter.Range(0f, 360f), 0f);
+            depth = targetDepth = -bodyLength * 1.5f;   // far below the ring: she swims up into view rather than appearing
+            lungeYaw = GameRandom.Encounter.Range(0f, 360f);
+            lungeSide = GameRandom.Encounter.Value < 0.5f ? -1f : 1f;
+            transform.rotation = Quaternion.Euler(-85f, lungeYaw, 0f);
             if (telegraph != null) telegraph.Play(true);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.BubbleNet, transform.position);   // bubbles rising
         }
@@ -308,31 +315,50 @@ namespace StarlitTides
                 case Phase.Ring:        // humpback circling below its bubble net
                     solidPhase = false;
                     TrackRing(ref position, dt);
+                    overrideRotation = Quaternion.Euler(-85f, lungeYaw, 0f);   // head up under the net
                     if (phaseTime >= ringTime)
                     {
                         ArmHit();
                         phase = Phase.Lunge; phaseTime = 0f;
-                        targetDepth = bodyLength * 0.33f - bodyLength * 0.5f;   // a third of the body clears the water
-                        depthRate = bodyLength * 2.4f;                          // an explosive lunge
+                        lungeFrom = depth;
                         Splash(position, 2.2f);
                         if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.WhaleSong, position, 0.9f);
                         if (telegraph != null) telegraph.Stop();
                     }
                     break;
                 case Phase.Lunge:
+                {
+                    // Out through the net mouth first, fast at first and slowing to the top (a third of
+                    // the body clears the water), then it hangs there a moment, turning slowly.
+                    float top = bodyLength * 0.33f - bodyLength * 0.5f;
+                    float u = Mathf.Clamp01(phaseTime / LungeRise);
+                    float hang = Mathf.Clamp01((phaseTime - LungeRise) / LungeHang);
+                    targetDepth = Mathf.Lerp(lungeFrom, top, 1f - (1f - u) * (1f - u)) - bodyLength * 0.025f * hang * hang;
+                    depthRate = 1000f;
                     solidPhase = depth > -bodyLength * 0.6f;
-                    if (phaseTime > 1.2f) { phase = Phase.Fall; phaseTime = 0f; targetDepth = -bodyLength * 1.1f; depthRate = bodyLength * 0.45f; }
+                    // The danger is the whole circle the net marked, not just the thin column of the whale.
+                    if (solidPhase) SlapHit(position, LungeEscape - 0.2f);
+                    lungeYaw += lungeSide * 18f * dt;
+                    float lean = Mathf.Lerp(85f, 78f, hang);
+                    overrideRotation = Quaternion.Euler(0f, lungeYaw, 0f) * Quaternion.Euler(-lean, 0f, Mathf.Sin(phaseTime * 2.4f) * 4f * lungeSide);
+                    if (phaseTime >= LungeRise + LungeHang) { phase = Phase.Fall; phaseTime = 0f; lungeTop = depth; lungeSplashed = false; }
                     break;
+                }
                 case Phase.Fall:
+                {
+                    // It topples over onto its side and slides back in, gathering speed as it falls.
                     solidPhase = depth > -bodyLength * 0.55f;
-                    {
-                        float t = Mathf.Clamp01(phaseTime / 1.6f);
-                        Vector3 e = transform.rotation.eulerAngles;
-                        overrideRotation = Quaternion.Euler(Mathf.Lerp(-85f, -40f, t), e.y, Mathf.Lerp(0f, 35f, t));
-                        if (phaseTime > 0.5f && phaseTime - dt <= 0.5f) Splash(position, 2.6f);
-                        if (phaseTime > 4f) Despawn();
-                    }
+                    if (solidPhase && phaseTime < LungeTip * 0.7f) SlapHit(position, LungeEscape - 0.2f);
+                    float tip = Mathf.Clamp01(phaseTime / LungeTip);
+                    tip *= tip;
+                    targetDepth = Mathf.Max(lungeTop - 3.5f * phaseTime * phaseTime, -bodyLength * 1.1f);
+                    depthRate = 1000f;
+                    lungeYaw += lungeSide * 18f * (1f - tip) * dt;
+                    overrideRotation = Quaternion.Euler(0f, lungeYaw, 0f) * Quaternion.Euler(-Mathf.Lerp(78f, 28f, tip), 0f, Mathf.Lerp(0f, 50f * lungeSide, tip));
+                    if (!lungeSplashed && tip > 0.55f) { lungeSplashed = true; Splash(position, 2.6f); }
+                    if (phaseTime > 4f) Despawn();
                     break;
+                }
 
                 case Phase.Ride:        // bow-riding next to the boat
                     solidPhase = false;
@@ -396,11 +422,6 @@ namespace StarlitTides
             transform.rotation = overrideRotation.HasValue
                 ? overrideRotation.Value * Quaternion.Euler(-pitch, 0f, roll)
                 : (phase == Phase.Ride || phase == Phase.Leave ? Quaternion.Euler(-pitch, Mathf.Sin(age + Seed) * 4f, 0f) : Heading(weaveTurn) * Quaternion.Euler(-pitch, 0f, roll));
-            if (phase == Phase.Lunge || phase == Phase.Ring)
-            {
-                Vector3 e = transform.rotation.eulerAngles;
-                transform.rotation = Quaternion.Euler(-85f, e.y, 0f);
-            }
 
             // Solid only when it's really in your way: at the surface, low, and not harmless.
             bool solid = !harmless && solidPhase && height < safeHeight;

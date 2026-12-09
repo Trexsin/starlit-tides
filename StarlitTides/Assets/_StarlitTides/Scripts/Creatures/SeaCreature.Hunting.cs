@@ -110,7 +110,7 @@ namespace StarlitTides
         float yawRate;             // degrees per second, smoothed (it drives the bank)
         bool steered;              // this frame's heading comes from the swim model
         float strokePhase;         // fluke beat (radians)
-        float strokeShaderSpeed = -1f;
+        float strokeShaderSpeed = -1f, strokeShaderAmount = -1f, driveSmooth;
         float nextBreath, breathClock = -1f;
         // dolphin passes
         float passHold, passSpeed, nextLeap, leapStartTime = -100f;
@@ -121,8 +121,10 @@ namespace StarlitTides
 
         public bool IsHunting { get { return hunt != HuntStyle.None; } }
         public override bool IsCreature { get { return true; } }
+        /// <summary>A boss (the Old Bull) shrugs off every stun.</summary>
+        [System.NonSerialized] public bool stunImmune;
         // Not while already stunned or leaving, nor while wary from the last stun.
-        public override bool Stunnable { get { return step != HuntStep.Flee && !IsStunned && Time.time >= stunWaryUntil; } }
+        public override bool Stunnable { get { return !stunImmune && step != HuntStep.Flee && !IsStunned && Time.time >= stunWaryUntil; } }
         /// <summary>Hunting and stunned by light right now.</summary>
         public bool IsStunned { get { return hunt != HuntStyle.None && step == HuntStep.Stunned; } }
         public override bool IsThreatening
@@ -343,7 +345,7 @@ namespace StarlitTides
             if (!steered && swim.sqrMagnitude > 1f && step != HuntStep.Stunned)
             {
                 float want = Mathf.Atan2(swim.x, swim.z) * Mathf.Rad2Deg;
-                float turnRate = step == HuntStep.Strike ? 600f : step == HuntStep.Windup ? 300f : 200f;
+                float turnRate = step == HuntStep.Strike ? 380f : step == HuntStep.Windup ? 300f : 200f;
                 yaw = Mathf.MoveTowardsAngle(yaw, want, turnRate * dt);
             }
             if (behaviour == Behaviour.OrcaHunt && step != HuntStep.Stunned)
@@ -454,13 +456,13 @@ namespace StarlitTides
                         if (tailSlap)
                         {
                             // The slap spot: ahead, where the boat is heading, carried toward it by the tide.
-                            float warn = Telegraph * 1.2f + 0.15f;
+                            float warn = Telegraph * 0.85f + 0.1f;
                             aim = new Vector3(LeadX(warn), 0f, b.z + 1.5f + tide * warn);
                             BeginAttempt(warn);
                         }
                         else
                         {
-                            BeginAttempt(Telegraph * 0.9f);
+                            BeginAttempt(Telegraph * 0.55f);
                             Splash(huntPos, 0.8f);   // the turn: a splash
                             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.OrcaCall, huntPos, 0.7f);
                         }
@@ -560,7 +562,7 @@ namespace StarlitTides
             }
         }
 
-        float RamSpeed() { return 15f + 7f * Pressure; }
+        float RamSpeed() { return 18f + 8f * Pressure; }
 
         // Seconds from the end of the orca's windup to the hit: the ram's run to the spot, or the slap coming down.
         float StrikeLead()
@@ -694,14 +696,19 @@ namespace StarlitTides
             pitch += Mathf.Clamp(climb, -28f, 28f);
 
             float length = Mathf.Max(1f, bodyLength);
-            float beatsPerSecond = Mathf.Clamp(1.4f * waterSpeed / length, 0.4f, 3.2f);
+            // Gathering itself for a charge, the beat quickens and the body flexes harder; flat out it thrashes.
+            float drive = step == HuntStep.Strike ? 1f : step == HuntStep.Windup ? warmth * warmth : 0f;
+            driveSmooth = Mathf.MoveTowards(driveSmooth, drive, (drive > driveSmooth ? 6f : 2.5f) * dt);
+            float beatsPerSecond = Mathf.Clamp(0.8f * waterSpeed / length, 0.4f, 1.7f) * (1f + 0.45f * driveSmooth);
             strokePhase = Mathf.Repeat(strokePhase + beatsPerSecond * 2f * Mathf.PI * dt, 2f * Mathf.PI * 1000f);
-            pitch += Mathf.Sin(strokePhase) * 1.2f;   // the body pitches slightly against each beat
+            pitch += Mathf.Sin(strokePhase) * (2.6f + 3.2f * driveSmooth);   // the body pitches against each beat
 
             if (materialInstance == null) return;
             if (strokeShaderSpeed < 0f) strokeShaderSpeed = Mathf.Max(0.1f, materialInstance.GetFloat("_SwimSpeed"));
             // The shader's body wave runs at (time + _AnimTime) * _SwimSpeed: set the offset so its phase is ours.
             materialInstance.SetFloat("_AnimTime", strokePhase / strokeShaderSpeed - Time.timeSinceLevelLoad);
+            if (strokeShaderAmount < 0f) strokeShaderAmount = materialInstance.GetFloat("_SwimAmount");
+            materialInstance.SetFloat("_SwimAmount", strokeShaderAmount * 2.3f * Mathf.Clamp(0.6f + 0.6f * waterSpeed / length, 0.65f, 1.25f) * (1f + 0.45f * driveSmooth));
         }
 
         // Hits whatever is inside a ring (tail slaps): no collider needed, the ring is the warning.
@@ -1054,6 +1061,7 @@ namespace StarlitTides
         {
             attemptsLeft = 0;
             stunWaryUntil = 0f;
+            stunImmune = false;   // sent away (a boss too): it turns and leaves
             if (!IsStunned) Stun(1.5f, from);   // already stunned: it leaves when the stun ends
         }
 
@@ -1133,7 +1141,8 @@ namespace StarlitTides
             // The net follows your course for the first 60% of the warning, then settles.
             if (t < 0.6f && !SignUp(ringTime - phaseTime + 0.15f, LungeEscape)) position.x = Mathf.MoveTowards(position.x, LeadX(ringTime - phaseTime + 0.2f), 7f * dt);
             // The whale rises under it during the last part, so it breaks the surface the moment the warning ends.
-            if (t > 0.55f) { targetDepth = -bodyLength * 0.6f; depthRate = bodyLength * 0.8f; }
+            if (t > 0.55f) { targetDepth = -bodyLength * 0.6f; depthRate = bodyLength * 0.95f; }
+            else if (t > 0.08f) { targetDepth = -bodyLength * 1.1f; depthRate = bodyLength * 0.85f; }   // a dark shape climbs under the ring
             markTimer -= dt;
             OceanController ocean = OceanController.Instance;
             if (markTimer <= 0f && ocean != null)

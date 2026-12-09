@@ -86,7 +86,12 @@ namespace StarlitTides
             if (input != null && input.PausePressed && !busy)
             {
                 if (Current == Screen.HowToPlay) Show(Screen.Menu);
-                else if (Current == Screen.Settings) Show(settingsReturnTo);
+                else if (Current == Screen.Settings)
+                {
+                    // Esc on the display page goes back to the settings, not out of them.
+                    if (settingsView != null && settingsView.DisplayOpen) settingsView.CloseDisplay(true);
+                    else Show(settingsReturnTo);
+                }
             }
         }
 

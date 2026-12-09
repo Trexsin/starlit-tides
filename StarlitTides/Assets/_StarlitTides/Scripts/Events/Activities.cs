@@ -78,7 +78,7 @@ namespace StarlitTides
             }
 
             d.Succeeded = lit >= 5;
-            if (lit == Gates) { ActivityDirector.FreeLevel(); SeaEventDirector.Reward(0.1f, 800f, "<color=#FFD27A>ALL GATES LIT</color>  +10% light, a free card"); }
+            if (lit == Gates) { ActivityDirector.BonusXp(ActivityDirector.ActivityXp); SeaEventDirector.Reward(0.1f, 800f, "<color=#FFD27A>ALL GATES LIT</color>  +10% light, bonus XP"); }
             else if (lit >= 5) SeaEventDirector.Reward(0.06f, 500f, "Gates " + lit + " / " + Gates + "  <color=#FFD27A>+6% light</color>");
             else SeaEventDirector.Reward(0f, lit * 120f, "Gates " + lit + " / " + Gates);
             yield return SeaEventDirector.Wait(1.5f);
@@ -137,8 +137,8 @@ namespace StarlitTides
                 {
                     d.Succeeded = true;
                     foreach (var p in ring) SeaEventDirector.Burst(p.t.position);
-                    ActivityDirector.FreeLevel();
-                    SeaEventDirector.Reward(0.15f, 800f, "<color=#FFD27A>THE LIGHT HOLDS</color>  +15% light, a free card");
+                    ActivityDirector.BonusXp(ActivityDirector.ActivityXp);
+                    SeaEventDirector.Reward(0.15f, 800f, "<color=#FFD27A>THE LIGHT HOLDS</color>  +15% light, bonus XP");
                     yield return SeaEventDirector.Wait(1f);
                     yield break;
                 }
@@ -221,7 +221,7 @@ namespace StarlitTides
             int home = followers.Count;
             d.Succeeded = home > 0;
             foreach (var f in followers) if (f.Alive) SeaEventDirector.Burst(f.t.position);
-            if (home == Count) { ActivityDirector.FreeLevel(); SeaEventDirector.Reward(0.15f, 1000f, "<color=#FFD27A>ALL FIVE LANTERNS HOME</color>  +15% light, a free card"); }
+            if (home == Count) { ActivityDirector.BonusXp(ActivityDirector.ActivityXp); SeaEventDirector.Reward(0.15f, 1000f, "<color=#FFD27A>ALL FIVE LANTERNS HOME</color>  +15% light, bonus XP"); }
             else SeaEventDirector.Reward(home * 0.03f, home * 250f, home + " lanterns home  <color=#FFD27A>+" + (home * 3) + "% light</color>");
         }
 
@@ -325,7 +325,7 @@ namespace StarlitTides
 
             int taken = Taken;
             d.Succeeded = taken == hunters.Count && taken > 0;
-            if (d.Succeeded) { ActivityDirector.FreeLevel(); SeaEventDirector.Reward(0.08f, 800f, "<color=#FFD27A>ALL HUNTERS TAKEN</color>  a free card"); }
+            if (d.Succeeded) { ActivityDirector.BonusXp(ActivityDirector.ActivityXp); SeaEventDirector.Reward(0.08f, 800f, "<color=#FFD27A>ALL HUNTERS TAKEN</color>  bonus XP"); }
             else SeaEventDirector.Reward(taken * 0.03f, taken * 300f, "Hunters taken " + taken + " / " + hunters.Count);
         }
 

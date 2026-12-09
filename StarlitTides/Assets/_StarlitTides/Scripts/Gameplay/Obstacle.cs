@@ -64,6 +64,7 @@ namespace StarlitTides
                 float direction = transform.position.x > 0f ? -1f : 1f;
                 extraDrift = new Vector3(speed * direction, 0f, 0f);
             }
+            OrbPlacement.MakeRoom(this);   // landed on orbs that were already out: move them clear
         }
 
         protected override void Tick(float dt)

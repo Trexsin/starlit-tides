@@ -360,9 +360,13 @@ namespace StarlitTides
             dodgeDistance = Mathf.Lerp(dodgeDistance, Mathf.Abs(moved), 0.3f);
         }
 
+        /// <summary>When a caution sign last showed (the AudioManager rings a soft warning when one appears).</summary>
+        public static float LastWarnTime = -10f;
+
         /// <summary>A strike is being telegraphed at 'position' this frame.</summary>
         public void Warn(Vector3 position, float urgency)
         {
+            LastWarnTime = Time.time;
             warnings.Add(new Warning { position = position, urgency = Mathf.Clamp01(urgency) });
         }
 

@@ -131,10 +131,9 @@ namespace StarlitTides
         void HandleZone(VoyageDirector.Zone zone, int voyage)
         {
             if (zoneTitle == null) return;
-            VoyageDirector director = VoyageDirector.Instance;
-            int number = director != null ? director.ZoneIndex + 1 : 1;
-            zoneTitle.text = (voyage > 1 ? "VOYAGE " + voyage + "  \u2022  " : "") + "ZONE " + number + "\n<size=135%>" + zone.name.ToUpper() + "</size>";
-            if (zoneSubtitle != null) zoneSubtitle.text = zone.subtitle;
+            if (ZoneTitleCard.Instance != null && ZoneTitleCard.Instance.CanShow(zone)) return;   // the horizon title does it
+            zoneTitle.text = zone.name.ToUpper();   // the zone's name only, no number or subtitle
+            if (zoneSubtitle != null) zoneSubtitle.text = "";
             bannerStart = Time.unscaledTime;
         }
 
@@ -212,7 +211,7 @@ namespace StarlitTides
             if (percent != meterPercent)
             {
                 meterPercent = percent;
-                meterText.text = percent + "<size=60%>%</size>";
+                meterText.text = percent.ToString();
             }
 
             // The glow behind the ring breathes; faster and stronger when the light is low.

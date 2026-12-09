@@ -41,6 +41,27 @@ namespace StarlitTides
                 OceanController.Instance.AddRipple(at, 0.5f + size * 1.3f, 0.16f + size * 0.3f, 1.0f + size * 0.4f);
         }
 
+        /// <summary>Water thrown off something moving through the sea (a bow, a back, a tail): 'count' droplets leaving 'at'
+        /// along 'velocity' (m/s, relative to the water) with some spread, each 'size' metres across (big enough to read from
+        /// the game camera, unlike the fine droplets of a splash). They fly on a ballistic arc and vanish where they fall back.</summary>
+        public static void Spray(Vector3 at, Vector3 velocity, float spread, float size, int count)
+        {
+            SplashFx fx = Get();
+            if (fx == null || fx.drops == null) return;
+            Vector3 carry = Vector3.back * Tide;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 jitter = new Vector3(Random.Range(-1f, 1f), Random.Range(-0.2f, 0.6f), Random.Range(-1f, 1f)) * spread;
+                Vector3 vel = velocity + jitter;
+                vel.y = Mathf.Max(1.2f, vel.y);
+                Emit(fx.drops, at + Random.insideUnitSphere * size, vel + carry, size * Random.Range(0.5f, 1f), new Color(0.86f, 0.96f, 1f, 0.9f), vel.y);
+            }
+            if (fx.sparks != null && count > 2)
+                EmitTimed(fx.sparks, at, vel0(velocity) + carry, size * 1.2f, new Color(0.6f, 1f, 1f, 1f), Random.Range(0.5f, 0.9f));
+        }
+
+        static Vector3 vel0(Vector3 v) { return new Vector3(v.x * 0.3f, Mathf.Max(0.6f, v.y * 0.4f), v.z * 0.3f); }
+
         static SplashFx Get()
         {
             if (instance != null) return instance;
@@ -76,7 +97,7 @@ namespace StarlitTides
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.gravityModifier = gravity;
-            main.maxParticles = 900;
+            main.maxParticles = 2500;   // several swimmers spraying at once, plus splashes
             main.startLifetime = 1f;
             main.startSpeed = 0f;
 

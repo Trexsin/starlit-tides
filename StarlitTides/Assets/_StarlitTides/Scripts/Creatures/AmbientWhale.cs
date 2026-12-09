@@ -56,8 +56,7 @@ namespace StarlitTides
             }
 
             // The tide carries the whole scene toward the camera, so drift with it.
-            float tide = OceanController.Instance != null ? OceanController.Instance.tideSpeed : 0f;
-            Vector3 drift = Vector3.back * tide * time * 0.5f;
+            Vector3 drift = Vector3.back * Tide() * time * 0.5f;
             motion.Pose(time, origin + drift, heading, out Vector3 position, out Quaternion rotation);
             whale.SetPositionAndRotation(position, rotation);
 
@@ -94,14 +93,17 @@ namespace StarlitTides
             float roll = (Random.value < 0.5f ? -1f : 1f) * Random.Range(95f, 170f);
             motion = BreachMotion.Create(bodyLength, Random.Range(clearFraction.x, clearFraction.y), Random.Range(exitPitch.x, exitPitch.y), roll);
 
-            breachStart = Time.time;
+            // (It swims up from below first: the clock starts that long before it breaks the surface.)
+            breachStart = Time.time + motion.ApproachTime;
             splashedOut = splashedIn = false;
             active = true;
-            nextBreach = Time.time + motion.Duration + Random.Range(interval.x, interval.y);
+            nextBreach = breachStart + motion.Duration + Random.Range(interval.x, interval.y);
             whale.gameObject.SetActive(true);
-            motion.Pose(0f, origin, heading, out Vector3 p, out Quaternion r);
+            motion.Pose(-motion.ApproachTime, origin + Vector3.back * Tide() * -motion.ApproachTime * 0.5f, heading, out Vector3 p, out Quaternion r);
             whale.SetPositionAndRotation(p, r);
         }
+
+        static float Tide() { return OceanController.Instance != null ? OceanController.Instance.tideSpeed : 0f; }
 
         void Splash(Vector3 at, float size)
         {

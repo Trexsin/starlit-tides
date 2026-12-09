@@ -416,7 +416,7 @@ namespace StarlitTides
             }
             if (HudView.Instance != null) HudView.Instance.Popup("The pod lines up...");
             if (AudioManager.Instance != null && pod.Count > 0) AudioManager.Instance.PlayCue(AudioManager.SeaCue.OrcaCall, pod[0].transform.position);
-            yield return new WaitForSeconds(2.4f);
+            yield return new WaitForSeconds(1.8f);
             foreach (SeaCreature o in pod) if (o != null && o.isActiveAndEnabled) o.BeginDive();   // ...and dives together
             yield return WashWave(-side, side * (Lane + 6f));
         }
@@ -452,7 +452,7 @@ namespace StarlitTides
             {
                 float dt = Time.deltaTime;
                 float prev = x;
-                x += dir * washSpeed * dt;
+                x += dir * washSpeed * 1.5f * dt;
                 float boatZ = BoatZ;
 
                 rippleTimer -= dt;

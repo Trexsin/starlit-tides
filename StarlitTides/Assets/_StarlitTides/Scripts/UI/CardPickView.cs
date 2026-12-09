@@ -152,8 +152,7 @@ namespace StarlitTides
             beamColor = Rarities.Color(best);
             beamStrength = replace || anyRoute ? 0f : best >= Rarity.Legendary ? 1f : best == Rarity.Rare ? 0.45f : 0.15f;
             spotColor = replace || anyRoute ? new Color(0.5f, 0.7f, 1f) : beamColor;
-            if (!replace && !anyRoute && best >= Rarity.Legendary && AudioManager.Instance != null)
-                AudioManager.Instance.PlaySfx(AudioManager.Instance.zoneChime, 0.45f, best == Rarity.Mythic ? 0.75f : 1.2f);
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayCardsOpen(best, replace || anyRoute);
             hint.text = replace
                 ? "<color=#FFD27A>1 - " + cards.Count + "</color>   replace        <color=#FFD27A>ESC</color>   back"
                 : "<color=#FFD27A>1 - " + cards.Count + "</color>   choose        <color=#FFD27A>ARROWS</color>   browse        <color=#FFD27A>ENTER</color>   take";
@@ -184,7 +183,7 @@ namespace StarlitTides
             chosen = index;
             chosenAt = Time.unscaledTime;
             screen.interactable = false;
-            if (AudioManager.Instance != null) AudioManager.Instance.PlayClick();
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayCardPicked();
         }
 
         void Back()

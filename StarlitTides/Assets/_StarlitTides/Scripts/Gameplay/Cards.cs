@@ -56,9 +56,9 @@ namespace StarlitTides
         // Chance of each tier (percent) for levels 2-5, 6-11 and 12+.
         static readonly float[][] table =
         {
-            new[] { 60f, 30f, 10f, 0f, 0f },
-            new[] { 42f, 32f, 18f, 7f, 1f },
-            new[] { 30f, 30f, 24f, 12f, 4f },
+            new[] { 50f, 32f, 18f, 0f, 0f },
+            new[] { 34f, 30f, 23f, 10f, 3f },
+            new[] { 22f, 28f, 28f, 16f, 6f },
         };
 
         public static string Name(Rarity r) { return names[(int)r]; }
@@ -124,8 +124,8 @@ namespace StarlitTides
             // ================================================================ abilities (AbilitySystem)
             new Card
             {
-                id = "glow_trail", name = "Glow Trail", kind = CardKind.Ability, rarity = Rarity.Common, maxRank = 5, glyph = "GT", color = C(0.45f, 1f, 0.8f),
-                describe = r => "Dashing leaves a wide trail of glowing plankton for " + Sec(At(r, 3.5f, 4f, 4.5f, 5f, 5.5f)) + ". Creatures that swim into it are stunned for " + Sec(At(r, 1f, 1.1f, 1.2f, 1.35f, 1.5f)) + ".",
+                id = "glow_trail", name = "Glow Trail", kind = CardKind.Ability, rarity = Rarity.Legendary, maxRank = 5, glyph = "GT", color = C(0.45f, 1f, 0.8f),
+                describe = r => "Dashing leaves a wide trail of glowing plankton (every 25 s) for " + Sec(At(r, 3.5f, 4f, 4.5f, 5f, 5.5f)) + ". Creatures that swim into it are stunned for " + Sec(At(r, 1f, 1.1f, 1.2f, 1.35f, 1.5f)) + ".",
                 apply = r => { },
             },
             new Card
@@ -550,7 +550,7 @@ namespace StarlitTides
             {
                 float[] tiers = Rarities.TierWeights(level);
                 for (int t = (int)Rarity.Rare; t < 5; t++) tiers[t] *= 1f + RunModifiers.Luck;
-                if (level >= Rarities.Unlock(Rarity.Rare)) tiers[(int)Rarity.Rare] += pity * 4f;
+                if (level >= Rarities.Unlock(Rarity.Rare)) tiers[(int)Rarity.Rare] += pity * 6f;
 
                 // Only tiers that still have a card that may be picked.
                 float total = 0f;

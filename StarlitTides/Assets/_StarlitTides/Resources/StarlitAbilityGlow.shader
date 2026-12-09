@@ -89,7 +89,7 @@ Shader "StarlitTides/AbilityGlow"
                 float3 V = normalize(_WorldSpaceCameraPos - IN.positionWS);
                 float3 N = normalize(IN.normalWS);
                 float facing = abs(dot(N, V));                       // both sides: Cull Off
-                float rim = pow(1.0 - facing, _RimPower) * _Rim;
+                float rim = pow(saturate(1.0 - facing), _RimPower) * _Rim;
 
                 // Where the shape meets the water (or anything else): a bright seam.
                 float2 screenUV = GetNormalizedScreenSpaceUV(IN.positionCS);

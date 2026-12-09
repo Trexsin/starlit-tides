@@ -6,7 +6,9 @@
 // so cards and routes stack). The pick uses the level-up card screen and waits
 // for any level-up picks to finish first.
 //
-// Also hands out the harbour's Keepsake blessing when a run starts.
+// Also hands out the harbour's run-start gifts: the Keepsake blessing (a pick
+// of three with Fortune's Favour) and Head Start's free level. Wayfinder adds a
+// third route to every choice.
 
 using System;
 using System.Collections.Generic;
@@ -45,7 +47,7 @@ namespace StarlitTides
 
         public static Route Current { get; private set; }
 
-        bool pending, keepsakePending;
+        bool pending, keepsakePending, headStartPending;
 
         public static void Clear() { Current = null; }
 
@@ -73,7 +75,8 @@ namespace StarlitTides
         void HandleRunStarted()
         {
             pending = false;
-            keepsakePending = Harbour.Level(Harbour.KeepsakeId) > 0 && !DailyVoyage.IsDailyRun;
+            keepsakePending = Harbour.Owns(Harbour.KeepsakeId) || Harbour.Owns(Harbour.FavourId);   // (nothing on a Daily Voyage)
+            headStartPending = Harbour.Owns(Harbour.HeadStartId);
         }
 
         void Update()
@@ -82,12 +85,24 @@ namespace StarlitTides
             if (game == null || game.State != GameState.Playing || PhotoMode.IsActive) return;
             if (game.lightMeter != null && game.lightMeter.IsEmpty) return;
 
-            if (keepsakePending) { keepsakePending = false; GiveKeepsake(); }
-
-            if (!pending) return;
             LevelSystem levels = LevelSystem.Instance;
             CardPickView view = CardPickView.Instance;
-            if (view == null || view.IsOpen || (levels != null && levels.Pending > 0)) return;
+            bool busy = view == null || view.IsOpen || (levels != null && levels.Pending > 0);
+            if (keepsakePending && !busy)
+            {
+                keepsakePending = false;
+                if (Harbour.Owns(Harbour.FavourId)) ChooseKeepsake(game, view); else GiveKeepsake();
+                return;
+            }
+            if (headStartPending && !busy && !keepsakePending)
+            {
+                headStartPending = false;
+                ActivityDirector.BonusXp(1f);   // one full level: the card screen opens as usual
+                if (HudView.Instance != null) HudView.Instance.PopupAppend("HEAD START", 2f);
+                return;
+            }
+
+            if (!pending || busy) return;
             pending = false;
             Offer(game, view);
         }
@@ -101,8 +116,18 @@ namespace StarlitTides
             Route safe = Safe[GameRandom.Offers.Range(0, Safe.Length)];
             Route risky = Dangerous[GameRandom.Offers.Range(0, Dangerous.Length)];
             bool riskyFirst = GameRandom.Offers.Value < 0.5f;
-            List<Card> cards = new List<Card> { AsCard(riskyFirst ? risky : safe), AsCard(riskyFirst ? safe : risky) };
-            Dictionary<Card, Route> lookup = new Dictionary<Card, Route> { { cards[0], riskyFirst ? risky : safe }, { cards[1], riskyFirst ? safe : risky } };
+            List<Route> routes = new List<Route> { riskyFirst ? risky : safe, riskyFirst ? safe : risky };
+            if (Harbour.Owns(Harbour.WayfinderId))
+            {
+                // A third course: another of either kind, never one already on offer.
+                Route[] pool = GameRandom.Offers.Value < 0.5f ? Safe : Dangerous;
+                Route extra = pool[GameRandom.Offers.Range(0, pool.Length)];
+                if (routes.Contains(extra)) extra = pool[(Array.IndexOf(pool, extra) + 1) % pool.Length];
+                routes.Insert(GameRandom.Offers.Range(0, 3), extra);
+            }
+            List<Card> cards = new List<Card>();
+            Dictionary<Card, Route> lookup = new Dictionary<Card, Route>();
+            foreach (Route route in routes) { Card c = AsCard(route); cards.Add(c); lookup[c] = route; }
 
             game.BeginLevelUp();
             view.Open(cards, "CHART A COURSE", "Pick a route for the next zone", card =>
@@ -126,12 +151,37 @@ namespace StarlitTides
             };
         }
 
-        static void GiveKeepsake()
+        static List<Card> KeepsakePool()
         {
             List<Card> blessings = new List<Card>();
-            if (!RunCards.HasFreeSlot(CardKind.Blessing, 1)) return;
+            if (!RunCards.HasFreeSlot(CardKind.Blessing, 1)) return blessings;
             foreach (Card c in Cards.All)
                 if (c.kind == CardKind.Blessing && !c.noSlot && c.rarity <= Rarity.Rare && RunCards.Rank(c) == 0) blessings.Add(c);
+            return blessings;
+        }
+
+        /// <summary>Fortune's Favour: three blessings on the card screen, keep one.</summary>
+        static void ChooseKeepsake(GameManager game, CardPickView view)
+        {
+            List<Card> pool = KeepsakePool(), offer = new List<Card>();
+            while (pool.Count > 0 && offer.Count < 3)
+            {
+                int i = GameRandom.Offers.Range(0, pool.Count);
+                offer.Add(pool[i]);
+                pool.RemoveAt(i);
+            }
+            if (offer.Count == 0) return;
+            game.BeginLevelUp();
+            view.Open(offer, "KEEPSAKE", "Fortune's Favour: choose a blessing to carry", card =>
+            {
+                if (card != null) RunCards.Take(card);
+                game.EndLevelUp();
+            });
+        }
+
+        static void GiveKeepsake()
+        {
+            List<Card> blessings = KeepsakePool();
             if (blessings.Count == 0) return;
             Card pick = blessings[GameRandom.Offers.Range(0, blessings.Count)];
             RunCards.Take(pick);

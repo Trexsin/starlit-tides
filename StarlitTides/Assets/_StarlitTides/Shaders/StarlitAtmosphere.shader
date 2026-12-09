@@ -61,6 +61,11 @@ Shader "Hidden/StarlitTides/Atmosphere"
             float dist = length(ray);
             float3 rd = ray / max(dist, 1e-4);
             if (sky) dist = 1600.0;
+            // The sea draws after the depth texture is made, so here the depth is whatever lies under
+            // the water. The haze is measured to the sea surface instead: otherwise the submerged part
+            // of every rock, buoy and log got a different amount of haze from the water around it and
+            // showed through the sea as a hard-edged patch, like an outline around each obstacle.
+            if (rd.y < -1e-4) dist = min(dist, (_AtmoBaseHeight - camPos.y) / rd.y);
 
             // ---- exponential height fog, integrated along the ray ----
             float density = _AtmoParams.x, falloff = _AtmoParams.y;

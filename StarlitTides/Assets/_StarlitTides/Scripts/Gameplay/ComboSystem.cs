@@ -3,6 +3,7 @@
 // Collect orbs quickly one after another to build a combo.
 // - Each orb within "comboWindow" seconds of the last one adds 1 to the combo.
 // - Every 5 in a row raises the score multiplier by 0.5 (x1, x1.5, x2 ... up to x6).
+// - Each step of the multiplier also makes orbs give more light (+2% per step, +20% at x6).
 // - The boat's glowing wake gets longer and brighter as the combo grows.
 // - Waiting too long, or crashing, ends the combo.
 
@@ -25,6 +26,8 @@ namespace StarlitTides
         public int orbsPerStep = 5;
         public float multiplierPerStep = 0.5f;
         public float maxMultiplier = 6f;
+        [Tooltip("Extra light per orb for each step of the multiplier above x1 (0.02 = +2%).")]
+        public float lightPerStep = 0.02f;
 
         [Header("Light trail")]
         public BoatWake boatWake;
@@ -39,6 +42,10 @@ namespace StarlitTides
         public float TimeLeft01 { get { return Combo > 0 ? Mathf.Clamp01(timer / Window) : 0f; } }
         /// <summary>Seconds allowed between orbs right now (run modifiers included).</summary>
         public float Window { get { return comboWindow + RunModifiers.ComboWindowAdd; } }
+        /// <summary>Extra light an orb gives at the current multiplier (0.25 = +25%).</summary>
+        public float LightBonus { get { return (Multiplier - 1f) / Mathf.Max(0.01f, multiplierPerStep) * lightPerStep; } }
+        /// <summary>What an orb's light is multiplied by right now (1 with no combo).</summary>
+        public static float LightMul { get { return Instance != null ? 1f + Instance.LightBonus : 1f; } }
 
         float timer;
         float baseTrailLife = -1f;

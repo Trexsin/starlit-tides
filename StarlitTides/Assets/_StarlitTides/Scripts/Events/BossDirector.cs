@@ -9,8 +9,8 @@
 // danger is read at a time. Each full round of
 // phases it has not been calmed in enrages it: its strikes come faster, and
 // from Sunset Channel on two at a time. Each phase you
-// survive calms it (fully if you took no hit, less if you did), and stunning
-// the boss itself with a burst of light calms it more. When the Calm meter is
+// survive calms it (fully if you took no hit, less if you did); a round with no
+// hit calms it fully. Bosses are immune to stuns. When the Calm meter is
 // full the boss leaves, the light is refilled, and you get a free card pick;
 // then the next zone begins.
 //
@@ -24,8 +24,7 @@
 // Zones 1-2 are in Bosses.cs, the puppet bosses (zones 3-6) in DeepBosses.cs. The big bosses are puppets: a creature
 // prefab, scaled up, with its own behaviour switched off and moved by the
 // boss's script, so every warning ring matches the real danger. A BossBody (an
-// invisible stunnable Obstacle) follows the puppet so the abilities can target
-// and stun it.
+// invisible Obstacle, immune to stuns) follows the puppet.
 //
 // Added at runtime by RunSystems.
 
@@ -58,12 +57,12 @@ namespace StarlitTides
         public virtual bool Quiet { get { return false; } }
     }
 
-    /// <summary>An invisible, stunnable obstacle that follows a boss puppet so the abilities can hit it.</summary>
+    /// <summary>An invisible obstacle that follows a boss puppet. Bosses are immune to stuns: abilities pass it by.</summary>
     public class BossBody : Obstacle
     {
         public BossDirector director;
 
-        public override bool Stunnable { get { return director != null && director.Busy; } }
+        public override bool Stunnable { get { return false; } }
         public override bool IsThreatening { get { return false; } }
         public override void Stun(float seconds, Vector3 from) { if (director != null) director.BossStunned(); }
 
@@ -84,6 +83,17 @@ namespace StarlitTides
         public Vector2 strikeInterval = new Vector2(4.5f, 2f);
         [Tooltip("Light lost to one of the boss's own strikes (before the hazard multiplier).")]
         public float strikeDamage = 0.1f;
+        [Tooltip("Boss attacks' light damage is multiplied by this (on top of the hazard multiplier): first boss (x) to the end of Aurora Deep (y), following AttackDirector.Heat.")]
+        public Vector2 damageMul = new Vector2(1.5f, 1.15f);
+        [Tooltip("Most light one boss hit can take, after every multiplier (0.4 = 40%).")]
+        public float maxHit = 0.4f;
+        /// <summary>A boss attack's damage with the boss multiplier applied, capped so one hit never takes more than maxHit of the light.</summary>
+        public float Hit(float damage)
+        {
+            SeaEventDirector events = SeaEventDirector.Instance;
+            float hazard = events != null ? Mathf.Max(0.01f, events.HazardDamageMul) : 1f;
+            return Mathf.Min(damage * Mathf.Lerp(damageMul.x, damageMul.y, AttackDirector.Heat), maxHit / hazard);
+        }
         [Tooltip("Share of a phase's calm you still get after one hit (two or more: half of that).")]
         public float hitCalm = 0.6f;
         [Tooltip("Rocks and logs during a boss, as a share of normal.")]
@@ -196,11 +206,15 @@ namespace StarlitTides
 
         IEnumerator Fight(Boss b)
         {
-            Hint("Calm it: survive its attacks, stun it with your light", 5f);
+            Hint("Calm it: survive its attacks. Bosses shrug off stuns", 5f);
             yield return b.Intro(this);
             if (b.Strikes) strikes = StartCoroutine(Strikes(b));
             VoyageDirector v = VoyageDirector.Instance;
             float loop = v != null && v.Voyage > 1 ? 0.85f : 1f;   // later voyages: a longer fight
+            // Stuns don't calm a boss, so a round without a hit is worth the whole meter.
+            float roundCalm = 0f;
+            for (int i = 0; i < b.PhaseCount; i++) roundCalm += b.PhaseCalm(i);
+            float calmScale = Mathf.Max(1f, 1f / Mathf.Max(0.05f, roundCalm));
             for (int round = 0; round < 5 && Calm < 1f; round++)
             {
                 if (round > 0)
@@ -220,7 +234,7 @@ namespace StarlitTides
                     phaseRoutine = null;
                     if (Calm >= 1f) break;
                     float share = HitsThisPhase == 0 ? 1f : HitsThisPhase == 1 ? hitCalm : hitCalm * 0.5f;
-                    AddCalm(b.PhaseCalm(i) * share * loop, HitsThisPhase == 0 ? "Untouched" : null);
+                    AddCalm(b.PhaseCalm(i) * calmScale * share * loop, HitsThisPhase == 0 ? "Untouched" : null);
                     yield return SeaEventDirector.Wait(0.6f);
                 }
             }
@@ -252,11 +266,11 @@ namespace StarlitTides
                 }
                 float warn = Telegraph * 1.15f + 0.3f;
                 System.Func<bool> live = () => Current == b && Calm < 1f;
-                StartCoroutine(SeaEventDirector.Slam(props, SeaEventDirector.AimX(warn), 2.8f, hot, warn, strikeDamage, live));
+                StartCoroutine(SeaEventDirector.Slam(props, SeaEventDirector.AimX(warn), 2.8f, hot, warn, Hit(strikeDamage), live));
                 if (loop > 0 || AttackDirector.Heat > 0.5f || (Rage > 0 && AttackDirector.Heat > 0.25f))
                 {
                     yield return SeaEventDirector.Wait(0.35f);
-                    StartCoroutine(SeaEventDirector.Slam(props, SeaEventDirector.AimX(warn, AttackDirector.AimMode.Read), 2.8f, hot, warn, strikeDamage, live));
+                    StartCoroutine(SeaEventDirector.Slam(props, SeaEventDirector.AimX(warn, AttackDirector.AimMode.Read), 2.8f, hot, warn, Hit(strikeDamage), live));
                 }
             }
         }
@@ -278,10 +292,9 @@ namespace StarlitTides
             if (HudView.Instance != null)
                 HudView.Instance.Popup(b.Title.ToUpper() + " IS CALM  <color=#FFD27A>+" + Mathf.RoundToInt(points) + "</color>" + (HitsThisBoss == 0 ? "  FLAWLESS" : ""));
             Pearls.Earn(HitsThisBoss == 0 ? 5 : 3);
-            ActivityDirector.FreeLevel();   // a calmed boss is worth a whole level
+            ActivityDirector.BonusXp(0.5f);   // a calmed boss is worth half a level
             SeaEventDirector.Burst(new Vector3(SeaEventDirector.BoatX, 0.5f, SeaEventDirector.BoatZ));
             End();
-            ActivityDirector.FreeLevel();
             if (OnBossCalmed != null) OnBossCalmed(b);
         }
 
@@ -417,7 +430,7 @@ namespace StarlitTides
         public bool StrikeAt(Vector3 p, float radius, float damage)
         {
             SeaEventDirector events = SeaEventDirector.Instance;
-            return events != null && events.StrikeAt(p, radius, damage);
+            return events != null && events.StrikeAt(p, radius, Hit(damage));
         }
 
         public static float Water(Vector3 p) { return OceanController.Instance != null ? OceanController.Instance.GetWaterHeight(p) : 0f; }

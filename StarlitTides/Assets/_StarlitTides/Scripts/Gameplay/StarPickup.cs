@@ -6,7 +6,7 @@
 // normal orb or give light.
 //
 // Look (dressed in code): a faceted five-point gold star turning like a coin,
-// two wide gold rings, a big twinkle, and a shaft of starlight standing up
+// a big twinkle, and a shaft of starlight standing up
 // from the sea so you can see it coming from far away.
 
 using UnityEngine;
@@ -28,8 +28,7 @@ namespace StarlitTides
                 if (mf != null) mf.sharedMesh = starMesh;
                 crystal.localScale = Vector3.one;
             }
-            ringTilt = 0.55f;
-            AddRings(1.9f, 1.45f, 2.6f, new Color(1.9f, 1.25f, 0.36f), new Color(2.2f, 1.5f, 0.6f));
+            AddFlare(2.6f, new Color(2.2f, 1.5f, 0.6f));
 
             if (beamMesh == null) beamMesh = OpenColumn(20);
             MeshRenderer r = PropLook.Child(transform, "Star Beam", beamMesh, PropLook.Glow(new Color(0.8f, 0.55f, 0.18f), 0.35f, 1f, 1.2f, 1f, 0.4f));

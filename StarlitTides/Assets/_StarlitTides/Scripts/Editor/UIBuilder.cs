@@ -539,7 +539,7 @@ namespace StarlitTides.EditorTools
             fill.fillOrigin = (int)Image.Origin360.Top;
             fill.fillClockwise = false;
             hud.meterFill = fill;
-            hud.meterText = Label("Percent", meter, "100%", bodyFont, 46, TextColor, TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, 6), new Vector2(160, 60));
+            hud.meterText = Label("Percent", meter, "100", bodyFont, 46, TextColor, TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, 6), new Vector2(160, 60));
             Label("Caption", meter, "LIGHT", titleFont, 18, Muted, TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, -34), new Vector2(160, 30)).characterSpacing = 8f;
             // What a collision cost (HudView flashes it in and fades it out).
             hud.damageText = Label("Damage", meter, "", titleFont, 30, new Color(1f, 0.45f, 0.42f), TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, -122), new Vector2(320, 44));
@@ -679,8 +679,9 @@ namespace StarlitTides.EditorTools
             view.batterySaverToggle = MakeToggle("Battery saver when unplugged (30 fps)", t, -95, tx, tw, 28);
             view.menuFpsToggle = MakeToggle("30 fps in menus (cooler)", t, -150, tx, tw, 28);
             view.adaptiveToggle = MakeToggle("Lower 3D resolution if the game slows", t, -205, tx, tw, 28);
+            view.autoAccelToggle = MakeToggle("Auto-accelerate (back to slow down)", t, -260, tx, tw, 28);
             Label("Hint", t, "Keyboard: WASD / arrows, Space dash, Esc pause, P photo mode\nGamepad supported",
-                  bodyFont, 20, Muted, TextAlignmentOptions.Center, c, new Vector2(L, -290), new Vector2(720, 60));
+                  bodyFont, 20, Muted, TextAlignmentOptions.Center, c, new Vector2(L, -314), new Vector2(720, 52));
 
             // ---- GRAPHICS ----
             Label("Graphics Header", t, "GRAPHICS", titleFont, 26, Cyan, TextAlignmentOptions.Center, c, new Vector2(R, 335), new Vector2(700, 40));

@@ -22,7 +22,9 @@
 //     - post-processing itself writes to a single-sample texture. URP would
 //       otherwise keep that output multisampled whenever a pass follows it, which
 //       is wasted: post-processing writes the same value to every sample.
-//     - strength 0: nothing is drawn (the picture goes straight to the screen).
+//     - it also applies the display settings (brightness, gamma, contrast, saturation)
+//     - strength 0 and display settings at default: nothing is drawn (the picture
+//       goes straight to the screen).
 
 using System.Reflection;
 using UnityEngine;
@@ -46,6 +48,7 @@ namespace StarlitTides
         static readonly int AtmoParamsId = Shader.PropertyToID("_AtmoParams");
         static readonly int AtmoRayParamsId = Shader.PropertyToID("_AtmoRayParams");
         static readonly int SharpnessId = Shader.PropertyToID("_StarlitSharpness");
+        static readonly int DisplayOnId = Shader.PropertyToID("_StarlitDisplayOn");
 
         AtmospherePass atmospherePass;
         SharpenPass sharpenPass;
@@ -75,7 +78,8 @@ namespace StarlitTides
             }
             else
             {
-                if (Shader.GetGlobalFloat(SharpnessId) <= 0.001f) return;
+                // (The same pass applies the display settings: brightness, gamma, contrast, saturation.)
+                if (Shader.GetGlobalFloat(SharpnessId) <= 0.001f && Shader.GetGlobalFloat(DisplayOnId) < 0.5f) return;
                 postTargetPass.renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
                 renderer.EnqueuePass(postTargetPass);
                 sharpenPass.material = passMaterial;

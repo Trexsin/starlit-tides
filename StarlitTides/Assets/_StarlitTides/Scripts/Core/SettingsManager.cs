@@ -2,10 +2,18 @@
 //
 // Everything is kept in PlayerPrefs so it's remembered between sessions:
 //   volumes (master, music, effects), quality level (Low / Medium / High),
-//   fullscreen, FPS counter, and whether the intro cinematic plays.
+//   fullscreen, FPS counter, whether the intro cinematic plays, and auto-accelerate.
+// The volume settings are slider positions; Gain() turns them into loudness on an
+// audio taper, so every part of a slider is heard (a linear slider barely changes
+// until its last quarter). Effects also sets the ambience (sea, wind, boat).
 // Quality also changes a few scene settings that URP's quality levels can't
 // (grass distance, rain amount, ocean shader detail, bloom, god rays).
 // Screen mode and the two resolutions live in DisplayManager (same object).
+// Display: brightness, gamma, contrast, saturation and glow (bloom strength).
+// Each is a slider with 0.5 as the picture the game was made with; they change
+// straight away (like the volumes). The first four are applied to the finished
+// picture by the sharpening pass (StarlitSharpen.shader), glow scales the night
+// volume's bloom.
 //
 // Every graphics and power choice is exposed on the Settings screen:
 //   anti-aliasing, shadows, reflections, colour depth, frame rate, the battery
@@ -30,6 +38,94 @@ namespace StarlitTides
         public bool Fullscreen { get; private set; }
         public bool ShowFps { get; private set; }
         public bool PlayIntro { get; private set; }
+        /// <summary>The boat keeps the throttle open without holding forward (back still slows). Off by default.</summary>
+        public bool AutoAccelerate { get; private set; }
+
+        // The mix the game was tuned at, reached with the music and effects sliders at DefaultLevel.
+        const float MusicMix = 0.55f, SfxMix = 0.8f, AmbienceMix = 0.6f;
+        public const float DefaultLevel = 0.75f, DefaultMaster = 0.95f;
+
+        /// <summary>Slider position (0..1) to loudness: a squared audio taper, about -12 dB at half.</summary>
+        // ---- Display ----
+        public static readonly string[] DisplayNames = { "Brightness", "Gamma", "Contrast", "Saturation", "Glow" };
+        public const int DisplayBrightness = 0, DisplayGamma = 1, DisplayContrast = 2, DisplaySaturation = 3, DisplayGlow = 4;
+        public const float DisplayNeutral = 0.5f;
+        static readonly string[] DisplayKeys = { "ST_Brightness", "ST_Gamma", "ST_Contrast", "ST_Saturation", "ST_Glow" };
+        readonly float[] display = { DisplayNeutral, DisplayNeutral, DisplayNeutral, DisplayNeutral, DisplayNeutral };
+        static readonly int DisplayId = Shader.PropertyToID("_StarlitDisplay");
+        static readonly int DisplayOnId = Shader.PropertyToID("_StarlitDisplayOn");
+
+        /// <summary>Slider position (0..1) of display setting i.</summary>
+        public float GetDisplay(int i) { return display[i]; }
+
+        static float Around(float s, float low, float high)
+        {
+            s = Mathf.Clamp01(s);
+            return s < 0.5f ? Mathf.Lerp(low, 1f, s * 2f) : Mathf.Lerp(1f, high, (s - 0.5f) * 2f);
+        }
+
+        /// <summary>What slider position s means for display setting i: brightness -1..1, the others multipliers (1 = as made).</summary>
+        public static float DisplayValue(int i, float s)
+        {
+            switch (i)
+            {
+                case DisplayBrightness: return (Mathf.Clamp01(s) - 0.5f) * 2f;
+                case DisplayGamma: return Around(s, 0.6f, 1.6f);
+                case DisplayContrast: return Around(s, 0.6f, 1.5f);
+                default: return Around(s, 0f, 1.8f);   // saturation, glow
+            }
+        }
+
+        /// <summary>The value shown beside display setting i's slider.</summary>
+        public static string DisplayLabel(int i, float s)
+        {
+            float v = DisplayValue(i, s);
+            if (i == DisplayBrightness) { int p = Mathf.RoundToInt(v * 100f); return p > 0 ? "+" + p : p.ToString(); }
+            if (i == DisplayGamma) return v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            return Mathf.RoundToInt(v * 100f) + "%";
+        }
+
+        public void SetDisplay(int i, float value)
+        {
+            display[i] = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(DisplayKeys[i], display[i]);
+            ApplyDisplay();
+        }
+
+        public void ResetDisplay()
+        {
+            for (int i = 0; i < display.Length; i++) { display[i] = DisplayNeutral; PlayerPrefs.SetFloat(DisplayKeys[i], DisplayNeutral); }
+            PlayerPrefs.Save();
+            ApplyDisplay();
+        }
+
+        void ApplyDisplay()
+        {
+            float lift = DisplayValue(DisplayBrightness, display[0]) * 0.15f;
+            float gamma = DisplayValue(DisplayGamma, display[1]);
+            float contrast = DisplayValue(DisplayContrast, display[2]);
+            float saturation = DisplayValue(DisplaySaturation, display[3]);
+            Shader.SetGlobalVector(DisplayId, new Vector4(lift, 1f / gamma, contrast, saturation));
+            bool on = Mathf.Abs(lift) > 1e-4f || Mathf.Abs(gamma - 1f) > 1e-4f || Mathf.Abs(contrast - 1f) > 1e-4f || Mathf.Abs(saturation - 1f) > 1e-4f;
+            Shader.SetGlobalFloat(DisplayOnId, on ? 1f : 0f);
+            ApplyGlow();
+        }
+
+        float baseBloom = -1f;
+
+        void ApplyGlow()
+        {
+            UnityEngine.Rendering.Volume v = NightVolume();
+            if (v == null || v.sharedProfile == null) return;
+            if (v.profile.TryGet(out UnityEngine.Rendering.Universal.Bloom bloom))
+            {
+                if (baseBloom < 0f) baseBloom = bloom.intensity.value;
+                bloom.intensity.Override(baseBloom * DisplayValue(DisplayGlow, display[DisplayGlow]));
+            }
+        }
+
+        public static float Gain(float slider) { slider = Mathf.Clamp01(slider); return slider * slider; }
+        static float Relative(float slider) { return Gain(slider) / Gain(DefaultLevel); }
 
         // ---- Graphics and power options ----
         public static readonly string[] AntiAliasingNames = { "Off", "SMAA", "MSAA 2x", "MSAA 4x" };
@@ -72,9 +168,22 @@ namespace StarlitTides
             Instance = this;
             // Resolution / screen mode (added after the UI was built, so add it if missing).
             if (GetComponent<DisplayManager>() == null) gameObject.AddComponent<DisplayManager>();
-            MasterVolume = PlayerPrefs.GetFloat("ST_MasterVolume", 0.9f);
-            MusicVolume = PlayerPrefs.GetFloat("ST_MusicVolume", 0.55f);
-            SfxVolume = PlayerPrefs.GetFloat("ST_SfxVolume", 0.8f);
+            // Volumes were saved as plain gains before the audio taper: keep the same loudness.
+            if (PlayerPrefs.GetInt("ST_AudioVersion", 1) < 2)
+            {
+                if (PlayerPrefs.HasKey("ST_MasterVolume"))
+                    PlayerPrefs.SetFloat("ST_MasterVolume", Mathf.Sqrt(Mathf.Clamp01(PlayerPrefs.GetFloat("ST_MasterVolume"))));
+                if (PlayerPrefs.HasKey("ST_MusicVolume"))
+                    PlayerPrefs.SetFloat("ST_MusicVolume", Mathf.Clamp01(DefaultLevel * Mathf.Sqrt(Mathf.Max(0f, PlayerPrefs.GetFloat("ST_MusicVolume")) / MusicMix)));
+                if (PlayerPrefs.HasKey("ST_SfxVolume"))
+                    PlayerPrefs.SetFloat("ST_SfxVolume", Mathf.Clamp01(DefaultLevel * Mathf.Sqrt(Mathf.Max(0f, PlayerPrefs.GetFloat("ST_SfxVolume")) / SfxMix)));
+                PlayerPrefs.SetInt("ST_AudioVersion", 2);
+            }
+            MasterVolume = PlayerPrefs.GetFloat("ST_MasterVolume", DefaultMaster);
+            MusicVolume = PlayerPrefs.GetFloat("ST_MusicVolume", DefaultLevel);
+            SfxVolume = PlayerPrefs.GetFloat("ST_SfxVolume", DefaultLevel);
+            AutoAccelerate = PlayerPrefs.GetInt("ST_AutoAccelerate", 0) == 1;
+            for (int i = 0; i < display.Length; i++) display[i] = Mathf.Clamp01(PlayerPrefs.GetFloat(DisplayKeys[i], DisplayNeutral));
             // Settings v2 (the sharper renderer): start everyone on High once.
             if (PlayerPrefs.GetInt("ST_SettingsVersion", 1) < 2)
             {
@@ -108,9 +217,10 @@ namespace StarlitTides
 
         public void ApplyAll()
         {
-            AudioListener.volume = MasterVolume;
+            AudioListener.volume = Gain(MasterVolume);
             ApplyAudio();
             ApplyQuality();
+            ApplyDisplay();
             // (Fullscreen and the native size are applied by DisplayManager.Start.)
         }
 
@@ -118,14 +228,15 @@ namespace StarlitTides
         {
             AudioManager audio = AudioManager.Instance;
             if (audio == null) return;
-            audio.musicVolume = MusicVolume;
-            audio.sfxVolume = SfxVolume;
+            audio.musicVolume = Mathf.Min(1f, MusicMix * Relative(MusicVolume));
+            audio.sfxVolume = SfxMix * Relative(SfxVolume);
+            audio.ambienceVolume = Mathf.Min(1f, AmbienceMix * Relative(SfxVolume));
         }
 
         public void SetMasterVolume(float value)
         {
             MasterVolume = value;
-            AudioListener.volume = value;
+            AudioListener.volume = Gain(value);
             PlayerPrefs.SetFloat("ST_MasterVolume", value);
         }
 
@@ -241,6 +352,12 @@ namespace StarlitTides
             PlayerPrefs.SetInt("ST_ShowFps", value ? 1 : 0);
         }
 
+        public void SetAutoAccelerate(bool value)
+        {
+            AutoAccelerate = value;
+            PlayerPrefs.SetInt("ST_AutoAccelerate", value ? 1 : 0);
+        }
+
         public void SetPlayIntro(bool value)
         {
             PlayIntro = value;
@@ -256,6 +373,7 @@ namespace StarlitTides
 
         void ApplyQuality()
         {
+            GraphicsGuard.Arm();   // a crash before these settle resets them next launch
             QualitySettings.SetQualityLevel(QualityLevel, true);
             int maxLevel = Mathf.Max(1, QualitySettings.names.Length - 1);
             float q = QualityLevel / (float)maxLevel;   // 0 on Low, 1 on High
@@ -379,7 +497,7 @@ namespace StarlitTides
 
         UnityEngine.Rendering.Volume nightVolume;
 
-        void ApplyBloomQuality(int level, int maxLevel)
+        UnityEngine.Rendering.Volume NightVolume()
         {
             if (nightVolume == null)
             {
@@ -387,6 +505,12 @@ namespace StarlitTides
                 foreach (UnityEngine.Rendering.Volume v in FindObjectsByType<UnityEngine.Rendering.Volume>())
                     if (v.name == "Global Volume (Starlit Night)" || v.name == "Global Volume") { nightVolume = v; break; }
             }
+            return nightVolume;
+        }
+
+        void ApplyBloomQuality(int level, int maxLevel)
+        {
+            NightVolume();
             if (nightVolume == null || nightVolume.sharedProfile == null) return;
             // .profile makes a runtime copy, so the saved asset is never changed.
             if (nightVolume.profile.TryGet(out UnityEngine.Rendering.Universal.Bloom bloom))

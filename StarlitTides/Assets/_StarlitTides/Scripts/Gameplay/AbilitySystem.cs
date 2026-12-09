@@ -31,6 +31,8 @@ namespace StarlitTides
     public class AbilitySystem : MonoBehaviour
     {
         public static AbilitySystem Instance { get; private set; }
+        /// <summary>An ability went off (its card id).</summary>
+        public static event System.Action<string> OnAbilityFired;
 
         readonly List<Ability> abilities = new List<Ability>();
         readonly Dictionary<string, Ability> byId = new Dictionary<string, Ability>();
@@ -121,6 +123,7 @@ namespace StarlitTides
                 // Echo Lantern: a fresh firing may recharge at once.
                 float seen;
                 if (!lastSeenFire.TryGetValue(a, out seen)) seen = a.LastFired;
+                if (a.LastFired > seen && OnAbilityFired != null) OnAbilityFired(a.Id);
                 if (a.LastFired > seen && RunModifiers.EchoChance > 0f && Random.value < RunModifiers.EchoChance)
                 {
                     a.Echo();

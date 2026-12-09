@@ -65,16 +65,16 @@ Offers never repeat a card, hold at most one bargain, and favour cards you alrea
 
 ## The voyage
 
-A run is split into six zones by `VoyageDirector`. Zones are measured in **distance**, about 29 km a voyage: a zone ends where it ends, however fast you sail. At normal speed Lantern Bay takes about 5 minutes and every later zone about 6.5. After Aurora Deep the voyage loops back to Glow Reef, adding 2 m/s of tide speed per loop (up to 24 m/s) and a little more drain; the lengths stay the same, so later loops pass faster.
+A run is split into six zones by `VoyageDirector`. Zones are measured in **distance**, about 24 km a voyage: a zone ends where it ends, however fast you sail. At normal speed Lantern Bay takes about 4 minutes, Glow Reef 4.5 and every later zone about 5.5. After Aurora Deep the voyage loops back to Glow Reef, adding 2 m/s of tide speed per loop (up to 24 m/s) and a little more drain; the lengths stay the same, so later loops pass faster.
 
 | # | Zone | Length | Par | Tide | Drain/s | Orb value | Wind | Waves | Encounters |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | Lantern Bay | 1.5 km | 3:17 | 8 m/s | 0.031 | 12.5% | none | calm | rocks and logs; bow-riding dolphins; a lone sea turtle; hidden orbs in the lighthouse beam |
-| 2 | Glow Reef | 2.4 km | 4:12 | 10 | 0.035 | 10.8% | 0.1 | calm | moon-jelly blooms, sea turtles surfacing |
-| 3 | Sunset Channel | 2.9 km | 4:14 | 12 | 0.039 | 10% | 0.3 | x1.15 | dolphin pods, manta rays |
-| 4 | Orca Strait | 3.4 km | 4:15 | 14 | 0.042 | 9.2% | 0.45 | x1.3 | orca hunts, orca wave-wash |
-| 5 | Storm Reach | 3.8 km | 4:09 | 16 | 0.045 | 8.5% | 0.8 + storm | x1.7 (storm) | humpback bubble-net lunges, lion's mane jellies, the giant whale |
-| 6 | Aurora Deep | 4.3 km | 4:11 | 18 | 0.048 | 8% | 0.55 | x1.35 | everything, mixed |
+| 1 | Lantern Bay | 1.8 km | 3:45 | 8 m/s | 0.031 | 12.5% | none | calm | rocks and logs; bow-riding dolphins; a lone sea turtle; hidden orbs in the lighthouse beam |
+| 2 | Glow Reef | 2.7 km | 4:30 | 10 | 0.035 | 10.8% | 0.1 | calm | moon-jelly blooms, sea turtles surfacing |
+| 3 | Sunset Channel | 3.9 km | 5:25 | 12 | 0.039 | 10% | 0.3 | x1.15 | dolphin pods, manta rays |
+| 4 | Orca Strait | 4.5 km | 5:21 | 14 | 0.042 | 9.2% | 0.45 | x1.3 | orca hunts, orca wave-wash |
+| 5 | Storm Reach | 5.1 km | 5:19 | 16 | 0.045 | 8.5% | 0.8 + storm | x1.7 (storm) | humpback bubble-net lunges, lion's mane jellies, the giant whale |
+| 6 | Aurora Deep | 5.7 km | 5:17 | 18 | 0.048 | 8% | 0.55 | x1.35 | everything, mixed |
 
 The full voyage takes 18 to 29 minutes depending on how you sail: full throttle is x1.35 speed, the brake x0.8, and the boat can't stop.
 
@@ -145,7 +145,7 @@ Once per zone, at the activity beat, a beacon (a pillar of light with a ring on 
 
 ### Bosses (`BossDirector`)
 
-When the boat reaches the end of a zone with a boss, the zone holds (`VoyageDirector.HoldProgress`): the sea keeps moving, but the distance and the par clock stop, and no new encounters, events or rocks crowd in (filler drops to 35%). The boss attacks in phases. Each phase you survive fills its share of the **Calm meter** (all of it without a hit, 60% after one hit, 30% after more), and stunning the boss itself with a burst of light adds 15% (once every 3 s). The phases repeat until the meter is full; then the boss leaves, the light refills, you score 1500 points (+25% per zone crossed, doubled for a flawless fight) and get a free card pick, and the next zone begins. On later voyages phases are worth 15% less.
+When the boat reaches the end of a zone with a boss, the zone holds (`VoyageDirector.HoldProgress`): the sea keeps moving, but the distance and the par clock stop, and no new encounters, events or rocks crowd in (filler drops to 35%). The boss attacks in phases. Each phase you survive fills its share of the **Calm meter** (all of it without a hit, 60% after one hit, 30% after more), scaled so a round of phases with no hit fills the meter. Bosses are immune to stuns. The phases repeat until the meter is full; then the boss leaves, the light refills, you score 1500 points (+25% per zone crossed, doubled for a flawless fight) and get a free card pick, and the next zone begins. On later voyages phases are worth 15% less.
 
 | Zone | Boss | Phases (calm share) |
 |---|---|---|
@@ -156,7 +156,7 @@ When the boat reaches the end of a zone with a boss, the zone holds (`VoyageDire
 | Storm Reach | The Storm Singer | A humpback 1.3 times life size. Her calves blow five bubble nets in your path, two at a time at the end (30%). Three breaches out of a 5 m ring in the lightning, each with a bolt aimed where you'd dodge to (30%). She rests at the surface singing and blowing (stun her), then one great 7 m net closes around your row and she lunges up through it (30%). |
 | Aurora Deep | The Star Whale | A whale 1.7 times life size, the finale. Five rows of falling stars across the lane, each with a gap between two golden posts (8 m, then 6.5 m) (25%). She calls the deep: two orcas, a manta and three bubble nets hunt at once (30%). She rises beneath you twice out of a 6 m ring, glides close (stun her), then rises once more, fast (30%). |
 
-The Old Bull and the daughters are real creatures (their own hunting behaviour). The other bosses are puppets: the creature's prefab scaled up with its behaviour and colliders off, its own glow colour, moved by the boss's script, so the marks on the water are the exact danger. Every mark has a second ring that closes in on it as the hit comes, turns white once it stops following you, and stays on the water until the hit lands (even while a whale is in the air). A creature whose attack ends at the boat dives and comes back far ahead, so nothing surfaces from behind you. The boss's own ring strikes wait while one of its big attacks is under way, so one danger is read at a time. An invisible `BossBody` follows each so the abilities can stun it.
+The Old Bull and the daughters are real creatures (their own hunting behaviour). The other bosses are puppets: the creature's prefab scaled up with its behaviour and colliders off, its own glow colour, moved by the boss's script, so the marks on the water are the exact danger. Every mark has a second ring that closes in on it as the hit comes, turns white once it stops following you, and stays on the water until the hit lands (even while a whale is in the air). A creature whose attack ends at the boat dives and comes back far ahead, so nothing surfaces from behind you. The boss's own ring strikes wait while one of its big attacks is under way, so one danger is read at a time. An invisible `BossBody` follows each; it is immune to stuns, like the Old Bull.
 
 ### Progress bar (`VoyageHud`)
 
@@ -177,8 +177,10 @@ Pearls are kept between runs and banked the moment they are earned, so quitting 
 | Zone cleared | 1 (3 under par) |
 | Boss calmed | 3 (5 if flawless) |
 | Activity completed | 1 |
+| Distance, when the run ends | 1 per 800 m |
+| Captain's Log goal, claimed in the harbour | 3–30 (once each) |
 
-Every amount is scaled by `RunModifiers.PearlMul` (Pearl Diver, risky routes); fractions carry over within the run.
+Every in-run amount is scaled by `RunModifiers.PearlMul` (Pearl Diver, risky routes, vows); fractions carry over within the run. Log rewards are paid as listed.
 
 ### Route choice (`RouteChoice`)
 
@@ -195,19 +197,39 @@ When a zone is cleared the run freezes (after any level-up picks) and the card s
 
 ### The harbour (`Harbour`, `HarbourView`)
 
-The **Harbour** button at the top right of the main menu (or H) opens the upgrades panel. Upgrades last for every future run.
+The **Harbour** button at the top right of the main menu (or H / gamepad X) opens the harbour. A badge on the button counts upgrades you can afford plus log goals ready to claim. Three tabs (Q / E, LB / RB): **Upgrades**, **Captain's Log**, **Tide Pact**.
 
-| Upgrade | Per level | Costs |
-| --- | --- | --- |
-| Deeper Lantern | +10% max light | 4 / 8 / 14 |
-| Slow Wick | light fades 6% slower | 4 / 8 / 14 |
-| Keen Eye | +10% XP | 3 / 6 / 10 |
-| Keepsake | start every run with a random blessing | 12 |
-| Pearl Diver | +25% pearls | 6 / 12 |
+Design goals: every run buys something (distance pearls + cheap tier I), later tiers are goals to work toward, capstones change how a run plays rather than adding numbers, and the bonuses stay modest (a maxed harbour helps about as much as one or two vows hurt) so skill still decides runs. Refund All gives every pearl back, so trying another build is free. The whole harbour costs 960 pearls: roughly 35–45 runs, faster under vows.
+
+Tiers open by pearls invested in the harbour as a whole: I at 0, II at 30, III at 120, IV (capstones) at 300. The harbour's rank name follows: Driftwood Dock, Lantern Pier, Moonlit Quay, Starlit Harbour.
+
+| Wing | Upgrade | Tier | Per level | Costs |
+| --- | --- | --- | --- | --- |
+| Lantern | Deeper Lantern | I | +6% max light | 4 / 7 / 11 / 16 / 22 |
+| Lantern | Slow Wick | I | light fades 3% slower | 4 / 7 / 11 / 16 / 22 |
+| Lantern | Ember Catch | II | orbs give 4% more light | 9 / 15 / 24 |
+| Lantern | Tempered Glass | III | hits cost 6% less light | 14 / 24 / 36 |
+| Lantern | Lighthouse Keeper | IV | each new zone refills twice the light | 80 |
+| Sails | Keen Eye | I | +8% XP | 3 / 6 / 10 / 15 |
+| Sails | Swift Tack | I | dash recharges 5% faster | 5 / 8 / 13 / 19 |
+| Sails | Ghost Hull | II | dash shield +0.04 s | 9 / 15 / 24 |
+| Sails | Quick Hands | III | abilities recharge 5% faster | 14 / 24 / 36 |
+| Sails | Weather Eye | III | 6% more warning before attacks | 14 / 24 / 36 |
+| Sails | Head Start | IV | every run begins with a free card pick | 90 |
+| Fortune | Pearl Diver | I | +10% pearls | 6 / 10 / 16 / 24 |
+| Fortune | Lodestone | I | orbs drift in from 0.5 m | 4 / 8 / 13 |
+| Fortune | Keepsake | II | start every run with a random blessing | 20 |
+| Fortune | Wayfinder | II | route choices offer a third course | 18 |
+| Fortune | Lucky Star | III | Rare+ cards 8% more likely | 14 / 24 / 36 |
+| Fortune | Fortune's Favour | IV | choose the keepsake from three blessings | 80 |
+
+### Captain's Log (`VoyageLog`)
+
+24 one-off goals, from "set sail once" (3 pearls) to "calm a guardian under all 3 vows" (30), 240 pearls in all. Stats are lasting (`ST_Log_<stat>`), fed by game events; finished goals glow in the log tab until claimed. The tab opens first when something is ready.
 
 ### Tide Pact (`TidePact`)
 
-Three vows in the harbour panel (keys 6–8). Each one makes the sea harder and adds 25% score and 25% pearls; the number of vows is the pact level shown on the Game Over screen and the leaderboard. Vows stay on until turned off.
+Three vows on the harbour's Tide Pact tab (keys 1–3). Each one makes the sea harder and adds 25% score and 25% pearls; the number of vows is the pact level shown on the Game Over screen and the leaderboard. Vows stay on until turned off.
 
 | Vow | Effect |
 | --- | --- |

@@ -179,6 +179,7 @@ namespace StarlitTides
         /// <summary>Fullscreen at native size, or a window at the chosen resolution.</summary>
         public void SetFullscreen(bool fullscreen)
         {
+            GraphicsGuard.Arm();
             if (Application.isEditor) return;
             Vector2Int output = OutputSize();
             if (fullscreen)
@@ -244,6 +245,7 @@ namespace StarlitTides
         /// <summary>Picks the display resolution (0 = native, the sharpest).</summary>
         public void SetDisplayResolution(int index)
         {
+            GraphicsGuard.Arm();
             DisplayIndex = Mathf.Clamp(index, 0, DisplayOptions.Count - 1);
             PlayerPrefs.SetInt(DisplayKey, DisplayIndex == 0 ? 0 : DisplayOptions[DisplayIndex].x);
             PlayerPrefs.Save();
@@ -259,6 +261,7 @@ namespace StarlitTides
         /// <summary>Picks the 3D resolution (0 = 100% of the display resolution).</summary>
         public void SetRenderResolution(int index)
         {
+            GraphicsGuard.Arm();
             SetRenderIndex(Mathf.Clamp(index, 0, RenderFractions.Length - 1));
             if (!Detecting) Status = "";
             if (Changed != null) Changed();

@@ -19,20 +19,21 @@
 //     hands to the spawners and the boat
 //
 // Light economy: later zones bring MORE orbs (shorter gaps, longer chains,
-// shorter breaks), every orb worth 5% light and placed further apart, so the
+// shorter breaks), every orb worth a thirtieth of the meter (30 orbs fill it) and placed further apart, so the
 // sea looks about as rich at 18 m/s as at 8 m/s; the drain rises zone by zone.
-// Orbs are small (5%), so chains come close together (breaks of 2-3 s). A perfect chain pays about
-// 1.35x the drain in Lantern Bay, falling to about 1.2x in Aurora Deep, so you
-// must catch roughly 75% -> 82% of chain orbs to break even (stun drops,
-// dodges and Perfect Chains make up the rest). Orbs are scarce on purpose:
-// a clean run keeps the light up, a sloppy one doesn't. The rest of the difficulty
+// Orbs are small (about 3.3%) and the drain barely rises (1.55% a second in
+// Lantern Bay to 1.87% in Aurora Deep) while the chains get denser: catching
+// every orb pays about 1.05x the drain in Lantern Bay, about 1.35x in Aurora
+// Deep, and with the Perfect Chain bonus a flawless chain gains more
+// (about 1.25x rising to 1.4x), so a good run can climb back up even at speed. Each miss still costs; the later
+// zones get harder through speed and hazards rather than through the drain. The rest of the difficulty
 // comes from steering skill: reach, hazards, wind and waves. The gameplay
 // numbers always come from DefaultZones() (code is the tuning source), the
 // look stays as saved in the scene.
 //   - which creature encounters may happen (EncounterDirector)
 //   - the look: fog, ambient light, moonlight, sunset/aurora/storm, the sea's
 //     colours, and the scenery set (AmbientSeaField)
-// Zones are measured in distance (about 27 km a voyage; the first two zones are short): the zone ends where it
+// Zones are measured in distance (about 16 km and 20 minutes a voyage; the first two zones are short): the zone ends where it
 // ends, however fast you sail. Each zone also has a PAR TIME (its length at the
 // zone's normal speed, plus 5%). Past par the dark rises: the light drains faster (+10%
 // per 10 s), after 30 s one more hunter may strike at once, and the screen
@@ -212,10 +213,10 @@ namespace StarlitTides
         // Loop bonus: each voyage after the first is faster and denser.
         int Loop { get { return Mathf.Max(0, Voyage - 1); } }
         public float TideSpeed { get { return Mathf.Min(maxTide, Current.tideSpeed + Loop * loopTideBonus); } }
-        public float DrainPerSecond { get { return (Current.drainPerSecond + Loop * 0.0015f) * DarkDrainMul; } }
+        public float DrainPerSecond { get { return (Current.drainPerSecond + Loop * 0.001f) * DarkDrainMul; } }
         public float OrbGap { get { return Mathf.Max(0.85f, Current.orbGap - Loop * 0.03f); } }
         public Vector2 OrbReach { get { return new Vector2(Mathf.Min(0.6f, Current.orbReach.x + Loop * 0.03f), Mathf.Min(0.92f, Current.orbReach.y + Loop * 0.03f)); } }
-        public float OrbValue { get { return Mathf.Max(0.04f, Current.orbValue - Loop * 0.002f); } }
+        public float OrbValue { get { return Current.orbValue; } }   // 30 orbs fill the meter, every zone and voyage
         public float OrbGroupInterval { get { return Current.orbGroupInterval; } }
         public Vector2Int OrbChain { get { return new Vector2Int(Current.orbChain.x, Current.orbChain.y + Mathf.Min(2, Loop)); } }
         public Vector2 OrbBreak { get { float k = Mathf.Max(0.75f, 1f - Loop * 0.06f); return Current.orbBreak * k; } }
@@ -616,8 +617,8 @@ namespace StarlitTides
             {
                 new Zone
                 {
-                    name = "Lantern Bay", subtitle = "Find your way out of the harbour", length = 1600f,
-                    tideSpeed = 8f, drainPerSecond = 0.018f, orbValue = 0.05f, orbGap = 1.25f, orbReach = new Vector2(0.32f, 0.6f),
+                    name = "Lantern Bay", subtitle = "Find your way out of the harbour", length = 1800f,
+                    tideSpeed = 8f, drainPerSecond = 0.0155f, orbValue = 1f / 30f, orbGap = 1.25f, orbReach = new Vector2(0.32f, 0.6f),
                     orbChain = new Vector2Int(3, 4), orbBreak = new Vector2(2.4f, 3.1f), wind = 0f, seaState = 1f,
                     fillerInterval = 1.25f, logChance = 0.3f, jellyChance = 0f,
                     encounters = new[] { E(EncounterKind.BowRiders, 1f), E(EncounterKind.TurtleSurfacing, 0.8f) }, encounterGap = 9f, hiddenOrbs = true,
@@ -625,8 +626,8 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Glow Reef", subtitle = "Jellyfish blooms drift with the current", length = 2600f,
-                    tideSpeed = 10f, drainPerSecond = 0.021f, orbValue = 0.05f, orbGap = 1.2f, orbReach = new Vector2(0.32f, 0.6f),
+                    name = "Glow Reef", subtitle = "Jellyfish blooms drift with the current", length = 2700f,
+                    tideSpeed = 10f, drainPerSecond = 0.016f, orbValue = 1f / 30f, orbGap = 1.2f, orbReach = new Vector2(0.32f, 0.6f),
                     orbChain = new Vector2Int(4, 5), orbBreak = new Vector2(2.4f, 3.2f), wind = 0.1f, seaState = 1f,
                     fillerInterval = 1.05f, logChance = 0.15f, jellyChance = 0.12f,
                     encounters = new[] { E(EncounterKind.JellyBloom, 3f), E(EncounterKind.TurtleSurfacing, 2f) }, encounterGap = 6.5f,
@@ -639,8 +640,8 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Sunset Channel", subtitle = "Dolphin pods race the last of the sunset", length = 4600f,
-                    tideSpeed = 12f, drainPerSecond = 0.024f, orbValue = 0.05f, orbGap = 1.1f, orbReach = new Vector2(0.33f, 0.61f),
+                    name = "Sunset Channel", subtitle = "Dolphin pods race the last of the sunset", length = 3900f,
+                    tideSpeed = 12f, drainPerSecond = 0.0165f, orbValue = 1f / 30f, orbGap = 1.1f, orbReach = new Vector2(0.33f, 0.61f),
                     orbChain = new Vector2Int(4, 6), orbBreak = new Vector2(2.2f, 3.0f), wind = 0.3f, seaState = 1.15f,
                     fillerInterval = 0.9f, logChance = 0.3f, jellyChance = 0.05f,
                     encounters = new[] { E(EncounterKind.DolphinPod, 3f), E(EncounterKind.MantaGlide, 2f), E(EncounterKind.BowRiders, 0.7f), E(EncounterKind.JellyBloom, 0.8f) },
@@ -654,8 +655,8 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Orca Strait", subtitle = "A pod of orcas is hunting", length = 5400f,
-                    tideSpeed = 14f, drainPerSecond = 0.0265f, orbValue = 0.05f, orbGap = 1.0f, orbReach = new Vector2(0.34f, 0.62f),
+                    name = "Orca Strait", subtitle = "A pod of orcas is hunting", length = 4500f,
+                    tideSpeed = 14f, drainPerSecond = 0.0175f, orbValue = 1f / 30f, orbGap = 1.0f, orbReach = new Vector2(0.34f, 0.62f),
                     orbChain = new Vector2Int(5, 6), orbBreak = new Vector2(2.3f, 3.1f), wind = 0.45f, seaState = 1.3f,
                     fillerInterval = 0.85f, logChance = 0.1f, jellyChance = 0.04f,
                     encounters = new[] { E(EncounterKind.OrcaHunt, 3f), E(EncounterKind.OrcaWaveWash, 2f), E(EncounterKind.DolphinPod, 1f) },
@@ -669,8 +670,8 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Storm Reach", subtitle = "Humpbacks feed beneath the storm", length = 6000f,
-                    tideSpeed = 16f, drainPerSecond = 0.0295f, orbValue = 0.05f, orbGap = 0.95f, orbReach = new Vector2(0.35f, 0.63f),
+                    name = "Storm Reach", subtitle = "Humpbacks feed beneath the storm", length = 5100f,
+                    tideSpeed = 16f, drainPerSecond = 0.0182f, orbValue = 1f / 30f, orbGap = 0.95f, orbReach = new Vector2(0.35f, 0.63f),
                     orbChain = new Vector2Int(5, 7), orbBreak = new Vector2(2.2f, 3.0f), wind = 0.8f, seaState = 1f,
                     fillerInterval = 0.75f, logChance = 0.25f, jellyChance = 0.06f,
                     encounters = new[] { E(EncounterKind.HumpbackLunge, 3f), E(EncounterKind.LionsMane, 2f), E(EncounterKind.GiantWhale, 1f), E(EncounterKind.OrcaHunt, 0.8f) },
@@ -684,8 +685,8 @@ namespace StarlitTides
                 },
                 new Zone
                 {
-                    name = "Aurora Deep", subtitle = "Everything that lives in the sea, under the lights", length = 6900f,
-                    tideSpeed = 18f, drainPerSecond = 0.032f, orbValue = 0.05f, orbGap = 0.9f, orbReach = new Vector2(0.36f, 0.64f),
+                    name = "Aurora Deep", subtitle = "Everything that lives in the sea, under the lights", length = 5700f,
+                    tideSpeed = 18f, drainPerSecond = 0.0187f, orbValue = 1f / 30f, orbGap = 0.9f, orbReach = new Vector2(0.36f, 0.64f),
                     orbChain = new Vector2Int(6, 7), orbBreak = new Vector2(2.2f, 3.0f), wind = 0.55f, seaState = 1.35f,
                     fillerInterval = 0.7f, logChance = 0.2f, jellyChance = 0.06f,
                     encounters = new[]

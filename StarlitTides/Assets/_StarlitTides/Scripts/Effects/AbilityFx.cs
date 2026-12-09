@@ -3,15 +3,14 @@
 // A good impact reads in layers, each on its own timing: a flash first (a
 // star flare, gone in a few frames), a pool of light spreading over the
 // water, sparks thrown out that die just after it, and a few motes of light
-// drifting up afterwards. Anticipation where there's time for it: light
-// gathering on the water where a star is about to land.
+// drifting up afterwards. Nothing is laid flat on the water: discs of light
+// there read as round underglow circles.
 //
 // No outlined rings on the water: a ring there means an attack is coming
 // (the sea's lashes, boss strikes), so the player's own light stays soft.
 //
 //   AbilityFx.Flare(pos, size, colour)          hot star flare, faces the camera
-//   AbilityFx.Shockwave(pos, radius, colour)    soft light spreading flat on the water
-//   AbilityFx.Reticle(pos, radius, colour, t)   light gathering on the water (a target)
+//   AbilityFx.Shockwave / Reticle               no longer draw anything (see below)
 //   AbilityFx.Pillar(pos, height, colour)       a shaft of light standing up
 //   AbilityFx.Sparks(pos, n, colour, speed)     streaks thrown out, falling
 //   AbilityFx.Motes(pos, n, colour, radius)     soft lights drifting up
@@ -72,17 +71,11 @@ namespace StarlitTides
             return instance;
         }
 
-        public static void Shockwave(Vector3 pos, float radius, Color color, float life = 0.55f)
-        {
-            Fx fx = Get().Spawn(Kind.Ring, OnWater(pos), color, life);
-            if (fx != null) fx.size = radius;
-        }
+        // Shockwave and Reticle draw nothing now: each laid a flat disc of light on the water, which
+        // read as a round underglow circle under every hit, stun and ability. Kept so callers still compile.
+        public static void Shockwave(Vector3 pos, float radius, Color color, float life = 0.55f) { }
 
-        public static void Reticle(Vector3 pos, float radius, Color color, float life)
-        {
-            Fx fx = Get().Spawn(Kind.Reticle, OnWater(pos), color, life);
-            if (fx != null) fx.size = radius;
-        }
+        public static void Reticle(Vector3 pos, float radius, Color color, float life) { }
 
         public static void Flare(Vector3 pos, float size, Color color, float life = 0.3f)
         {
@@ -211,7 +204,7 @@ namespace StarlitTides
             if (quad != null) Destroy(quad);
         }
 
-        // The boat takes a hit: a hot flash, a red ring and sparks.
+        // The boat takes a hit: a hot flash and sparks.
         void HandleBoatHit(Obstacle obstacle)
         {
             BoatController boat = BoatController.Instance;

@@ -164,6 +164,7 @@ namespace StarlitTides
                     {
                         if (Mathf.Abs(x - gap) < channel * 0.5f + floeWidth * 0.5f - 0.6f) continue;
                         Vector3 p = new Vector3(x, 0f, SeaEventDirector.SpawnZ + GameRandom.Encounter.Range(-1.2f, 1.2f));
+                        if (ObstacleCourse.Active && ObstacleCourse.Instance.InOpening(p, floeWidth * 0.5f)) continue;   // a formation's opening stays open
                         PoolManager.Spawn(floe, p, Quaternion.Euler(0f, GameRandom.Encounter.Range(-12f, 12f), 0f));
                     }
                     if (row % 2 == 1) d.SpawnOrb(new Vector3(gap, 0f, SeaEventDirector.SpawnZ), 0.8f);

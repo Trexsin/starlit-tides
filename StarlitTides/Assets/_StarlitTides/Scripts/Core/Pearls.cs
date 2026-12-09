@@ -5,6 +5,8 @@
 //   zone cleared       1 (2 more under par)          VoyageDirector.ClearZone
 //   boss calmed        3 (5 if flawless)              BossDirector.Calmed
 //   activity done      1                              ActivityDirector.Finish
+//   distance           1 per 800 m, when the run ends VoyageLog.EndRun
+//   captain's log      a set amount per goal, claimed  VoyageLog.Claim (unscaled)
 //
 // Every amount is scaled by RunModifiers.PearlMul (Pearl Diver, risky routes);
 // fractions carry over to the next pearl earned in the same run.
@@ -43,6 +45,15 @@ namespace StarlitTides
             if (HudView.Instance != null) HudView.Instance.PopupAppend("<color=#F2E6FF>+" + n + (n == 1 ? " PEARL" : " PEARLS") + "</color>");
             if (OnChanged != null) OnChanged();
             return n;
+        }
+
+        /// <summary>Puts pearls straight into the harbour (refunds, log rewards): not scaled, no popup.</summary>
+        public static void Refund(int amount)
+        {
+            if (amount <= 0) return;
+            PlayerPrefs.SetInt(Key, Total + amount);
+            PlayerPrefs.Save();
+            if (OnChanged != null) OnChanged();
         }
 
         public static bool Spend(int amount)

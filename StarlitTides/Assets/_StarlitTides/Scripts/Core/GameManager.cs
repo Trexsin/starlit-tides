@@ -173,6 +173,7 @@ namespace StarlitTides
         IEnumerator DarknessRoutine()
         {
             SetState(GameState.GameOver);
+            VoyageLog.EndRun();   // distance pearls and log stats, before the game over screen reads them
             if (boat != null) boat.Sink(darknessDuration);
             Time.timeScale = 1f;
 

@@ -101,7 +101,7 @@ namespace StarlitTides.EditorTools
             // Players dashed every second (1.1 s cooldown, 0.3 s untouchable each time), so
             // they rarely got hit at all; and the small creatures cost almost nothing.
             BoatController dashBoat = Object.FindAnyObjectByType<BoatController>();
-            if (dashBoat != null) { dashBoat.dashCooldown = 2.5f; dashBoat.dashInvulnerability = 0.2f; EditorUtility.SetDirty(dashBoat); }
+            if (dashBoat != null) { dashBoat.dashCooldown = 3.5f; dashBoat.dashInvulnerability = 0.2f; EditorUtility.SetDirty(dashBoat); }
             SetMinimumDamage("SeaTurtle", 0.15f);
             SetMinimumDamage("Dolphin", 0.2f);
             SetMinimumDamage("MantaRay", 0.2f);

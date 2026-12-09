@@ -51,10 +51,22 @@ float SN_Noise2(float2 p)
     float2 i = floor(p);
     float2 f = p - i;
     float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+#if SHADER_TARGET < 45 && !defined(SHADER_API_METAL)
+    // DirectX at shader model 3.5 (ps_4_0) has no texture gather: read the same
+    // four texels one by one (the grid wraps every 1024 cells, as the gather does).
+    int2 c = int2(i) & 1023;
+    int2 n = (c + 1) & 1023;
+    float a = LOAD_TEXTURE2D(_StarlitNoiseLattice, c).r;
+    float b = LOAD_TEXTURE2D(_StarlitNoiseLattice, int2(n.x, c.y)).r;
+    float d = LOAD_TEXTURE2D(_StarlitNoiseLattice, int2(c.x, n.y)).r;
+    float e = LOAD_TEXTURE2D(_StarlitNoiseLattice, n).r;
+    return lerp(lerp(a, b, u.x), lerp(d, e, u.x), u.y);
+#else
     // Sampling exactly on the corner shared by cells i and i+1 gathers those
     // four texels: w = (i, j), z = (i+1, j), x = (i, j+1), y = (i+1, j+1).
     float4 g = GATHER_RED_TEXTURE2D(_StarlitNoiseLattice, sampler_StarlitNoiseLattice, (i + 1.0) * (1.0 / SN_LATTICE_SIZE));
     return lerp(lerp(g.w, g.z, u.x), lerp(g.x, g.y, u.x), u.y);
+#endif
 }
 #else
 float SN_Noise2(float2 p)

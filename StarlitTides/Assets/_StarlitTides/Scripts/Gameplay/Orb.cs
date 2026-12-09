@@ -4,10 +4,9 @@
 // light comes back, points are added, sparks burst out, a glowing ripple
 // spreads on the sea, and the orb goes back to the pool.
 //
-// The look is dressed in code (no prefab rebuild): a faceted gem of light
-// inside two thin rings that precess like an astrolabe, and a four-ray star
-// flare that twinkles. It's the one round, ringed thing on the sea, so it
-// never reads as a lantern, a warning light or a creature's glow.
+// The look is dressed in code (no prefab rebuild): a faceted gem of light and
+// a four-ray star flare that twinkles. (No rings: they read as a circle
+// outline drawn around every orb.)
 // Golden orbs (the Starburst trail) swap the gem for a little gold star.
 
 using System;
@@ -36,7 +35,7 @@ namespace StarlitTides
         /// <summary>XP this orb gives (LevelSystem). Orbs dropped by stunned creatures give half.</summary>
         [NonSerialized] public float xpValue = 1f;
 
-        /// <summary>A dare orb: the last orb of some chains, close to a rock, worth more light (rose-gold rings).</summary>
+        /// <summary>A dare orb: the last orb of some chains, close to a rock, worth more light (a bigger rose-gold flare).</summary>
         public bool IsDare { get; private set; }
 
         /// <summary>A golden orb from the Starburst trail (bonus points, gold look).</summary>
@@ -45,13 +44,12 @@ namespace StarlitTides
 
         Vector3 baseScale = Vector3.one;
         bool collected;
-        protected Transform ringA, ringB, twinkle;
-        protected MeshRenderer ringARenderer, ringBRenderer, twinkleRenderer;
+        protected Transform twinkle;
+        protected MeshRenderer twinkleRenderer;
         MeshRenderer coreRenderer;
         Mesh coreMesh;
         Material coreMaterial;
         bool canBeGolden;
-        protected float ringTilt = 1f;
         static Mesh gemMesh;
         Collider[] colliders;
         WaterDisturber glow;
@@ -66,9 +64,6 @@ namespace StarlitTides
             defaultLightValue = lightValue;
             if (visual != null) Dress();
         }
-
-        static Color RingCyan { get { return new Color(0.45f, 1.9f, 2.4f); } }
-        static Color RingGold { get { return new Color(2.6f, 1.75f, 0.5f); } }
 
         /// <summary>Builds the orb's look on top of the prefab's gem and halo.</summary>
         protected virtual void Dress()
@@ -88,15 +83,11 @@ namespace StarlitTides
                 coreMaterial = coreRenderer.sharedMaterial;
                 canBeGolden = true;
             }
-            AddRings(0.95f, 0.76f, 1.75f, RingCyan, new Color(0.7f, 1.9f, 2.3f));
+            AddFlare(1.75f, new Color(0.7f, 1.9f, 2.3f));
         }
 
-        protected void AddRings(float sizeA, float sizeB, float twinkleSize, Color ring, Color flare)
+        protected void AddFlare(float twinkleSize, Color flare)
         {
-            ringARenderer = PropLook.Child(visual, "Ring A", PropMeshes.Ring, PropLook.Shared(ring, 1.3f, 0.5f));
-            ringBRenderer = PropLook.Child(visual, "Ring B", PropMeshes.Ring, PropLook.Shared(ring * 0.8f, 1.1f, 0.5f));
-            ringA = ringARenderer.transform; ringA.localScale = Vector3.one * sizeA;
-            ringB = ringBRenderer.transform; ringB.localScale = Vector3.one * sizeB;
             twinkleRenderer = PropLook.Child(visual, "Twinkle", PropMeshes.Twinkle, PropLook.Shared(flare, 1f, 0f));
             twinkle = twinkleRenderer.transform; twinkle.localScale = Vector3.one * twinkleSize;
             twinkle.gameObject.AddComponent<FaceCamera>();
@@ -116,27 +107,17 @@ namespace StarlitTides
                 coreRenderer.sharedMaterial = star ? gold : coreMaterial;
                 coreRenderer.transform.localScale = Vector3.one * (star ? 0.85f : 1f);
             }
-            Color ring = golden ? RingGold : RingCyan;
-            if (ringARenderer != null) ringARenderer.sharedMaterial = PropLook.Shared(ring, 1.3f, 0.5f);
-            if (ringBRenderer != null) ringBRenderer.sharedMaterial = PropLook.Shared(ring * 0.8f, 1.1f, 0.5f);
             if (twinkleRenderer != null)
                 twinkleRenderer.sharedMaterial = PropLook.Shared(golden ? new Color(2.4f, 1.6f, 0.6f) : new Color(0.7f, 1.9f, 2.3f), 1f, 0f);
         }
 
-        static Color RingDare { get { return new Color(2.7f, 1.35f, 1.75f); } }
-
-        /// <summary>Rose-gold rings and a bigger flare, so the risky orb beside a rock reads as worth the risk.</summary>
+        /// <summary>A rose-gold, bigger flare, so the risky orb beside a rock reads as worth the risk.</summary>
         public void SetDare(bool dare)
         {
             if (!canBeGolden) return;
             IsDare = dare;
-            Color ring = dare ? RingDare : RingCyan;
-            if (ringARenderer != null) ringARenderer.sharedMaterial = PropLook.Shared(ring, 1.3f, 0.5f);
-            if (ringBRenderer != null) ringBRenderer.sharedMaterial = PropLook.Shared(ring * 0.8f, 1.1f, 0.5f);
             if (twinkleRenderer != null)
                 twinkleRenderer.sharedMaterial = PropLook.Shared(dare ? new Color(2.6f, 1.6f, 1.9f) : new Color(0.7f, 1.9f, 2.3f), 1f, 0f);
-            if (ringA != null) ringA.localScale = Vector3.one * (dare ? 1.15f : 0.95f);
-            if (ringB != null) ringB.localScale = Vector3.one * (dare ? 0.92f : 0.76f);
         }
 
         static Material goldMaterial;
@@ -162,6 +143,7 @@ namespace StarlitTides
             SetHidden(false);
             if (IsGolden) SetGolden(false);
             if (IsDare) SetDare(false);
+            OrbPlacement.Settle(this);   // never inside a rock, log or course piece
         }
 
         // Hidden orbs can't be seen or collected and don't glow on the water.
@@ -199,10 +181,8 @@ namespace StarlitTides
             float pulse = 1f + Mathf.Sin((Time.time + Seed) * 4f) * pulseAmount;
             visual.localScale = baseScale * pulse;
 
-            // The rings precess like an astrolabe; the flare twinkles now and then.
+            // The flare twinkles now and then.
             float t = Time.time + Seed;
-            if (ringA != null) ringA.localRotation = Quaternion.Euler(68f * ringTilt + Mathf.Sin(t * 1.3f) * 10f, t * 150f, 0f);
-            if (ringB != null) ringB.localRotation = Quaternion.Euler(-56f * ringTilt + Mathf.Cos(t * 1.1f) * 12f, -t * 105f, 0f);
             if (twinkle != null)
             {
                 float flash = Mathf.Pow(Mathf.Abs(Mathf.Sin(t * 1.7f)), 6f);
@@ -218,7 +198,7 @@ namespace StarlitTides
             if (collected) return;
             collected = true;
 
-            if (boat != null && boat.lightMeter != null) boat.lightMeter.Add(lightValue);
+            if (boat != null && boat.lightMeter != null) boat.lightMeter.Add(lightValue * ComboSystem.LightMul);   // a big combo makes every orb brighter
             if (ScoreManager.Instance != null)
             {
                 ScoreManager.Instance.AddOrb();

@@ -4,13 +4,13 @@
 //                   crosses the lane porpoising (thread the gaps between the
 //                   leaps), bow riders leap across your path, then the Old Bull
 //                   himself, bigger and marked in gold, makes four passes with
-//                   four of his pod while bow riders cut across. Stun him and
-//                   he yields.
+//                   four of his pod while bow riders cut across. Like every
+//                   boss he is immune to stuns: dodge him.
 //   JellyQueen      Glow Reef. A giant lion's mane hovers ahead. She calls a
 //                   bloom of moon jellies (find the gaps), lashes her tentacles
 //                   across the lane (a row of lights drifts in to your row: be
 //                   in the gap when it arrives), then her bell sinks low beside
-//                   you: the moment to stun her. She stings the spot as she rises
+//                   you (keep clear: bosses are immune to stuns). She stings the spot as she rises
 //                   and lashes the lane once more. Her bell pulses with every
 //                   call and lash.
 
@@ -54,9 +54,10 @@ namespace StarlitTides
         public override bool Strikes { get { return false; } }
 
         static readonly Color Mark = new Color(2.6f, 1.8f, 0.4f);
+        static readonly Color Gold = new Color(2.4f, 1.5f, 0.3f);
+        const float BullScale = 2.1f;
         SeaCreature bull;
         EventProps.Prop marker;
-        bool yielded;
 
         public override string PhaseHint(int phase)
         {
@@ -64,7 +65,7 @@ namespace StarlitTides
             {
                 case 0: return "The pod crosses. Slip between their leaps";
                 case 1: return "Bow riders! Watch for the leap across your path";
-                default: return "THE OLD BULL. Dodge his leaps, or stun him";
+                default: return "THE OLD BULL, the crowned one. Dodge his leaps";
             }
         }
 
@@ -106,12 +107,15 @@ namespace StarlitTides
 
         IEnumerator Bull(BossDirector d, EncounterDirector enc, float side, List<Obstacle> pod)
         {
-            // The Old Bull: a bigger dolphin (his own copy, so the pool's dolphins keep their size).
+            // The Old Bull: a much bigger, gold-crowned dolphin (his own copy, so the pool's dolphins keep their size).
             GameObject go = Object.Instantiate(enc.dolphin, new Vector3(side * (BossKit.Lane + 8f), 0f, SeaEventDirector.BoatZ + 30f), Quaternion.identity);
             go.name = "Old Bull";
-            go.transform.localScale = enc.dolphin.transform.localScale * 1.3f;
+            go.transform.localScale = enc.dolphin.transform.localScale * BullScale;
             bull = go.GetComponent<SeaCreature>();
             if (bull == null) { Object.Destroy(go); yield break; }
+            bull.bodyLength *= BullScale;   // leaps and dives keep his proportions
+            bull.stunImmune = true;
+            Dress(go);
             bull.BeginPodPass(side, 0, 4);
             pod.Add(bull);
             for (int i = 1; i < 5; i++)
@@ -129,26 +133,54 @@ namespace StarlitTides
             marker = d.Props.Glow(go.transform.position, Mark, 1.1f, 0f, Vector3.zero, 1.6f, 0.6f, PropShape.Chevron);
             if (marker != null) marker.withTide = false;
             BossKit.Cue(AudioManager.SeaCue.DolphinCall, go.transform.position, 1.2f);
-            yielded = false;
-
             float end = Time.time + 30f;
             while (Time.time < end)
             {
                 bool bullHere = bull != null && bull.gameObject.activeInHierarchy;
                 if (bullHere && marker != null && marker.Alive)
                     marker.t.position = bull.transform.position + Vector3.up * (3f + Mathf.Sin(Time.time * 4f) * 0.2f);
-                if (bullHere && !yielded && bull.IsStunned)
-                {
-                    yielded = true;
-                    d.AddCalm(0.25f, "The Old Bull yields");
-                    if (marker != null) { SeaEventDirector.Burst(marker.t.position); d.Props.Kill(marker); }
-                }
                 bool any = false;
                 foreach (Obstacle o in pod) if (o != null && o.gameObject.activeInHierarchy) { any = true; break; }
                 if (!any) break;
                 yield return null;
             }
             if (marker != null) d.Props.Kill(marker);
+        }
+
+        /// <summary>Makes him read as the boss, not a big pod dolphin: a gold glow and a crown of glowing spikes on his head.</summary>
+        static void Dress(GameObject go)
+        {
+            BossMoves.Tint(go, Gold, BullScale);
+            Bounds b = new Bounds(go.transform.position, Vector3.zero);
+            bool any = false;
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
+            {
+                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+            }
+            if (!any) return;
+
+            // He faces +z when spawned, so the head is at the front of his bounds.
+            float length = b.size.z, height = b.size.y;
+            var crown = new GameObject("Crown").transform;
+            crown.SetParent(go.transform, false);
+            crown.position = new Vector3(b.center.x, b.max.y - height * 0.08f, b.center.z + length * 0.3f);
+            Material gold = PropLook.Shared(Gold, 1.4f, 0.9f);
+            Mesh spike = PropMeshes.Get(PropShape.Crystal);
+            float world = go.transform.lossyScale.x;
+            float radius = Mathf.Max(0.25f, height * 0.16f);
+            for (int i = 0; i < 5; i++)
+            {
+                float a = i / 5f * Mathf.PI * 2f;
+                float tall = i == 0 ? 1.35f : 1f;   // the front spike stands tallest
+                MeshRenderer r = PropLook.Child(crown, "Spike", spike, gold);
+                Vector3 offset = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * radius;
+                r.transform.position = crown.position + offset + Vector3.up * radius * 0.6f * tall;
+                r.transform.rotation = Quaternion.FromToRotation(Vector3.up, (Vector3.up * 2.5f + offset.normalized).normalized);
+                r.transform.localScale = new Vector3(1f, 1.1f * tall, 1f) * radius * 1.6f / world;
+            }
+            MeshRenderer band = PropLook.Child(crown, "Band", PropMeshes.Ring, gold);
+            band.transform.position = crown.position;
+            band.transform.localScale = Vector3.one * radius * 2.3f / world;
         }
 
         public override IEnumerator Outro(BossDirector d)
@@ -188,7 +220,7 @@ namespace StarlitTides
             {
                 case 0: return "She calls a bloom. Find the gaps";
                 case 1: return "Tentacles! Be in the golden gap when the lights reach you";
-                default: return "Her bell sinks low. Stun her now!";
+                default: return "Her bell sinks low. Keep clear of her sting!";
             }
         }
 

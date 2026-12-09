@@ -8,9 +8,10 @@
 // or back. It never flies level through the air.
 //
 // So the motion is split in two:
-//   - the centre of mass follows a ballistic arc under real gravity (rise and
-//     fall times are sqrt(2h/g), so a bigger whale hangs longer), drifting
-//     forward a little along its heading
+//   - the centre of mass rises steadily at the exit speed while the flukes are
+//     still in the water pushing (about 9-11 m/s for a big whale), then flies
+//     on under real gravity, slowing to the top and falling back (a bigger
+//     whale hangs longer), drifting forward a little along its heading
 //   - the body stays steep on the way up, then tips forward and rolls onto its
 //     side while it falls, slamming down at ~15 degrees
 // After the slam it keeps sliding under for a moment instead of vanishing.
@@ -30,9 +31,14 @@ namespace StarlitTides
         public float roll;          // total roll about the long axis (signed degrees)
         public float startY, apexY, endY;   // centre of mass heights (m, water = 0)
         public float travel;        // forward drift of the centre over the breach (m)
+        public float exitSpeed;     // upward speed of the centre as it leaves the water (m/s)
+        public float gravity;
+        public float pushTime;      // seconds the flukes keep pushing (steady climb) before it flies free
         public float riseTime, fallTime, sinkTime;
 
         public float Duration { get { return riseTime + fallTime + sinkTime; } }
+        /// <summary>Seconds of swimming up before the snout breaks the surface (Evaluate takes negative times for it).</summary>
+        public float ApproachTime { get { return 0.5f + length * 0.02f; } }
         /// <summary>Seconds from the start until the body slams back onto the water.</summary>
         public float SlamTime { get { return riseTime + fallTime * 0.86f; } }
 
@@ -56,7 +62,15 @@ namespace StarlitTides
             m.travel = length * 0.3f;
 
             float g = Mathf.Max(1f, gravity);
-            m.riseTime = Mathf.Sqrt(2f * Mathf.Max(0.5f, m.apexY - m.startY) / g);
+            m.gravity = g;
+            // A real whale leaves the water at ~9-11 m/s and keeps driving with its flukes until the tail
+            // is out; only then does it fly free. (A pure ballistic rise from the snout at the surface would
+            // need twice that speed and makes it spring out of the sea.)
+            float rise = Mathf.Max(0.5f, m.apexY - m.startY);
+            m.exitSpeed = Mathf.Min(Mathf.Sqrt(2f * g * rise), 3f + 0.25f * length);
+            float free = m.exitSpeed * m.exitSpeed / (2f * g);   // height gained after the push
+            m.pushTime = Mathf.Max(0f, rise - free) / m.exitSpeed;
+            m.riseTime = m.pushTime + m.exitSpeed / g;
             m.fallTime = Mathf.Sqrt(2f * Mathf.Max(0.5f, m.apexY - m.endY) / g);
             m.sinkTime = 0.9f;
             return m;
@@ -67,12 +81,24 @@ namespace StarlitTides
         {
             float flight = riseTime + fallTime;
             float y;
-            if (time < riseTime)
+            if (time < 0f)
             {
-                // Rising: decelerating under gravity.
+                // Before it breaks the surface: swimming up from below, steepening into the breach.
+                float s = Mathf.Clamp01(1f + time / ApproachTime);
+                y = startY - exitSpeed * ApproachTime * 0.5f * (1f - s * s);
+                pitch = Mathf.Lerp(20f, exitPitch, s * s * (3f - 2f * s));
+            }
+            else if (time < riseTime)
+            {
+                // Rising: a steady push while the flukes are in the water, then slowing under gravity.
                 float u = Mathf.Clamp01(time / riseTime);
-                y = startY + (apexY - startY) * (1f - (1f - u) * (1f - u));
-                pitch = Mathf.Lerp(exitPitch, apexPitch, u);
+                if (time < pushTime) y = startY + exitSpeed * time;
+                else
+                {
+                    float f = time - pushTime;
+                    y = startY + exitSpeed * pushTime + exitSpeed * f - 0.5f * gravity * f * f;
+                }
+                pitch = Mathf.Lerp(exitPitch, apexPitch, u * u);
             }
             else if (time < flight)
             {
@@ -91,6 +117,7 @@ namespace StarlitTides
 
             float k = Mathf.Clamp01(time / flight);
             float z = travel * (Mathf.Min(time, flight + sinkTime) / flight - 0.3f);
+            if (time < 0f) { float s = Mathf.Clamp01(1f + time / ApproachTime); z -= length * 0.35f * (1f - s) * (1f - s); }
             offset = new Vector3(0f, y, z);
 
             // The roll starts as it leaves the water and is complete by the slam.

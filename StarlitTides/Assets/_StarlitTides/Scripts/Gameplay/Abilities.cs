@@ -5,8 +5,8 @@
 // level-up screen and the pause menu. At rank 5, with its partner blessing,
 // each can evolve (Evolved), which changes how it works:
 //
-// Rarities: Glow Trail is Common, Wisp Orbit and Starcall Uncommon, Lantern
-// Flare and Bubble Shield Rare, Moonbeam Legendary. Stunning abilities recharge
+// Rarities: Firefly Lure is Common, Wisp Orbit and Starcall Uncommon, Lantern
+// Flare and Bubble Shield Rare, Moonbeam and Glow Trail Legendary. Stunning abilities recharge
 // slowly on purpose (20 s for the weakest up to 40 s for Whale Song at rank 1):
 // they are a safety net, dodging is the main defence. The newer abilities live in Abilities.New.cs.
 //
@@ -668,8 +668,8 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Glow Trail
-    // A dash leaves a trail of glowing plankton behind the boat. It lingers
-    // where you were, so a creature striking at your old spot runs into it.
+    // A dash leaves a trail of glowing plankton behind the boat (at most once per
+    // 25 s cooldown). It lingers where you were, so a creature striking at your old spot runs into it.
     public class GlowTrail : Ability
     {
         public GlowTrail(AbilitySystem s) : base(s) { }
@@ -688,12 +688,11 @@ namespace StarlitTides
 
         readonly List<Mote> motes = new List<Mote>();
         float dropUntil = -1f, nextDrop, nextWake;
-        BoatController lastBoat;
-
-        public override float Ready01 { get { return lastBoat != null ? lastBoat.DashCooldown01 : 1f; } }
 
         public override void OnDash(BoatController boat)
         {
+            if (wait > 0f) return;   // its own cooldown, separate from the dash
+            wait = cooldown;
             dropUntil = Time.time + boat.dashDuration + 0.25f;
             nextDrop = 0f;
             LastFired = Time.time;
@@ -701,7 +700,8 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            lastBoat = boat;
+            cooldown = 25f;
+            if (playing) wait -= dt * Haste;
             float life = Evolved ? 6f : R(3.5f, 4f, 4.5f, 5f, 5.5f);
             float radius = R(1.9f, 2.05f, 2.25f, 2.4f, 2.75f) * (Evolved ? 1.5f : 1f);
             float stun = R(1f, 1.1f, 1.2f, 1.35f, 1.5f);
