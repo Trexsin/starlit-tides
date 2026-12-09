@@ -199,29 +199,29 @@ When a zone is cleared the run freezes (after any level-up picks) and the card s
 
 The **Harbour** button at the top right of the main menu (or H / gamepad X) opens the harbour. A badge on the button counts upgrades you can afford plus log goals ready to claim. Three tabs (Q / E, LB / RB): **Upgrades**, **Captain's Log**, **Tide Pact**.
 
-Design goals: every run buys something (distance pearls + cheap tier I), later tiers are goals to work toward, capstones change how a run plays rather than adding numbers, and the bonuses stay modest (a maxed harbour helps about as much as one or two vows hurt) so skill still decides runs. Refund All gives every pearl back, so trying another build is free. The whole harbour costs 960 pearls: roughly 35–45 runs, faster under vows.
+Design goals: every run buys something (distance pearls + cheap tier I), later tiers are goals to work toward, capstones change how a run plays rather than adding numbers, and the bonuses stay modest (a maxed harbour helps about as much as one or two vows hurt) so skill still decides runs. Refund All gives every pearl back, so trying another build is free. The whole harbour costs 2211 pearls, deliberately steep: roughly 80–100 runs, faster under vows. The first purchase (Keen Eye, 6) is still within reach after a run or two.
 
-Tiers open by pearls invested in the harbour as a whole: I at 0, II at 30, III at 120, IV (capstones) at 300. The harbour's rank name follows: Driftwood Dock, Lantern Pier, Moonlit Quay, Starlit Harbour.
+Tiers open by pearls invested in the harbour as a whole: I at 0, II at 75, III at 300, IV (capstones) at 750. The harbour's rank name follows: Driftwood Dock, Lantern Pier, Moonlit Quay, Starlit Harbour.
 
 | Wing | Upgrade | Tier | Per level | Costs |
 | --- | --- | --- | --- | --- |
-| Lantern | Deeper Lantern | I | +6% max light | 4 / 7 / 11 / 16 / 22 |
-| Lantern | Slow Wick | I | light fades 3% slower | 4 / 7 / 11 / 16 / 22 |
-| Lantern | Ember Catch | II | orbs give 4% more light | 9 / 15 / 24 |
-| Lantern | Tempered Glass | III | hits cost 6% less light | 14 / 24 / 36 |
-| Lantern | Lighthouse Keeper | IV | each new zone refills twice the light | 80 |
-| Sails | Keen Eye | I | +8% XP | 3 / 6 / 10 / 15 |
-| Sails | Swift Tack | I | dash recharges 5% faster | 5 / 8 / 13 / 19 |
-| Sails | Ghost Hull | II | dash shield +0.04 s | 9 / 15 / 24 |
-| Sails | Quick Hands | III | abilities recharge 5% faster | 14 / 24 / 36 |
-| Sails | Weather Eye | III | 6% more warning before attacks | 14 / 24 / 36 |
-| Sails | Head Start | IV | every run begins with a free card pick | 90 |
-| Fortune | Pearl Diver | I | +10% pearls | 6 / 10 / 16 / 24 |
-| Fortune | Lodestone | I | orbs drift in from 0.5 m | 4 / 8 / 13 |
-| Fortune | Keepsake | II | start every run with a random blessing | 20 |
-| Fortune | Wayfinder | II | route choices offer a third course | 18 |
-| Fortune | Lucky Star | III | Rare+ cards 8% more likely | 14 / 24 / 36 |
-| Fortune | Fortune's Favour | IV | choose the keepsake from three blessings | 80 |
+| Lantern | Deeper Lantern | I | +6% max light | 8 / 15 / 25 / 40 / 60 |
+| Lantern | Slow Wick | I | light fades 3% slower | 8 / 15 / 25 / 40 / 60 |
+| Lantern | Ember Catch | II | orbs give 4% more light | 20 / 35 / 55 |
+| Lantern | Tempered Glass | III | hits cost 6% less light | 30 / 50 / 80 |
+| Lantern | Lighthouse Keeper | IV | each new zone refills twice the light | 200 |
+| Sails | Keen Eye | I | +8% XP | 6 / 12 / 22 / 35 |
+| Sails | Swift Tack | I | dash recharges 5% faster | 10 / 18 / 30 / 45 |
+| Sails | Ghost Hull | II | dash shield +0.04 s | 20 / 35 / 55 |
+| Sails | Quick Hands | III | abilities recharge 5% faster | 30 / 50 / 80 |
+| Sails | Weather Eye | III | 6% more warning before attacks | 30 / 50 / 80 |
+| Sails | Head Start | IV | every run begins with a free card pick | 220 |
+| Fortune | Pearl Diver | I | +10% pearls | 12 / 22 / 35 / 55 |
+| Fortune | Lodestone | I | orbs drift in from 0.5 m | 8 / 15 / 25 |
+| Fortune | Keepsake | II | start every run with a random blessing | 45 |
+| Fortune | Wayfinder | II | route choices offer a third course | 40 |
+| Fortune | Lucky Star | III | Rare+ cards 8% more likely | 30 / 50 / 80 |
+| Fortune | Fortune's Favour | IV | choose the keepsake from three blessings | 200 |
 
 ### Captain's Log (`VoyageLog`)
 
