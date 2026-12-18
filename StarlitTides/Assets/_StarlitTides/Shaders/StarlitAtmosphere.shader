@@ -11,10 +11,17 @@
 // Driven by globals from SkyController (_Atmo*), so storms thicken the air and
 // the intro sunset tints it.
 //
-// Pass 0 reads a copy of the picture (god rays gather light from it). Pass 1 is
-// the same fog without god rays, blended straight onto the picture so no copy is
-// needed: it outputs (fog colour * fog, 1 - fog) and Blend One SrcAlpha turns
-// that into lerp(picture, fog colour, fog). StarlitFullScreenFeature picks one.
+// Pass 1 is what the game draws: the fog blended straight onto the picture (no
+// copy): it outputs (fog colour * fog + god rays, 1 - fog) and Blend One SrcAlpha
+// turns that into lerp(picture, fog colour, fog) + god rays.
+// The god rays are soft by nature, so they are worked out at half resolution
+// (a quarter of the pixels) in two small passes and added by pass 1:
+//   pass 2 BRIGHT: how much brighter than the threshold the sky is, half size
+//   pass 3 RAYS:   the march toward the moon over that small texture
+// That is 1 texture read per step on a quarter of the pixels, where the old
+// full-resolution march read the picture and the depth at every step.
+// Pass 0 (the old full-resolution version) is kept for the diagnostics'
+// comparison with URP's stock full-screen pass.
 
 Shader "Hidden/StarlitTides/Atmosphere"
 {
@@ -34,6 +41,10 @@ Shader "Hidden/StarlitTides/Atmosphere"
         float4 _AtmoRayParams;    // x ray strength, y brightness threshold, z decay, w enabled (0/1)
         float  _AtmoBaseHeight;
         float3 _MoonDirection;    // set by SkyController
+        TEXTURE2D_X(_StarlitGodRays);   // half-res god-ray light (pass 3), read by pass 1
+
+        // Rays this frame? (StarlitFullScreenFeature makes the same test.)
+        bool RaysOn() { return _AtmoRayParams.w > 0.5 && _AtmoRayParams.x > 0.0; }
 
         bool IsSky(float rawDepth)
         {
@@ -161,7 +172,68 @@ Shader "Hidden/StarlitTides/Atmosphere"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 AtmoSample a = SampleAtmosphere(input.texcoord);
-                return float4(a.fogCol * a.fog, 1.0 - a.fog);
+                float3 add = a.fogCol * a.fog;
+                if (RaysOn())
+                {
+                    float rays = SAMPLE_TEXTURE2D_X_LOD(_StarlitGodRays, sampler_LinearClamp, input.texcoord, 0).r;
+                    add += _AtmoMoonColor.rgb * rays * _AtmoRayParams.x;
+                }
+                return float4(add, 1.0 - a.fog);
+            }
+            ENDHLSL
+        }
+
+        // Pass 2: the bright sky at half size (what the god rays gather).
+        Pass
+        {
+            Name "StarlitGodRaysBright"
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment FragBright
+
+            half4 FragBright(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float2 uv = input.texcoord;
+                if (!IsSky(SampleSceneDepth(uv))) return 0;
+                // Bilinear at a half-size pixel's centre = the average of the 2 x 2 full-size pixels.
+                half3 col = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0).rgb;
+                return max(Luminance(col) - _AtmoRayParams.y, 0.0);
+            }
+            ENDHLSL
+        }
+
+        // Pass 3: the god rays at half size, marching toward the moon over pass 2.
+        Pass
+        {
+            Name "StarlitGodRays"
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment FragRays
+
+            half4 FragRays(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float2 uv = input.texcoord;
+                float3 moonPos = _WorldSpaceCameraPos + normalize(_MoonDirection) * 1000.0;
+                if (TransformWorldToHClip(moonPos).w <= 0.0) return 0;
+                float2 moonUV = ComputeNormalizedDeviceCoordinates(moonPos, UNITY_MATRIX_VP);
+                const int STEPS = 16;   // the gathered light decays fast, so 16 steps is enough
+                float2 delta = (moonUV - uv) / STEPS;
+                float2 suv = uv;
+                float decay = 1.0, light = 0.0;
+                [loop] for (int i = 0; i < STEPS; i++)
+                {
+                    suv += delta;
+                    if (any(suv < 0.0) || any(suv > 1.0)) break;
+                    light += SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, suv, 0).r * decay;
+                    decay *= _AtmoRayParams.z;
+                }
+                light /= STEPS;
+                float onScreen = saturate(1.2 - length(moonUV - 0.5) * 1.1);
+                return light * onScreen;
             }
             ENDHLSL
         }

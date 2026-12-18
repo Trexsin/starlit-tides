@@ -18,6 +18,11 @@
 //      roughly proportional to the number of pixels), measure again, and if even
 //      ~70% isn't enough, drop the quality level one step,
 //   4. save the result.
+//
+// During play, DYNAMIC RESOLUTION keeps the frame rate steady: the 3D resolution
+// the player picked is the ceiling; in a heavy moment (storm into aurora, a boss)
+// the 3D is drawn a step smaller for a while and comes back up as soon as there
+// is room again. Nothing is saved, the menus and HUD always stay sharp.
 
 using System.Collections;
 using System.Collections.Generic;
@@ -247,6 +252,7 @@ namespace StarlitTides
         {
             GraphicsGuard.Arm();
             DisplayIndex = Mathf.Clamp(index, 0, DisplayOptions.Count - 1);
+            DynamicStep = 0;
             PlayerPrefs.SetInt(DisplayKey, DisplayIndex == 0 ? 0 : DisplayOptions[DisplayIndex].x);
             PlayerPrefs.Save();
             if (!Detecting) Status = "";
@@ -262,6 +268,7 @@ namespace StarlitTides
         public void SetRenderResolution(int index)
         {
             GraphicsGuard.Arm();
+            DynamicStep = 0;
             SetRenderIndex(Mathf.Clamp(index, 0, RenderFractions.Length - 1));
             if (!Detecting) Status = "";
             if (Changed != null) Changed();
@@ -310,6 +317,7 @@ namespace StarlitTides
         {
             if (!string.IsNullOrEmpty(Status)) return Status;
             string battery = PowerManager.OnBattery ? "   \u2022   Battery saver on: 30 fps" : "";
+            if (DynamicStep > 0) battery += "   \u2022   Right now " + Mathf.RoundToInt(DynamicScale * 100f) + "% of that, to hold the frame rate";
             if (RenderIndex == 0) return "3D drawn at the full " + ResolutionLabel() + battery;
             return "3D drawn at " + ResolutionLabel() + ", upscaled with AMD FSR (menus stay sharp)" + battery;
         }
@@ -333,6 +341,8 @@ namespace StarlitTides
             // A window already has the display resolution's size.
             bool windowed = Application.isEditor || Screen.fullScreenMode == FullScreenMode.Windowed;
             float scale = windowed ? RenderScale : Mathf.Clamp(Chosen.x / (float)Mathf.Max(1, Screen.width), 0.25f, 1f);
+            baseScale = scale;
+            scale = Mathf.Clamp(scale * DynamicScale, 0.25f, 1f);   // dynamic resolution (1 unless a heavy moment)
             asset.renderScale = scale;
             // FSR 1 when upscaling: edge-adaptive upscale + sharpening (cheap, works on Metal).
             asset.upscalingFilter = scale < 0.999f ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
@@ -505,35 +515,105 @@ namespace StarlitTides
             done(best);
         }
 
-        // ---------------------------------------------------------------- safety net
+        // ---------------------------------------------------------------- dynamic resolution
 
-        // During play: if the game keeps missing frames (more than 4% of frames take
-        // over 1.6x the display's frame time, for 5 s in a row), step the resolution
-        // down one size and say so in Settings. Never below ~50%, at most every 12 s.
-        float missWindowStart, lastDrop = -100f;
-        int missFrames, windowFrames;
+        // How much of the chosen 3D resolution is drawn right now. Small steps: on a
+        // high-density screen FSR (plus the sharpen pass, a touch stronger when
+        // upscaling) makes 85% hard to tell from 100%.
+        static readonly float[] DynamicSteps = { 1f, 0.92f, 0.85f, 0.78f, 0.72f };
+        /// <summary>0 = the chosen 3D resolution; higher = drawn a step smaller for now.</summary>
+        public int DynamicStep { get; private set; }
+        /// <summary>The fraction of the chosen 3D resolution being drawn right now (1 = all of it).</summary>
+        public float DynamicScale { get { return DynamicSteps[Mathf.Clamp(DynamicStep, 0, DynamicSteps.Length - 1)]; } }
 
+        static readonly bool DiagnosticsRun = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitDiag") >= 0;
+        readonly FrameTiming[] timing = new FrameTiming[1];
+        float baseScale = 1f;            // the scale before the dynamic step (ApplyRenderScale)
+        float windowStart, calmSince, lastChange = -100f, lastUp = -100f, lastDown = -100f;
+        float upWait = UpWaitMin;        // calm seconds before trying a step up (doubles when a step up fails)
+        int missFrames, windowFrames, gpuFrames;
+        double gpuSum;
+        const float UpWaitMin = 5f, UpWaitMax = 60f;
+
+        void ResetWindow()
+        {
+            missFrames = windowFrames = gpuFrames = 0;
+            gpuSum = 0;
+            windowStart = Time.unscaledTime;
+        }
+
+        void SetDynamicStep(int step)
+        {
+            if (step == DynamicStep) return;
+            DynamicStep = step;
+            ApplyRenderScale();
+            if (!DiagnosticsRun) Debug.Log("[Starlit Tides] Dynamic resolution: " + Mathf.RoundToInt(DynamicScale * 100f) + "% of the chosen 3D resolution");
+        }
+
+        // The frame rate worth protecting: the frame cap or the display's rate, but never
+        // more than 60 (a 120 Hz screen showing 90 fps is still smooth, not a reason to blur).
+        static float ProtectedRate()
+        {
+            float rate = Application.targetFrameRate > 0 ? Application.targetFrameRate : RefreshRate();
+            return Mathf.Clamp(rate, 30f, 60f);
+        }
+
+        // Watches every frame during play. Down a step when more than 5% of frames in a
+        // 1.5 s window arrive late; back up after a calm spell when the GPU time says the
+        // bigger picture still fits (or, without GPU timing, as a careful try). A step up
+        // that fails right away makes the next try wait twice as long.
         void WatchFrameRate()
         {
             GameManager game = GameManager.Instance;
-            bool allowed = SettingsManager.Instance == null || SettingsManager.Instance.AdaptiveResolution;
-            if (!allowed || Detecting || game == null || game.State != GameState.Playing || Time.timeScale < 0.9f) { missFrames = windowFrames = 0; missWindowStart = Time.unscaledTime; return; }
-            float budget = 1f / Mathf.Max(30f, Mathf.Min(60f, RefreshRate()));
+            bool allowed = !DiagnosticsRun && (SettingsManager.Instance == null || SettingsManager.Instance.AdaptiveResolution);
+            if ((!allowed || Detecting) && DynamicStep != 0) SetDynamicStep(0);
+            if (!allowed || Detecting || game == null || game.State != GameState.Playing || Time.timeScale < 0.9f || !Application.isFocused)
+            {
+                ResetWindow();
+                calmSince = Time.unscaledTime;
+                return;
+            }
             // Real time between frames (FramePacer may lock the game clock to the refresh rate).
             float dt = FramePacer.Instance != null ? FramePacer.RealDeltaTime : Time.unscaledDeltaTime;
-            if (dt > 0.5f) return;   // a pause or alt-tab, not a slow frame
+            if (dt > 0.5f) { ResetWindow(); return; }   // a pause or alt-tab, not a slow frame
+            float budget = 1f / ProtectedRate();
             windowFrames++;
-            if (dt > budget * 1.6f) missFrames++;
-            if (Time.unscaledTime - missWindowStart < 5f) return;
+            if (dt > budget * 1.5f) missFrames++;
+            FrameTimingManager.CaptureFrameTimings();
+            if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0.0) { gpuSum += timing[0].gpuFrameTime; gpuFrames++; }
 
-            bool struggling = windowFrames > 0 && missFrames > windowFrames * 0.04f;
-            missFrames = windowFrames = 0;
-            missWindowStart = Time.unscaledTime;
-            if (!struggling || Time.unscaledTime - lastDrop < 12f || RenderIndex >= RenderFractions.Length - 1 || Fraction(RenderIndex + 1) < 0.5f) return;
-            lastDrop = Time.unscaledTime;
-            SetRenderIndex(RenderIndex + 1);
-            Debug.Log("[Starlit Tides] Frame rate dropping: 3D resolution lowered to " + RenderOptionLabel(RenderIndex));
-            SetStatus("3D resolution lowered to " + RenderOptionLabel(RenderIndex).Split(' ')[0] + " to keep the game smooth (switch off in Settings)");
+            float now = Time.unscaledTime;
+            if (now - windowStart < 1.5f) return;
+            float missRate = missFrames / (float)Mathf.Max(1, windowFrames);
+            float gpuMs = gpuFrames >= windowFrames / 2 && gpuFrames > 10 ? (float)(gpuSum / gpuFrames) : -1f;
+            ResetWindow();
+
+            if (missRate > 0.05f)
+            {
+                calmSince = now;
+                int next = DynamicStep + 1;
+                if (next >= DynamicSteps.Length || baseScale * DynamicSteps[next] < 0.5f || now - lastChange < 1.5f) return;
+                // The last step up didn't hold: wait longer before the next try.
+                if (now - lastUp < 6f) upWait = Mathf.Min(upWait * 2f, UpWaitMax);
+                SetDynamicStep(next);
+                lastChange = lastDown = now;
+                return;
+            }
+            if (missRate > 0.01f) { calmSince = now; return; }
+            if (DynamicStep == 0 || now - lastChange < 3f) return;
+            // Long calm since the last trouble: back to quick tries.
+            if (now - lastDown > 90f) upWait = UpWaitMin;
+            float calm = now - calmSince;
+            if (calm < upWait) return;
+            if (gpuMs > 0f)
+            {
+                // Frame cost is close to proportional to the pixels drawn. (A GPU that clocks
+                // itself down when idle reads slow: after 4x the wait, try anyway.)
+                float grow = DynamicSteps[DynamicStep - 1] / DynamicSteps[DynamicStep];
+                if (gpuMs * grow * grow > budget * 1000f * 0.85f && calm < upWait * 4f) return;
+            }
+            SetDynamicStep(DynamicStep - 1);
+            lastChange = lastUp = now;
         }
 
         void SetStatus(string text)

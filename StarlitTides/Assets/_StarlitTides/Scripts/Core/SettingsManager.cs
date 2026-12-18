@@ -190,11 +190,15 @@ namespace StarlitTides
                 PlayerPrefs.DeleteKey("ST_Quality");
                 PlayerPrefs.SetInt("ST_SettingsVersion", 2);
             }
-            QualityLevel = Mathf.Clamp(PlayerPrefs.GetInt("ST_Quality", QualitySettings.names.Length - 1), 0, QualitySettings.names.Length - 1);
+            // Phones and tablets start one level down (they heat up and throttle long before a laptop does)
+            // and with MSAA 2x, which a mobile GPU resolves on-chip, instead of the full-screen SMAA pass.
+            bool mobile = Application.isMobilePlatform;
+            int defaultQuality = Mathf.Max(0, QualitySettings.names.Length - (mobile ? 2 : 1));
+            QualityLevel = Mathf.Clamp(PlayerPrefs.GetInt("ST_Quality", defaultQuality), 0, QualitySettings.names.Length - 1);
             Fullscreen = PlayerPrefs.GetInt("ST_Fullscreen", 1) == 1;
             ShowFps = PlayerPrefs.GetInt("ST_ShowFps", 0) == 1;
             PlayIntro = PlayerPrefs.GetInt("ST_PlayIntro", 1) == 1;
-            AntiAliasing = Mathf.Clamp(PlayerPrefs.GetInt("ST_AntiAliasing", 1), 0, AntiAliasingNames.Length - 1);
+            AntiAliasing = Mathf.Clamp(PlayerPrefs.GetInt("ST_AntiAliasing", mobile ? 2 : 1), 0, AntiAliasingNames.Length - 1);
             Shadows = Mathf.Clamp(PlayerPrefs.GetInt("ST_Shadows", PresetShadows(QualityLevel)), 0, ShadowNames.Length - 1);
             Reflections = Mathf.Clamp(PlayerPrefs.GetInt("ST_Reflections", PresetReflections(QualityLevel)), 0, ReflectionNames.Length - 1);
             ColorDepth = Mathf.Clamp(PlayerPrefs.GetInt("ST_ColorDepth", 0), 0, ColorDepthNames.Length - 1);
