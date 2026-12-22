@@ -181,7 +181,7 @@ namespace StarlitTides
                 hud.infoText.fontSize = 16f;
                 hud.infoText.characterSpacing = 4f;
                 hud.infoText.color = new Color(0.62f, 0.68f, 0.82f, 0.75f);
-                hud.infoText.text = "<color=#FFD27A>P</color>   PHOTO";
+                hud.infoText.text = Application.isMobilePlatform ? "" : "<color=#FFD27A>P</color>   PHOTO";   // no keyboard on a phone
                 UiKit.Shadow(hud.infoText);
             }
         }

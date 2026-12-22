@@ -177,7 +177,6 @@ namespace StarlitTides
             props.Clear();
             Current = null;
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity("", Color.white);
-            if (Succeeded) Pearls.Earn(1);
             if (OnActivityEnded != null) OnActivityEnded(a, Succeeded);
         }
 

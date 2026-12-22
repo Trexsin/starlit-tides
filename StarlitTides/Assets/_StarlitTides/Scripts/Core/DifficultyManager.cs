@@ -60,7 +60,7 @@ namespace StarlitTides
         public float FillerScale { get; set; } = 1f;
 
         public float TideSpeed { get { return (Voyage != null ? Voyage.TideSpeed : Mathf.Lerp(tideSpeed.x, tideSpeed.y, Level)) * RunModifiers.TideMul; } }
-        public float DrainPerSecond { get { return (Voyage != null ? Voyage.DrainPerSecond : Mathf.Lerp(drainPerSecond.x, drainPerSecond.y, Level)) * RunModifiers.DrainMul; } }
+        public float DrainPerSecond { get { return (Voyage != null ? Voyage.DrainPerSecond : Mathf.Lerp(drainPerSecond.x, drainPerSecond.y, Level)) * RunModifiers.DrainMul * InkCloud.DrainMul * BoatController.HoldDrainMul; } }
         /// <summary>Seconds between rocks/logs. With the voyage these are real seconds (not scaled by the lane width).</summary>
         public float ObstacleInterval { get { return Voyage != null ? Voyage.FillerInterval / Mathf.Max(0.1f, FillerScale) : Mathf.Lerp(obstacleInterval.x, obstacleInterval.y, Level); } }
         public float OrbGroupInterval { get { return Voyage != null ? Voyage.OrbGroupInterval : Mathf.Lerp(orbGroupInterval.x, orbGroupInterval.y, Level); } }

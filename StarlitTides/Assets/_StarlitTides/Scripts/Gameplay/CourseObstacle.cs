@@ -41,6 +41,8 @@ namespace StarlitTides
         public Collider standCollider;
         public Collider fallenCollider;
         public float fallLength = 5.5f;
+        [Tooltip("A Kraken arm: when the boat is within reach as it warns, it turns to fall at the boat.")]
+        public bool aimsAtBoat;
 
         [Header("Pulse (rune gate)")]
         public Transform beam;
@@ -50,7 +52,14 @@ namespace StarlitTides
         /// <summary>The fallen or risen state is reached (or the beam is on right now).</summary>
         public bool Armed { get; private set; }
 
-        public static readonly Color Danger = new Color(2.6f, 0.75f, 0.55f);
+        /// <summary>Topple: 0 standing .. 1 down. Rise: 0 asleep .. 1 up.</summary>
+        public float MotionState { get { return state; } }
+        /// <summary>Topple and Rise: the warning has started.</summary>
+        public bool Warned { get { return warned; } }
+        /// <summary>Pulse: it is about to come on (the flicker before it closes).</summary>
+        public bool PulseWarning { get; private set; }
+
+        public static readonly Color Danger = new Color(3.2f, 0.3f, 0.2f);
 
         float yaw;
         float a, b, c;            // motion parameters (see Configure)
@@ -61,6 +70,17 @@ namespace StarlitTides
         Vector3 visualHome;
         Vector3[] glowScale;
         float nextBubble;
+
+        // Islands, gates, traps and Kraken arms stand; everything loose can be burst.
+        public override bool Breakable
+        {
+            get
+            {
+                bool loose = Motion == CourseMotion.None || Motion == CourseMotion.Slide || (Motion == CourseMotion.Rise && Armed);
+                bool island = halfLength <= 0f && radius >= 3f;
+                return loose && !island && halfLength < 4.2f && beam == null && lightDamage > 0f && GetComponentInChildren<ArmPiece>() == null;
+            }
+        }
 
         protected override bool UsesWaveTilt { get { return floats; } }
         protected override float TiltRadius { get { return Mathf.Max(radius, halfLength * 0.6f, 0.6f); } }
@@ -181,6 +201,7 @@ namespace StarlitTides
             {
                 warned = true;
                 warnStart = Time.time;
+                if (aimsAtBoat) AimFallAtBoat(t);
                 MarkFallLine(b + 0.7f);
             }
             if (warned && state < 1f)
@@ -206,6 +227,24 @@ namespace StarlitTides
                     if (state >= 1f) Landed();
                 }
             }
+        }
+
+        // A Kraken arm reaches for you: if the boat will be within its reach (a circle of fallLength
+        // round its base) when it falls, it turns to fall across where the boat is heading. The fall line
+        // is marked now and stays put, so a sideways move still gets clear.
+        void AimFallAtBoat(float secondsToBoat)
+        {
+            BoatController boat = BoatController.Instance;
+            if (boat == null) return;
+            float tide = OceanController.Instance != null ? Mathf.Max(3f, OceanController.Instance.tideSpeed) : 8f;
+            float fallIn = Mathf.Max(0f, secondsToBoat - a);
+            float boatX = AttackDirector.Instance != null ? AttackDirector.Instance.Aim(fallIn + 0.3f, AttackDirector.Instance.PickAim()).x : boat.transform.position.x;
+            // Where the base will be relative to the boat when it falls.
+            Vector3 d = new Vector3(boatX - transform.position.x, 0f, -(a * tide));
+            if (d.magnitude > fallLength + 1.5f || d.sqrMagnitude < 0.01f) return;
+            d.Normalize();
+            yaw = Mathf.Atan2(-d.z, d.x) * Mathf.Rad2Deg;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
 
         Vector3 FallDirection { get { return transform.rotation * Vector3.right; } }
@@ -291,6 +330,7 @@ namespace StarlitTides
             float warnShare = Mathf.Min(0.45f / period, 1f - onShare);
             bool on = phase < onShare;
             bool warning = !on && phase > 1f - warnShare;
+            PulseWarning = warning;
             float thick = on ? 1f : warning ? (Mathf.Sin(Time.time * 45f) > 0f ? 0.55f : 0.18f) : 0.16f;
             if (on && phase < 0.04f) thick = 1.3f;   // a bright snap as it comes on
             beam.localScale = new Vector3(1f, thick, thick);

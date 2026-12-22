@@ -35,11 +35,17 @@ namespace StarlitTides
         public static event Action<Obstacle> OnHit;
         /// <summary>Asked before a hit lands; return true to block it (the Bubble Shield).</summary>
         public static Func<Obstacle, bool> BlockHit;
+        /// <summary>A hit was blocked (the Bubble Shield took it).</summary>
+        public static event Action<Obstacle> OnHitBlocked;
 
         [Header("Steering")]
         public float lateralSpeed = 12.5f;   // left/right
         public float forwardSpeed = 7f;      // forward/back
         public float acceleration = 5.5f;    // how quickly we reach the input speed
+        [Tooltip("Holding back drifts the boat toward the camera at this share of forwardSpeed (the sea also slows), so the boat slows down but keeps way on.")]
+        public float brakeDrift = 0.45f;
+        [Tooltip("How quickly braking bites (lower = more momentum, like a real hull shedding speed through drag).")]
+        public float brakeResponse = 1.6f;
         public float edgeSoftness = 1.2f;    // slow down this close to the lane edge
         [Tooltip("Bumping the lane edge faster than this (m/s) makes a ripple.")]
         public float edgeBumpSpeed = 6f;
@@ -73,10 +79,32 @@ namespace StarlitTides
         public float pitchFromSpeed = 4f;
         public float tiltFollow = 6f;        // how fast the boat follows the wave slope
         const float HullHalfLength = 1.2f, HullHalfBeam = 0.5f;
+        // The paper hull's dry line: its rim at the bow, stern and both sides (x, y above the keel,
+        // z in metres in the hull's frame; w = the clearance it keeps above the waves).
+        static readonly Vector4[] PaperDryPoints =
+        {
+            new Vector4(0f, RimHeight, HullHalfLength, MinFreeboard), new Vector4(0f, RimHeight, -HullHalfLength, MinFreeboard),
+            new Vector4(-HullHalfBeam, RimHeight, 0f, MinFreeboard), new Vector4(HullHalfBeam, RimHeight, 0f, MinFreeboard),
+        };
+        Vector4[] dryPoints;
+        float shapeHalfLength = HullHalfLength, shapeHalfBeam = HullHalfBeam;
+
+        /// <summary>
+        /// A vessel skin's own shape (BoatModel): where the waves are sampled for the tilt, and the
+        /// points (hull frame, metres; w = clearance) that must stay above the waves. Null = the paper hull.
+        /// Purely visual: the boat steers and collides the same in every skin.
+        /// </summary>
+        public void SetHullShape(Vector4[] points, float halfLength, float halfBeam)
+        {
+            dryPoints = points != null && points.Length > 0 ? points : null;
+            shapeHalfLength = dryPoints != null ? Mathf.Clamp(halfLength, HullHalfLength, 2.4f) : HullHalfLength;
+            shapeHalfBeam = dryPoints != null ? Mathf.Clamp(halfBeam, HullHalfBeam, 1.2f) : HullHalfBeam;
+        }
         const float SitDepth = 0.26f;        // how deep the hull sits below the water around it (m)
         const float RimHeight = 0.64f;       // the hull's rim above its keel (m)
         const float MinFreeboard = 0.18f;    // the rim stays at least this far above the highest wave under it
-        const float YawSpring = 55f, YawDamping = 10f;   // a little under critical damping: a soft overshoot
+        const float YawSpring = 55f, YawDamping = 10f;
+        const float MaxStep = 1f / 30f;   // a little under critical damping: a soft overshoot
         static readonly Vector3 TurnPivot = new Vector3(0f, 0f, -0.75f);
         float yaw, yawVel, roll;
         bool floatReady;
@@ -103,11 +131,40 @@ namespace StarlitTides
         /// <summary>A shove from outside (an orca's wave), fading out over ~0.5 s.</summary>
         public Vector3 ExternalVelocity { get { return externalVelocity; } }
         public bool IsDashing { get { return Time.time < dashEndTime; } }
+        /// <summary>The way the last dash went (world space, flat, unit length).</summary>
+        public Vector3 DashDirection { get { return dashDirection; } }
         /// <summary>-1..1, smoothed: holding forward speeds the whole sea up (DifficultyManager), back slows it.</summary>
         public float Throttle { get; private set; }
         /// <summary>1 right after a forward dash, fading to 0: a short burst of extra speed.</summary>
         public float Surge { get; private set; }
         public bool IsInvulnerable { get { return Time.time < invulnerableUntil; } }
+
+        // ---- held by a tentacle (Kraken Hollow) ----
+        /// <summary>Raised when a dash tears the boat out of a tentacle's grip.</summary>
+        public static event Action OnBreakFree;
+        float heldUntil;
+        Vector3 heldAnchor;
+        float heldPull;
+        /// <summary>True while a tentacle has hold of the boat: the helm is weak, it is dragged toward the
+        /// holder, and the lantern drains faster. A dash tears it free.</summary>
+        public bool IsHeld { get { return Time.time < heldUntil; } }
+        /// <summary>Backing water (steering back) right now.</summary>
+        public bool IsBraking { get; private set; }
+        /// <summary>Grabbed: held for 'seconds', dragged toward 'anchor' at up to 'pull' m/s.</summary>
+        public void Grab(Vector3 anchor, float seconds, float pull)
+        {
+            heldUntil = Mathf.Max(heldUntil, Time.time + seconds);
+            heldAnchor = anchor;
+            heldPull = pull;
+        }
+        /// <summary>Moves what the boat is being dragged toward (the holder moves).</summary>
+        public void SetHoldAnchor(Vector3 anchor) { heldAnchor = anchor; }
+        public void Release() { heldUntil = 0f; }
+        /// <summary>The lantern's drain multiplier from being held (DifficultyManager reads it).</summary>
+        public static float HoldDrainMul { get { return Instance != null && Instance.IsHeld ? 2.5f : 1f; } }
+        /// <summary>The obstacle that last landed a real hit (not one a shield blocked), and when.</summary>
+        public Obstacle LastHitBy { get; private set; }
+        public float LastHitTime { get { return lastHitTime; } }
 
         /// <summary>Untouchable for a moment (Second Wind).</summary>
         public void GrantInvulnerability(float seconds) { invulnerableUntil = Mathf.Max(invulnerableUntil, Time.time + seconds); }
@@ -178,7 +235,9 @@ namespace StarlitTides
             // (half back = cruising). Only the sea speeds up: the boat stays where it is steered.
             if (canSteer && SettingsManager.Instance != null && SettingsManager.Instance.AutoAccelerate)
                 wantThrottle = 1f + 2f * Mathf.Min(0f, input.y);
-            Throttle = Mathf.Lerp(Throttle, wantThrottle, 1f - Mathf.Exp(-4f * Time.deltaTime));
+            // Easing off the sea speed to brake takes a moment: a hull carries its momentum.
+            float throttleRate = wantThrottle < 0f && wantThrottle < Throttle ? 1.5f : 4f;
+            Throttle = Mathf.Lerp(Throttle, wantThrottle, 1f - Mathf.Exp(-throttleRate * Time.deltaTime));
             Surge = Mathf.MoveTowards(Surge, 0f, Time.deltaTime * 1.4f);
 
             TryDash(input);
@@ -209,9 +268,15 @@ namespace StarlitTides
             // A forward dash is also a burst of speed: the whole sea rushes past faster for a moment.
             if (dashDirection.z > 0.4f) Surge = 1f;
             lastDashTime = Time.time;
+            Haptics.Play(Haptics.Kind.Light);
             dashEndTime = Time.time + dashDuration;
             invulnerableUntil = Mathf.Max(invulnerableUntil, Time.time + dashInvulnerability + RunModifiers.DashInvulnAdd);
             if (OnDash != null) OnDash();
+            if (IsHeld)
+            {
+                heldUntil = 0f;   // a dash tears free of a tentacle
+                if (OnBreakFree != null) OnBreakFree();
+            }
         }
 
         /// <summary>Shoves the boat (the orcas' wave-wash). The push fades out by itself.</summary>
@@ -241,6 +306,7 @@ namespace StarlitTides
             float seaSpeed = 1f - roughSpeedLoss * rough;
             Handling = Mathf.Lerp(Handling, seaSpeed - 0.1f * rough, 1f - Mathf.Exp(-dt));
             float topSpeed = seaSpeed * (1f - hitSteerLoss * HitSlow);
+            if (IsHeld) topSpeed *= 0.3f;   // a tentacle has hold: the helm barely answers
 
             Vector3 wantDrift = Vector3.zero;
             if (canSteer)
@@ -250,23 +316,39 @@ namespace StarlitTides
             }
             seaDrift = Vector3.Lerp(seaDrift, wantDrift, 1f - Mathf.Exp(-2.5f * dt));
 
-            Vector3 targetVelocity = new Vector3(input.x * lateralSpeed * steerBoost * topSpeed, 0f, input.y * forwardSpeed * topSpeed);
+            // Braking (back) never stops the boat dead: it falls back only part way, and the drag bleeds
+            // the speed off over a second or two instead of at once.
+            float wantZ = input.y * forwardSpeed * topSpeed;
+            bool braking = wantZ < 0f;
+            IsBraking = braking;
+            if (braking) wantZ *= brakeDrift;
+            Vector3 targetVelocity = new Vector3(input.x * lateralSpeed * steerBoost * topSpeed, 0f, wantZ);
             float response = acceleration * grip;
+            float responseZ = braking && targetVelocity.z < velocity.z ? brakeResponse * grip : response;
             if (IsDashing)
             {
                 targetVelocity = dashDirection * dashSpeed;
-                response = 30f;
+                response = responseZ = 30f;
             }
 
             // Ease toward the target. Using Exp() makes it feel the same at any frame rate.
             float blend = 1f - Mathf.Exp(-response * dt);
-            velocity = Vector3.Lerp(velocity, targetVelocity, blend);
+            float blendZ = 1f - Mathf.Exp(-responseZ * dt);
+            velocity.x = Mathf.Lerp(velocity.x, targetVelocity.x, blend);
+            velocity.y = Mathf.Lerp(velocity.y, targetVelocity.y, blend);
+            velocity.z = Mathf.Lerp(velocity.z, targetVelocity.z, blendZ);
 
             float halfWidth = PlayArea.HalfWidth;
             Vector2 laneZ = PlayArea.LaneZ;
             float sideSpeed = velocity.x;
 
             Vector3 position = transform.position + (velocity + externalVelocity + seaDrift) * dt;
+            if (IsHeld)
+            {
+                // Dragged toward whatever holds it.
+                Vector3 toward = heldAnchor - transform.position; toward.y = 0f;
+                position += Vector3.ClampMagnitude(toward, heldPull * dt);
+            }
             externalVelocity *= Mathf.Exp(-2f * dt);
             position.x = SoftClamp(position.x, -halfWidth, halfWidth, ref velocity.x);
             position.z = SoftClamp(position.z, laneZ.x, laneZ.y, ref velocity.z);
@@ -294,48 +376,27 @@ namespace StarlitTides
 
         void FloatAndTilt()
         {
-            float dt = Time.deltaTime;
+            // The springs below are stepped explicitly: a long frame (a hitch) must not throw the
+            // boat about, so they never take a step longer than MaxStep.
+            float dt = Mathf.Min(Time.deltaTime, MaxStep);
             Vector3 position = transform.position;
             Vector3 waterNormal = Vector3.up;
+            float halfLength = shapeHalfLength, halfBeam = shapeHalfBeam;
 
+            // Five samples: the middle, bow and stern, both sides (as far apart as the hull is
+            // long and wide). The hull sits down in the water, SitDepth below their average, and
+            // tilts to the slope between them.
             OceanController ocean = OceanController.Instance;
+            float c = 0f, bow = 0f, stern = 0f, port = 0f, starboard = 0f;
             if (ocean != null)
             {
-                // Five samples: the middle, bow and stern, both sides. The hull sits down in the water
-                // (SitDepth below their average, about a third of the way up its sides), never so low
-                // that the highest wave tops the rim, and tilts to the slope between them.
-                float c = ocean.GetWaterHeight(position);
-                float bow = ocean.GetWaterHeight(position + Vector3.forward * HullHalfLength);
-                float stern = ocean.GetWaterHeight(position + Vector3.back * HullHalfLength);
-                float port = ocean.GetWaterHeight(position + Vector3.left * HullHalfBeam);
-                float starboard = ocean.GetWaterHeight(position + Vector3.right * HullHalfBeam);
-                // The rim tilts with the hull (85% of the slope, see below), so measure each edge's
-                // water against the tilted rim, not a level one: a wave under the bow lifts the bow.
-                float pitchLift = 0.85f * (bow - stern) * 0.5f, rollLift = 0.85f * (port - starboard) * 0.5f;
-                float high = Mathf.Max(Mathf.Max(bow - pitchLift, stern + pitchLift), Mathf.Max(port - rollLift, starboard + rollLift));
-                float target = Mathf.Max((c * 2f + bow + stern + port + starboard) / 6f + floatHeight - SitDepth, high + MinFreeboard - RimHeight);
-                // Buoyancy as a damped spring: the more the hull is pushed under, the harder the
-                // water lifts it. A light paper boat answers quickly, so it rides the swell
-                // closely, but it is lifted a beat late by a sharp crest, floats up a touch past
-                // it and settles. The rim rule above is a hard floor.
-                float floor = high + MinFreeboard - RimHeight;
-                if (!floatReady || dt <= 0f || Mathf.Abs(target - position.y) > 1.5f)
-                {
-                    position.y = target;
-                    heaveVel = 0f;
-                }
-                else
-                {
-                    const float omega = 11f, damping = 0.55f;
-                    heaveVel += (omega * omega * (target - position.y) - 2f * damping * omega * heaveVel) * dt;
-                    position.y += heaveVel * dt;
-                    if (position.y < floor) { position.y = floor; heaveVel = Mathf.Max(heaveVel, 0f); }
-                }
-                HeaveVelocity = floatReady ? heaveVel : 0f;
-                floatReady = true;
-                waterNormal = new Vector3(-(starboard - port) / (2f * HullHalfBeam), 1f, -(bow - stern) / (2f * HullHalfLength)).normalized;
+                c = ocean.GetWaterHeight(position);
+                bow = ocean.GetWaterHeight(position + Vector3.forward * halfLength);
+                stern = ocean.GetWaterHeight(position + Vector3.back * halfLength);
+                port = ocean.GetWaterHeight(position + Vector3.left * halfBeam);
+                starboard = ocean.GetWaterHeight(position + Vector3.right * halfBeam);
+                waterNormal = new Vector3(-(starboard - port) / (2f * halfBeam), 1f, -(bow - stern) / (2f * halfLength)).normalized;
             }
-            transform.position = position;
 
             // Pitch and roll with the wave slope (85% of it, so it isn't too wobbly), each on its
             // own spring: the hull has inertia, so it swings into a new slope, overshoots a
@@ -348,8 +409,8 @@ namespace StarlitTides
                 float wp = tiltFollow * 1.1f, wr = tiltFollow * 1.5f;
                 wavePitchVel += (wp * wp * (pitchTarget - wavePitch) - 2f * 0.5f * wp * wavePitchVel) * dt;
                 waveRollVel += (wr * wr * (rollTarget2 - waveRoll) - 2f * 0.38f * wr * waveRollVel) * dt;
-                wavePitch += wavePitchVel * dt;
-                waveRoll += waveRollVel * dt;
+                wavePitch = Mathf.Clamp(wavePitch + wavePitchVel * dt, -30f, 30f);
+                waveRoll = Mathf.Clamp(waveRoll + waveRollVel * dt, -30f, 30f);
             }
             waveTilt = Quaternion.Euler(wavePitch, 0f, -waveRoll);
 
@@ -375,11 +436,49 @@ namespace StarlitTides
             float pitch = -velocity.z / forwardSpeed * pitchFromSpeed;
             Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
             Quaternion lean = Quaternion.Euler(pitch, 0f, roll);
+            Quaternion rotation = waveTilt * turn * lean;
+            Vector3 pivot = TurnPivot - turn * TurnPivot;
+
+            if (ocean != null)
+            {
+                // The hull's dry line (its rim, or a vessel's gunwale, deck edge and overhanging
+                // parts) stays above the waves under each of its points, with the boat tilted as it
+                // is drawn this frame: a hard floor, so the sea never washes over the side or into
+                // the boat, however long the vessel is.
+                float floor = float.MinValue;
+                Vector4[] dry = dryPoints ?? PaperDryPoints;
+                for (int i = 0; i < dry.Length; i++)
+                {
+                    Vector3 o = pivot + rotation * new Vector3(dry[i].x, dry[i].y, dry[i].z);
+                    float need = ocean.GetWaterHeight(new Vector3(position.x + o.x, 0f, position.z + o.z)) + dry[i].w - o.y;
+                    if (need > floor) floor = need;
+                }
+                float target = Mathf.Max((c * 2f + bow + stern + port + starboard) / 6f + floatHeight - SitDepth, floor);
+                // Buoyancy as a damped spring: the more the hull is pushed under, the harder the
+                // water lifts it. A light paper boat answers quickly, so it rides the swell
+                // closely, but it is lifted a beat late by a sharp crest, floats up a touch past
+                // it and settles. The dry-line rule above is a hard floor.
+                if (!floatReady || dt <= 0f || Mathf.Abs(target - position.y) > 1.5f)
+                {
+                    position.y = target;
+                    heaveVel = 0f;
+                }
+                else
+                {
+                    const float omega = 11f, damping = 0.55f;
+                    heaveVel += (omega * omega * (target - position.y) - 2f * damping * omega * heaveVel) * dt;
+                    position.y += heaveVel * dt;
+                    if (position.y < floor) { position.y = floor; heaveVel = Mathf.Max(heaveVel, 0f); }
+                }
+                HeaveVelocity = floatReady ? heaveVel : 0f;
+                floatReady = true;
+            }
+            transform.position = position;
 
             if (visual != null)
             {
-                visual.rotation = waveTilt * turn * lean;
-                visual.localPosition = TurnPivot - turn * TurnPivot;
+                visual.rotation = rotation;
+                visual.localPosition = pivot;
             }
         }
 
@@ -424,6 +523,7 @@ namespace StarlitTides
                 // Blocked: no damage, a softer bounce, and a moment to get clear.
                 obstacle.MarkBlocked();
                 invulnerableUntil = Time.time + 0.6f;
+                if (OnHitBlocked != null) OnHitBlocked(obstacle);
                 Vector3 off = transform.position - obstacle.transform.position;
                 off.y = 0f;
                 velocity = off.normalized * 5f;
@@ -431,8 +531,10 @@ namespace StarlitTides
             }
 
             obstacle.OnBoatHit(this);
+            Haptics.Play(Haptics.Kind.Heavy);
             invulnerableUntil = Time.time + hitInvulnerability;
             lastHitTime = Time.time;
+            LastHitBy = obstacle;
             Surge = 0f;
 
             // Bounce away from the obstacle.

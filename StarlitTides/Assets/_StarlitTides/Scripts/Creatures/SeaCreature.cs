@@ -408,7 +408,7 @@ namespace StarlitTides
                 height = lift * 4f * lt * (1f - lt);                       // a parabola
                 pitch = Mathf.Lerp(35f, -35f, lt);                          // nose up, then nose down
                 if (behaviour == Behaviour.MantaGlide) roll = Mathf.Sin(lt * Mathf.PI) * 25f * direction;
-                if (!splashedOut && lt > 0.05f) { splashedOut = true; Splash(position, phase == Phase.Ride ? 0.4f : 0.7f); }
+                if (!splashedOut && lt > 0.05f) { splashedOut = true; Splash(position, phase == Phase.Ride ? 0.4f : 0.7f, false); }   // leaving the water: seen, not heard
             }
             else if (lastHeight > 0.3f)
             {
@@ -437,15 +437,20 @@ namespace StarlitTides
             ApplyGlow(dt);
         }
 
-        void Splash(Vector3 at, float size)
+        /// <summary>Spray, a ripple and (if 'heard') a splash sound. Of a hunting pod only the leader is heard
+        /// on its small splashes, or a porpoising pod becomes a constant patter.</summary>
+        void Splash(Vector3 at, float size, bool heard = true)
         {
             Vector3 water = new Vector3(at.x, OceanController.Instance != null ? OceanController.Instance.GetWaterHeight(at) : 0f, at.z);
-            // A soft splash sound sized to the animal and the moment (dolphin leap ... whale lunge).
+            // The splash is the animal's own: a dolphin always sounds like a dolphin (small), an orca or a
+            // manta like something heavier (medium), a whale like a whale (big). The moment only sets how loud.
             AudioManager audio = AudioManager.Instance;
-            if (audio != null)
+            if (hunt != HuntStyle.None && podSlot > 0 && size < 1.2f) heard = false;
+            if (audio != null && heard)
             {
-                float big = size * (bodyLength >= 10f ? 1.4f : bodyLength >= 5f ? 1.1f : 0.8f);
-                audio.PlayCue(big >= 1.8f ? AudioManager.SeaCue.BigSplash : big >= 0.85f ? AudioManager.SeaCue.MediumSplash : AudioManager.SeaCue.SmallSplash, water);
+                AudioManager.SeaCue cue = bodyLength >= 10f ? AudioManager.SeaCue.BigSplash
+                                        : bodyLength >= 5f ? AudioManager.SeaCue.MediumSplash : AudioManager.SeaCue.SmallSplash;
+                audio.PlayCue(cue, water, Mathf.Clamp(0.55f + 0.35f * size, 0.6f, 1.3f));
             }
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, water);
             if (OceanController.Instance != null) OceanController.Instance.AddRipple(water, 2.5f * size, 2f, 1.4f);

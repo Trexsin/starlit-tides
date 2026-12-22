@@ -24,13 +24,16 @@ namespace StarlitTides
     public class GraphicsGuard : MonoBehaviour
     {
         const string Key = "ST_GfxGuard";
+        /// <summary>Bump to put every player's graphics and screen settings back to defaults once.</summary>
+        const int ResetVersion = 1;
+        const string ResetKey = "ST_GfxResetVersion";
         const float StableSeconds = 8f;
         const int StableFrames = 240;
 
         static readonly string[] GraphicsKeys =
         {
             "ST_Quality", "ST_AntiAliasing", "ST_Shadows", "ST_Reflections", "ST_ColorDepth",
-            "ST_DisplayWidth", "ST_RenderPercentIndex", "ST_FrameRate", "ST_AdaptiveResolution",
+            "ST_DisplayWidth", "ST_RenderPercentIndex", "ST_FrameRate", "ST_AdaptiveResolution", "ST_DynamicStep",
         };
 
         static readonly string[] UnityScreenKeys =
@@ -52,6 +55,35 @@ namespace StarlitTides
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()
         {
+            if (PlayerPrefs.GetInt(ResetKey, 0) < ResetVersion)
+            {
+                foreach (string k in GraphicsKeys) PlayerPrefs.DeleteKey(k);
+                foreach (string k in UnityScreenKeys) PlayerPrefs.DeleteKey(k);
+                PlayerPrefs.SetInt(ResetKey, ResetVersion);
+                PlayerPrefs.Save();
+            }
+            // Phones: measure again when the phone presets change (5: High is the most of every option).
+            if (Application.isMobilePlatform && PlayerPrefs.GetInt("ST_PhoneDefaults", 0) < 5)
+            {
+                foreach (string k in GraphicsKeys) PlayerPrefs.DeleteKey(k);
+                PlayerPrefs.DeleteKey("ST_MenuLowFps");
+                PlayerPrefs.DeleteKey("ST_DisplayAutoDetected");
+                PlayerPrefs.SetInt("ST_PhoneDefaults", 5);
+                PlayerPrefs.Save();
+            }
+            // Computers: High used to stop short of the maximum. A player still on that mix moves up to the
+            // new High and is measured again; anyone who chose their own options keeps them (as Custom).
+            if (!Application.isMobilePlatform && PlayerPrefs.GetInt("ST_PresetVersion", 1) < 2)
+            {
+                int top = QualitySettings.names.Length - 1;
+                if (PlayerPrefs.GetInt("ST_Quality", top) == top && PlayerPrefs.GetInt("ST_AntiAliasing", 1) == 1 && PlayerPrefs.GetInt("ST_Shadows", 3) == 3
+                    && PlayerPrefs.GetInt("ST_Reflections", 1) == 1 && PlayerPrefs.GetInt("ST_ColorDepth", 0) == 0)
+                {
+                    foreach (string k in new[] { "ST_AntiAliasing", "ST_Shadows", "ST_Reflections", "ST_ColorDepth", "ST_DisplayAutoDetected" }) PlayerPrefs.DeleteKey(k);
+                }
+                PlayerPrefs.SetInt("ST_PresetVersion", 2);
+                PlayerPrefs.Save();
+            }
             int strikes = PlayerPrefs.GetInt(Key, 0);
             if (strikes >= 1)
             {
@@ -115,6 +147,10 @@ namespace StarlitTides
         }
 
         void OnApplicationQuit() { if (armed) Settle(); }   // a normal quit is not a crash
+
+        // Phones never quit: the app goes to the background and the system may close it there
+        // later, which must not count as a crash (it reset everyone's graphics settings).
+        void OnApplicationPause(bool paused) { if (paused && armed) Settle(); }
 
         void ShowNotice()
         {

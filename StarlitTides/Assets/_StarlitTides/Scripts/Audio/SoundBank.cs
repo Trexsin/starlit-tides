@@ -11,41 +11,72 @@ using System.Collections.Generic;
 
 namespace StarlitTides
 {
-    public static class SoundBank
+    public static partial class SoundBank
     {
         const int Rate = Synth.Rate;
 
         // ================================================================== effects
 
+        // The bank renders in four groups at once (on worker threads), so every sound is ready within a
+        // couple of seconds of starting the game instead of trickling in. Each group has its own seeds,
+        // so the result is the same however the threads are scheduled.
         public static Dictionary<string, List<float[]>> Effects()
         {
-            var d = new Dictionary<string, List<float[]>>();
-            Action<string, float[]> add = (name, data) =>
+            Action<Action<string, float[]>>[] groups =
             {
-                List<float[]> list;
-                if (!d.TryGetValue(name, out list)) d[name] = list = new List<float[]>();
-                list.Add(data);
+                add => { int s = 1000; CoreEffects(add, ref s); },
+                add => { int s = 3000; ActionEffects(add, ref s); },
+                add => { int s = 5000; ExtraEffects(add, ref s); },
+                add => { int s = 7000; CreatureEffects(add, ref s); },
             };
-            int seed = 1000;
+            var parts = new Dictionary<string, List<float[]>>[groups.Length];
+            System.Threading.Tasks.Parallel.For(0, groups.Length, g =>
+            {
+                var part = new Dictionary<string, List<float[]>>();
+                groups[g]((name, data) =>
+                {
+                    List<float[]> list;
+                    if (!part.TryGetValue(name, out list)) part[name] = list = new List<float[]>();
+                    list.Add(data);
+                });
+                parts[g] = part;
+            });
+            var d = new Dictionary<string, List<float[]>>();
+            foreach (var part in parts)
+                foreach (var kv in part)
+                {
+                    List<float[]> list;
+                    if (!d.TryGetValue(kv.Key, out list)) d[kv.Key] = list = new List<float[]>();
+                    list.AddRange(kv.Value);
+                }
+            return d;
+        }
+
+        static void CoreEffects(Action<string, float[]> add, ref int seed)
+        {
 
             // ---- pickups and combo
-            add("orb", Shot(1.2f, 1.5f, ++seed, m =>
+            // The orb: a tapped glass per step of the chain (SoundBank.Extras OrbGlass): eight that climb, then
+            // five that loop as an endless rising scale (no pitch-shifted chipmunks).
+            for (int i = 0; i < OrbRungs + OrbLoop; i++)
             {
-                m.EchoTime = 0.18f; m.EchoFeedback = 0.3f;
-                Inst.Modal(m, 0, 81, 1f, new Bus(0.8f, 0f, 0.45f, 0.15f), new[] { 1f, 2f, 3f }, new[] { 1f, 0.12f, 0.03f }, new[] { 1.1f, 0.3f, 0.1f }, 4f);
-            }));
-            add("combo", Shot(1f, 2f, ++seed, m =>
+                int take = i;
+                add("orb", OrbShot(++seed, m => OrbGlass(m, take, false)));
+                add("dare_orb", OrbShot(++seed, m => OrbGlass(m, take, true)));
+            }
+            add("combo", Shot(0.55f, 0.45f, ++seed, m =>          // every 10 in a row: a quick run up the bars, a glint on top
             {
-                m.EchoTime = 0.2f;
-                int[] n = { 81, 85, 88, 93 };
-                for (int i = 0; i < n.Length; i++) Inst.Glass(m, i * 0.06, n[i], 0.5f, new Bus(0.8f, -0.3f + i * 0.2f, 0.5f, 0.2f));
-                for (int i = 0; i < 5; i++) Inst.Sparkle(m, 0.25 + i * 0.04, 96 + i * 2, 0.2f, new Bus(0.6f, m.Range(-0.6f, 0.6f), 0.6f, 0.2f));
-            }));
-            add("combo_end", Shot(0.8f, 1.5f, ++seed, m =>
+                m.Warmth = 13000f;
+                int[] n = { 81, 85, 88, 93, 97 };
+                for (int i = 0; i < n.Length; i++) Inst.Modal(m, i * 0.032, n[i], 0.5f + 0.1f * i, new Bus(0.8f, -0.4f + i * 0.2f, 0.22f), BarR, BarA, BarT, 0.8f);
+                Inst.Modal(m, 0.17, 105, 0.18f, new Bus(0.6f, 0.3f, 0.3f), new[] { 1f }, new[] { 1f }, new[] { 0.09f }, 1f);
+                NoiseShape(m, 0, 0.2f, 2500f, 7000f, 0.7f, 0, 0.12f, 0.05f, 0.25f, new Bus(0.6f, 0f, 0.15f), -0.4f, 0.4f);
+            }, 0.9f, 0.4f));
+            add("combo_end", Shot(0.3f, 0.3f, ++seed, m =>        // the chain breaks: two soft bars stepping down (a shrug, not a buzzer)
             {
-                Inst.Glass(m, 0, 76, 0.5f, new Bus(0.8f, 0.1f, 0.5f));
-                Inst.Glass(m, 0.16, 69, 0.45f, new Bus(0.8f, -0.1f, 0.5f));
-            }, 0.6f));
+                Inst.Modal(m, 0, 76, 0.5f, new Bus(0.8f, 0.1f, 0.2f), BarR, BarA, new[] { 0.16f, 0.06f, 0.03f, 0.015f }, 1.5f);
+                Inst.Modal(m, 0.09, 69, 0.45f, new Bus(0.8f, -0.1f, 0.2f), BarR, BarA, new[] { 0.2f, 0.07f, 0.03f, 0.015f }, 1.5f);
+            }, 0.6f, 0.35f));
             add("starburst", Shot(2.6f, 3f, ++seed, m =>
             {
                 m.EchoTime = 0.25f;
@@ -65,8 +96,11 @@ namespace StarlitTides
             for (int v = 0; v < 2; v++)
                 add("dash", Shot(0.7f, 0.8f, ++seed, m =>
                 {
-                    float p = v == 0 ? -0.4f : 0.4f;
-                    NoiseShape(m, 0, 0.6f, 350f, 1300f, 0.9f, 0, 0.25f, 0.14f, 0.9f, new Bus(0.8f, p, 0.3f), p, -p);
+                    float p = v == 0 ? -0.3f : 0.3f;
+                    // The kick off the water lands at once (a push of spray and a low thump), then the rush of air.
+                    NoiseShape(m, 0, 0.12f, 1800f, 900f, 0.8f, 1, 0.002f, 0.04f, 0.8f, new Bus(0.8f, 0f, 0.15f));
+                    Inst.Drum(m, 0, 0.45f, new Bus(0.8f, 0f, 0.05f), 75f, 45f, 0.02f, 0.07f, 900f, 0.01f, 0.2f, 0.25f);
+                    NoiseShape(m, 0.01, 0.5f, 450f, 1600f, 0.9f, 0, 0.05f, 0.14f, 0.9f, new Bus(0.8f, p, 0.25f), p, -p);
                 }));
             for (int v = 0; v < 2; v++)
                 add("hit_rock", Shot(0.9f, 1.2f, ++seed, m =>
@@ -82,13 +116,13 @@ namespace StarlitTides
                 Splash(m, 0.02, 0.7f, new Bus(0.7f, 0f, 0.25f));
                 Inst.Modal(m, 0, Inst.Midi(160f), 0.5f, new Bus(0.6f, 0f, 0.2f), new[] { 1f, 2.28f, 4.05f }, new[] { 1f, 0.5f, 0.3f }, new[] { 0.12f, 0.07f, 0.04f }, 1.5f, 0.05f);
             }));
-            add("near_miss", Shot(0.7f, 1.5f, ++seed, m =>
+            add("near_miss", Shot(0.32f, 0.3f, ++seed, m =>       // a close shave: air whipping past, then a two-note glint
             {
-                m.EchoTime = 0.16f;
-                NoiseShape(m, 0, 0.4f, 600f, 1800f, 1f, 0, 0.14f, 0.09f, 0.4f, new Bus(0.7f, 0f, 0.3f), -0.5f, 0.5f);
-                int[] n = { 76, 81, 85 };
-                for (int i = 0; i < 3; i++) Inst.Sparkle(m, 0.1 + i * 0.05, n[i], 0.35f, new Bus(0.7f, -0.3f + i * 0.3f, 0.5f, 0.25f));
-            }));
+                m.Warmth = 12000f;
+                NoiseShape(m, 0, 0.26f, 700f, 3200f, 1.1f, 0, 0.04f, 0.07f, 0.5f, new Bus(0.75f, 0f, 0.1f), -0.6f, 0.6f);
+                Inst.Modal(m, 0.08, 85, 0.4f, new Bus(0.75f, -0.2f, 0.2f), BarR, BarA, BarT, 0.8f);
+                Inst.Modal(m, 0.12, 88, 0.42f, new Bus(0.75f, 0.2f, 0.2f), BarR, BarA, BarT, 0.8f);
+            }, 0.9f, 0.35f));
             add("warn", Shot(0.4f, 0.6f, ++seed, m =>
             {
                 Bus b = new Bus(0.8f, 0f, 0.25f);
@@ -116,9 +150,6 @@ namespace StarlitTides
             }));
 
             // ---- creatures
-            add("whale_song", Shot(5f, 5f, ++seed, m => WhaleSong(m, 0, 0), 0.9f, 0.93f));
-            add("whale_song", Shot(3f, 5f, ++seed, m => WhaleSong(m, 0, 1), 0.9f, 0.93f));
-            add("whale_song", Shot(4f, 5f, ++seed, m => WhaleSong(m, 0, 2), 0.9f, 0.93f));
             add("whale_breach", Shot(2f, 1.5f, ++seed, m =>
             {
                 NoiseShape(m, 0, 1f, 200f, 1800f, 0.7f, 1, 0.5f, 0.3f, 0.7f, new Bus(0.8f, 0f, 0.3f));
@@ -135,25 +166,6 @@ namespace StarlitTides
                 NoiseShape(m, 0, 2.6f, 80f, 160f, 0.7f, 1, 1.6f, 0.5f, 0.8f, new Bus(0.9f, 0f, 0.3f));
                 WhaleSong(m, 0.3, 2, 0.5f);
             }, 0.9f, 0.9f));
-            add("orca", Shot(1.4f, 3f, ++seed, m =>
-                Inst.Glide(m, 0, 1.1f, new[] { 900f, 1300f, 1150f, 1500f, 1000f }, 0.4f, new Bus(0.7f, 0f, 0.7f, 0.15f), new[] { 1f, 0.35f, 0.15f }, 0f, 0f, 0f, 0.1f, 0.3f, 0.3f), 0.9f, 0.9f));
-            add("orca", Shot(1.2f, 3f, ++seed, m =>
-                Inst.Glide(m, 0, 0.9f, new[] { 700f, 1100f, 800f }, 0.4f, new Bus(0.7f, 0f, 0.7f, 0.15f), new[] { 1f, 0.35f, 0.15f }, 0f, 0f, 0f, 0.1f, 0.3f, 0.3f), 0.9f, 0.9f));
-            for (int v = 0; v < 2; v++)
-                add("dolphin", Shot(1f, 2f, ++seed, m =>
-                {
-                    float k = v == 0 ? 1f : 0.85f;
-                    Inst.Glide(m, 0, 0.5f, new[] { 2600f * k, 3800f * k, 3300f * k, 4400f * k }, 0.25f, new Bus(0.7f, 0f, 0.6f), new[] { 1f, 0.1f }, 0f, 0f, 0f, 0.05f, 0.12f);
-                    for (int i = 0; i < 16; i++) NoiseShape(m, 0.55 + i * 0.022, 0.01f, 5000f, 5000f, 1f, 0, 0.0003f, 0.0008f, 0.4f, new Bus(0.6f, 0f, 0.4f));
-                }, 0.9f, 0.85f));
-            for (int v = 0; v < 2; v++)
-                add("breath", Shot(1.3f, 1.2f, ++seed, m =>
-                {
-                    NoiseShape(m, 0, 1.2f, 1000f + v * 150f, 700f, 0.7f, 0, 0.04f, 0.35f, 0.8f, new Bus(0.8f, 0f, 0.3f));
-                    NoiseShape(m, 0, 1f, 250f, 250f, 0.7f, 1, 0.05f, 0.3f, 0.4f, new Bus(0.8f, 0f, 0.3f));
-                    NoiseShape(m, 0, 0.8f, 1800f, 1600f, 4f, 0, 0.05f, 0.25f, 0.15f, new Bus(0.6f, 0f, 0.3f));
-                }));
-
             // ---- weather
             for (int v = 0; v < 3; v++) add("thunder", Thunder(++seed, v == 0));
 
@@ -257,10 +269,11 @@ namespace StarlitTides
                 foreach (int c in new[] { 57, 64, 69, 73, 76 }) Inst.Choir(m, 0.15, 2.4f, c, 0.12f, new Bus(1f, 0f, 0.6f), 0, 0.6f, 1.8f);
                 for (int i = 0; i < 14; i++) Inst.Sparkle(m, 0.4 + m.Range(0f, 1.6f), m.Rng.Next(86, 103), 0.2f, new Bus(0.6f, m.Range(-0.8f, 0.8f), 0.7f, 0.3f));
             }));
-            add("click", Shot(0.15f, 0.4f, ++seed, m =>
+            add("click", Shot(0.3f, 0.4f, ++seed, m =>   // a felt-tipped tap with a soft note in it
             {
-                Inst.Wood(m, 0, 900f, 0.8f, new Bus(0.8f, 0f, 0.2f));
-            }, 0.7f, 0.5f));
+                Inst.Wood(m, 0, 720f, 0.6f, new Bus(0.8f, 0f, 0.2f));
+                Inst.Kalimba(m, 0.002, 76, 0.28f, new Bus(0.75f, 0f, 0.3f));
+            }, 0.6f, 0.5f));
             add("activity_start", Shot(1.6f, 2.5f, ++seed, m =>
             {
                 int[] n = { 69, 73, 76, 81, 85, 88 };
@@ -293,6 +306,42 @@ namespace StarlitTides
                 Inst.Taiko(m, 0, 0.6f, new Bus(0.85f, 0f, 0.6f));
                 foreach (int c in new[] { 45, 52, 57 }) Inst.Pad(m, 0.1, 2.4f, c, 0.12f, new Bus(1f, 0f, 0.5f), Inst.Drone);
             }));
+            // ---- Kraken Hollow
+            add("ring_flash", Shot(0.5f, 1.2f, ++seed, m =>   // the blue rings: a soft glass ping, two quick strikes
+            {
+                Inst.Glass(m, 0, 88, 0.45f, new Bus(0.8f, 0f, 0.55f, 0.2f));
+                Inst.Glass(m, 0.07, 93, 0.3f, new Bus(0.75f, 0.15f, 0.55f, 0.2f));
+            }, 0.6f));
+            add("jet", Shot(0.7f, 0.6f, ++seed, m =>          // a low whoosh of water through the siphon
+            {
+                NoiseShape(m, 0, 0.6f, 260f, 900f, 0.7f, 1, 0.04f, 0.4f, 0.55f, new Bus(0.85f, 0f, 0.25f));
+                Inst.Bubble(m, 0.05, 420f, 0.25f, new Bus(0.6f, -0.2f, 0.3f), 0.05f, 1.4f);
+                Inst.Bubble(m, 0.12, 520f, 0.2f, new Bus(0.6f, 0.2f, 0.3f), 0.05f, 1.4f);
+            }, 0.7f));
+            add("ink", Shot(1.4f, 1.6f, ++seed, m =>          // a muffled bloom: a soft low swell and a few bubbles
+            {
+                NoiseShape(m, 0, 1.2f, 500f, 140f, 0.6f, 1, 0.25f, 0.8f, 0.45f, new Bus(0.85f, 0f, 0.5f));
+                Inst.Pad(m, 0, 1f, 39, 0.3f, new Bus(0.9f, 0f, 0.4f), Inst.SubBass);
+                for (int i = 0; i < 5; i++) Inst.Bubble(m, 0.1 + i * m.Range(0.06f, 0.14f), m.Range(280f, 520f), 0.12f, new Bus(0.6f, m.Range(-0.5f, 0.5f), 0.4f), 0.05f, 1.3f);
+            }, 0.65f));
+            add("arm_rise", Shot(1.8f, 1.5f, ++seed, m =>     // an arm lifting out: water pouring off it
+            {
+                NoiseShape(m, 0, 1.6f, 900f, 2200f, 0.5f, 1, 0.3f, 0.9f, 0.4f, new Bus(0.8f, 0f, 0.45f));
+                NoiseShape(m, 0.2, 1.3f, 300f, 600f, 0.6f, 1, 0.3f, 0.7f, 0.35f, new Bus(0.8f, 0f, 0.35f));
+                for (int i = 0; i < 9; i++) Splash(m, 0.5 + m.Range(0f, 1.1f), m.Range(0.08f, 0.2f), new Bus(0.55f, m.Range(-0.6f, 0.6f), 0.4f));
+            }, 0.7f));
+            add("slam", Shot(1.4f, 1.6f, ++seed, m =>         // a great arm landing: a low, warm thud under the splash
+            {
+                Inst.Taiko(m, 0, 0.9f, new Bus(0.85f, 0f, 0.5f));
+                Inst.Pad(m, 0, 0.8f, 31, 0.45f, new Bus(0.9f, 0f, 0.3f), Inst.SubBass);
+                Splash(m, 0.02, 0.9f, new Bus(0.7f, 0f, 0.4f));
+            }, 0.8f));
+            add("eye_open", Shot(2.6f, 2.4f, ++seed, m =>     // the eye opening: a deep exhale and a low glass tone
+            {
+                NoiseShape(m, 0, 2.2f, 380f, 170f, 0.5f, 1, 0.5f, 1.4f, 0.5f, new Bus(0.85f, 0f, 0.6f));
+                Inst.Glide(m, 0.1, 2.3f, new[] { 46f, 52f, 49f }, 0.4f, new Bus(0.85f, 0f, 0.5f), new[] { 1f, 0.5f, 0.3f, 0.15f }, 0f, 0f, 400f, 0.6f, 1.2f, 0.06f);
+                Inst.Glass(m, 0.6, 63, 0.18f, new Bus(0.8f, 0f, 0.8f, 0.3f));
+            }, 0.75f));
             add("game_over", Shot(4f, 4f, ++seed, m =>
             {
                 m.EchoTime = 0.4f;
@@ -310,7 +359,6 @@ namespace StarlitTides
                 foreach (int c in new[] { 85, 88, 93 }) Inst.Glass(m, 0.55, c, 0.35f, new Bus(0.85f, m.Range(-0.4f, 0.4f), 0.6f, 0.25f));
                 for (int i = 0; i < 12; i++) Inst.Sparkle(m, 0.6 + m.Range(0f, 1.6f), m.Rng.Next(88, 103), 0.2f, new Bus(0.6f, m.Range(-0.8f, 0.8f), 0.7f, 0.3f));
             }));
-            return d;
         }
 
         // ================================================================== shared loops
@@ -338,8 +386,8 @@ namespace StarlitTides
                     if (side == 0) m.PutStereo(i, v, 0f, 1f, 0f); else m.PutStereo(i, 0f, v, 1f, 0f);
                 }
             }
-            for (float t = 0.3f; t < m.Seconds - 0.3f; t += m.Range(0.8f, 1.8f)) Lap(m, t, m.Range(0.12f, 0.3f));
-            return Synth.Peak(m.Finish(), 0.7f);
+            for (float t = 0.3f; t < m.Seconds - 0.6f; t += m.Range(2f, 4.5f)) Lap(m, t, m.Range(0.1f, 0.22f));
+            return Loudness.Loop(m.Finish());
         }
 
         public static float[] Wind()
@@ -358,7 +406,7 @@ namespace StarlitTides
                     if (side == 0) m.PutStereo(i, v, 0f, 1f, 0f); else m.PutStereo(i, 0f, v, 1f, 0f);
                 }
             }
-            return Synth.Peak(m.Finish(), 0.7f);
+            return Loudness.Loop(m.Finish());
         }
 
         public static float[] Rain()
@@ -381,12 +429,14 @@ namespace StarlitTides
                 Inst.Bubble(m, m.Range(0f, m.Seconds), m.Range(1500f, 4500f), m.Range(0.03f, 0.1f), new Bus(0.8f, m.Range(-0.9f, 0.9f), 0.15f), m.Range(0.004f, 0.012f), 0.3f);
             for (int i = 0; i < 300; i++)
                 NoiseShape(m, m.Range(0f, m.Seconds), 0.06f, 1500f, 1200f, 1f, 0, 0.001f, 0.01f, m.Range(0.05f, 0.15f), new Bus(0.8f, m.Range(-0.9f, 0.9f), 0.15f));
-            return Synth.Peak(m.Finish(), 0.7f);
+            return Loudness.Loop(m.Finish());
         }
 
-        /// <summary>Water past the hull: a gurgling wash with bubbles and small slaps.</summary>
+        /// <summary>Water past the hull: a gurgling wash, a fizz of spray and the odd soft slosh.</summary>
         public static float[] BoatWater()
         {
+            // No pitched bubbles here: a hundred of them looping every 16 s came across as a ball bouncing
+            // the whole run. The hull's sound is all noise: a wash, a low rumble and a fizz that breathe.
             Mix m = new Mix(16f, 1.5f, true, 7401);
             m.Room = 0.4f;
             int L = m.Length;
@@ -396,16 +446,15 @@ namespace StarlitTides
                 float[] e2 = LoopEnv(m.Rng, L, new[] { 3, 4 }, 0.3f, 1f);
                 float[] gurgle = Circular(L, 7410 + side, (x, st) => st.Band(x, 500f, 1.1f));
                 float[] low = Circular(L, 7420 + side, (x, st) => st.Lp2(x, 250f));
+                float[] fizz = Circular(L, 7430 + side, (x, st) => st.Lp(st.High(x, 1800f), 6000f));
                 for (int i = 0; i < L; i++)
                 {
-                    float v = gurgle[i] * e1[i] * 1.2f + low[i] * e2[i] * 1.4f;
+                    float v = gurgle[i] * e1[i] * 1.2f + low[i] * e2[i] * 1.4f + fizz[i] * e1[(i + L / 3) % L] * 0.12f;
                     if (side == 0) m.PutStereo(i, v, 0f, 1f, 0.05f); else m.PutStereo(i, 0f, v, 1f, 0.05f);
                 }
             }
-            for (int i = 0; i < 120; i++)
-                Inst.Bubble(m, m.Range(0f, m.Seconds), m.Range(300f, 900f), m.Range(0.05f, 0.12f), new Bus(0.7f, m.Range(-0.6f, 0.6f), 0.15f), m.Range(0.02f, 0.05f));
-            for (float t = 0.5f; t < m.Seconds - 0.3f; t += m.Range(1f, 2.2f)) Lap(m, t, m.Range(0.15f, 0.3f));
-            return Synth.Peak(m.Finish(), 0.7f);
+            for (float t = 0.5f; t < m.Seconds - 0.6f; t += m.Range(2.5f, 5f)) Lap(m, t, m.Range(0.1f, 0.2f));
+            return Loudness.Loop(m.Finish());
         }
 
         // ================================================================== zone ambience
@@ -415,21 +464,22 @@ namespace StarlitTides
         {
             Mix m = new Mix(24f, 4f, true, 7600 + zone);
             int L = m.Length;
-            switch (Math.Max(0, Math.Min(5, zone)))
+            switch (Math.Max(0, Math.Min(MusicComposer.ZoneCount - 1, zone)))
             {
-                case 0:   // Lantern Bay: creaking moorings, knocks on the pier, a buoy bell, water at the stones
+                case 0:   // Lantern Bay: creaking moorings, knocks on the pier, water at the stones
+                    // (no bell here: two long temple bells overlapped round the loop into a hum that never stopped)
                     m.Room = 0.75f;
+                    AddLoopNoise(m, 7640, 0.7f, (x, st) => st.Lp2(x, 450f), LoopEnv(m.Rng, L, new[] { 2, 3 }, 0.3f, 1.2f));   // the harbour water, softly
                     for (int i = 0; i < 3; i++) Creak(m, m.Range(1f, 22f), 0.05f);
                     for (int i = 0; i < 4; i++)
                         Inst.Modal(m, m.Range(0f, 23f), Inst.Midi(m.Range(115f, 145f)), 0.15f, new Bus(0.7f, m.Range(-0.6f, 0.6f), 0.3f), new[] { 1f, 2.3f }, new[] { 1f, 0.4f }, new[] { 0.12f, 0.05f }, 1f, 0.05f);
-                    Inst.TempleBell(m, 5, 62, 0.1f, new Bus(0.8f, -0.5f, 0.9f));
-                    Inst.TempleBell(m, 17, 62, 0.07f, new Bus(0.8f, -0.5f, 0.9f));
                     for (int i = 0; i < 10; i++) Lap(m, m.Range(0f, 23.5f), m.Range(0.1f, 0.25f));
                     break;
                 case 1:   // Glow Reef: snapping-shrimp crackle, bubble streams, a low hum of the reef
                     m.Room = 0.7f;
-                    for (int i = 0; i < 220; i++)
-                        NoiseShape(m, m.Range(0f, 23.9f), 0.012f, 2600f, 2600f, 1f, 0, 0.001f, 0.002f, m.Range(0.04f, 0.12f), new Bus(0.7f, m.Range(-0.9f, 0.9f), 0.15f));
+                    // The shrimp: soft, rounded ticks well back in the space (sharp, dry ones read as a glitch in the audio).
+                    for (int i = 0; i < 140; i++)
+                        NoiseShape(m, m.Range(0f, 23.9f), 0.014f, 2000f, 1800f, 1.2f, 0, 0.0015f, 0.004f, m.Range(0.015f, 0.05f), new Bus(0.6f, m.Range(-0.9f, 0.9f), 0.45f));
                     for (int s = 0; s < 6; s++)
                     {
                         double t0 = m.Range(0f, 21f); int count = m.Rng.Next(8, 20); float pan = m.Range(-0.7f, 0.7f);
@@ -437,11 +487,10 @@ namespace StarlitTides
                     }
                     AddLoopNoise(m, 7650, 0.5f, (x, st) => st.Lp2(x, 150f), LoopEnv(m.Rng, L, new[] { 1, 2 }, 0.6f, 1f));
                     break;
-                case 2:   // Sunset Channel: a warm breeze, water, a dolphin far away
+                case 2:   // Sunset Channel: a warm breeze, water
                     m.Room = 0.7f;
                     AddLoopNoise(m, 7660, 0.9f, (x, st) => st.Lp2(x, 600f), LoopEnv(m.Rng, L, new[] { 2, 3, 5 }, 0.2f, 1.3f));
                     for (int i = 0; i < 14; i++) Lap(m, m.Range(0f, 23.5f), m.Range(0.1f, 0.22f));
-                    Inst.Glide(m, 12, 0.35f, new[] { 3000f, 4500f, 3800f }, 0.03f, new Bus(0.6f, 0.6f, 0.85f), new[] { 1f, 0.1f }, 0f, 0f, 0f, 0.05f, 0.1f);
                     break;
                 case 3:   // Orca Strait: an icy whistle of wind, ice tinkling, a far creak of ice
                     m.Room = 0.9f; m.Damp = 0.25f;
@@ -464,6 +513,24 @@ namespace StarlitTides
                     m.Room = 0.7f;
                     AddLoopNoise(m, 7680, 2.4f, (x, st) => st.Lp2(x, 90f), LoopEnv(m.Rng, L, new[] { 2, 3, 5 }, 0.3f, 1f));
                     for (int i = 0; i < 5; i++) Creak(m, m.Range(0.5f, 22.5f), 0.06f);
+                    break;
+                case 5: goto default;
+                case 6:   // Kraken Hollow: groans of the deep, bubble streams, suckers popping far off, a slow swell
+                    m.Room = 0.9f; m.Damp = 0.3f;
+                    AddLoopNoise(m, 7690, 1.6f, (x, st) => st.Lp2(x, 120f), LoopEnv(m.Rng, L, new[] { 1, 2 }, 0.25f, 1.4f));
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float g = m.Range(38f, 52f);
+                        Inst.Glide(m, m.Range(0.5f, 19f), m.Range(3f, 4.5f), new[] { g, g * 0.85f, g * 0.92f, g * 0.78f }, 0.07f,
+                                   new Bus(0.75f, m.Range(-0.6f, 0.6f), 0.75f), new[] { 1f, 0.6f, 0.45f, 0.3f, 0.2f }, 0f, 0f, 320f, 0.8f, 1.4f, 0.9f);
+                    }
+                    for (int s = 0; s < 4; s++)
+                    {
+                        double t0 = m.Range(0f, 21f); int count = m.Rng.Next(6, 14); float pan = m.Range(-0.7f, 0.7f);
+                        for (int k = 0; k < count; k++) Inst.Bubble(m, t0 + k * m.Range(0.1f, 0.24f), m.Range(300f, 520f) * (1f + k * 0.03f), m.Range(0.05f, 0.12f), new Bus(0.7f, pan, 0.5f), m.Range(0.03f, 0.06f));
+                    }
+                    for (int i = 0; i < 12; i++)
+                        Inst.Bubble(m, m.Range(0f, 23.5f), m.Range(900f, 1400f), m.Range(0.02f, 0.045f), new Bus(0.6f, m.Range(-0.9f, 0.9f), 0.75f), 0.012f, 2.2f);
                     break;
                 default:  // Aurora Deep: a shimmer of high tones breathing in and out, crystal crackle, a low hum
                     m.Room = 0.92f; m.Damp = 0.2f;
@@ -495,25 +562,44 @@ namespace StarlitTides
                     for (int i = 0; i < 40; i++) Inst.Sparkle(m, m.Range(0f, 23.5f), m.Range(86f, 95f), m.Range(0.02f, 0.04f), new Bus(0.7f, m.Range(-0.9f, 0.9f), 0.6f));
                     break;
             }
-            return Synth.Peak(m.Finish(), 0.6f);
+            return Loudness.Loop(m.Finish());
         }
 
         // ================================================================== building blocks
 
-        static float[] Shot(float seconds, float tail, int seed, Action<Mix> draw, float peak = 0.9f, float room = 0.7f)
+        // A one-shot. Effects play over music that already has its own reverb, so they stay close and short:
+        // the tail is capped at half the body (0.2 to 1 s), the room is small, and everything after
+        // the first fifth of the tail fades out on a curve instead of ringing on. The tone is left open
+        // (no 6 kHz blanket) so the attack of each sound is heard first: that is what makes it read.
+        static float[] Shot(float seconds, float tail, int seed, Action<Mix> draw, float peak = 0.9f, float room = 0.5f)
         {
+            tail = Math.Min(tail, Math.Min(1f, Math.Max(0.2f, seconds * 0.5f)));
             Mix m = new Mix(seconds, tail, false, seed);
-            m.Room = room;
-            m.Warmth = 6000f;
+            m.Room = Math.Min(room, 0.7f) * 0.6f;
+            m.Damp = 0.6f;
+            m.PreDelay = 0.012f;
+            m.Warmth = 10500f;
+            m.EchoFeedback = 0.22f;
             draw(m);
-            return Trim(Synth.Peak(m.Finish(), peak));
+            float[] o = m.Finish();
+            int fadeFrom = m.Length + (int)(tail * 0.2f * Rate), end = m.Frames;
+            for (int i = fadeFrom; i < end; i++)
+            {
+                float x = 1f - (i - fadeFrom) / (float)Math.Max(1, end - fadeFrom);
+                float g = x * x * x;
+                o[i * 2] *= g; o[i * 2 + 1] *= g;
+            }
+            return Trim(Loudness.Clip(o));   // 'peak' is unused: the AudioManager's mix table sets each level
         }
 
-        /// <summary>Cuts trailing near-silence (with a short fade).</summary>
+        /// <summary>Cuts trailing near-silence (60 dB under the peak), with a short fade.</summary>
         static float[] Trim(float[] s)
         {
+            float peak = 1e-6f;
+            for (int i = 0; i < s.Length; i++) peak = Math.Max(peak, Math.Abs(s[i]));
+            float floor = Math.Max(0.0003f, peak * 0.001f);
             int last = s.Length - 1;
-            while (last > 0 && Math.Abs(s[last]) < 0.0006f) last--;
+            while (last > 0 && Math.Abs(s[last]) < floor) last--;
             int frames = Math.Min(s.Length / 2, last / 2 + (int)(0.05f * Rate));
             float[] o = new float[frames * 2];
             Array.Copy(s, o, o.Length);
@@ -561,29 +647,34 @@ namespace StarlitTides
             }
         }
 
-        /// <summary>A splash: the impact, the washing body, a low whump, rising bubbles, then droplets.</summary>
+        /// <summary>A splash: the impact, the washing body, a low whump, a few bubbles, then droplets.</summary>
         public static void Splash(Mix m, double t, float size, Bus b)
         {
             NoiseShape(m, t, 0.25f, 1100f + 1400f * size, 800f, 0.7f, 1, 0.004f, 0.03f + 0.06f * size, 0.6f, b);
             NoiseShape(m, t + 0.005, 0.4f + 1.2f * size, 1600f, 500f, 0.9f, 0, 0.008f, 0.18f + 0.5f * size, 0.75f, b);
             if (size > 0.4f) Inst.Drum(m, t, Math.Min(1f, 0.7f * size), b, 55f, 30f, 0.04f, 0.18f + 0.15f * size, 300f, 0.02f, 0.3f, 1f);
-            int bubbles = 5 + (int)(30 * size);
+            // A few bubbles, low and nearly flat in pitch, under the wash. (Loud, steeply rising ones were
+            // "bloop-boing" toy sounds, and a porpoising pod strung them into a ball bouncing all run.)
+            int bubbles = 3 + (int)(10 * size);
             for (int i = 0; i < bubbles; i++)
             {
                 double bt = t + 0.02 + Math.Pow(m.Rng.NextDouble(), 1.8) * (0.25 + 0.6 * size);
-                Inst.Bubble(m, bt, m.Range(500f, 2400f) / (0.6f + 0.6f * size), m.Range(0.1f, 0.22f), b.With(1f, m.Range(-0.5f, 0.5f)), m.Range(0.02f, 0.05f));
+                Inst.Bubble(m, bt, m.Range(400f, 1400f) / (0.6f + 0.6f * size), m.Range(0.025f, 0.06f), b.With(1f, m.Range(-0.5f, 0.5f)), m.Range(0.015f, 0.035f), 0.3f);
             }
+            // Droplets falling back: tiny ticks of water, not tones.
             int drops = 4 + (int)(18 * size);
             for (int i = 0; i < drops; i++)
-                Inst.Bubble(m, t + 0.12 + m.Range(0f, 0.4f + 0.8f * size), m.Range(1100f, 2800f), m.Range(0.03f, 0.08f), b.With(1f, m.Range(-0.7f, 0.7f)), m.Range(0.01f, 0.025f), 0.6f);
+                NoiseShape(m, t + 0.12 + m.Range(0f, 0.4f + 0.8f * size), 0.02f, m.Range(2200f, 4200f), 1800f, 1.4f, 0, 0.001f, 0.005f, m.Range(0.05f, 0.14f), b.With(1f, m.Range(-0.7f, 0.7f)));
         }
 
-        /// <summary>A small lap of water against a hull or stone.</summary>
+        /// <summary>A small lap of water against a hull or stone: a soft slosh that swells and drains away
+        /// (no pitched bubbles and no hard attack: repeated, those read as a ball bouncing).</summary>
         static void Lap(Mix m, double t, float vel)
         {
-            Bus b = new Bus(0.8f, m.Range(-0.6f, 0.6f), 0.15f);
-            NoiseShape(m, t, 0.3f, 700f, 400f, 1.2f, 0, 0.01f, 0.06f, vel, b);
-            for (int k = 0; k < 2; k++) Inst.Bubble(m, t + 0.03 + k * 0.05, m.Range(500f, 900f), vel * 0.5f, b, 0.03f);
+            Bus b = new Bus(0.8f, m.Range(-0.6f, 0.6f), 0.2f);
+            float f = m.Range(500f, 750f);
+            NoiseShape(m, t, 0.45f, f, f * 0.55f, 0.8f, 0, m.Range(0.05f, 0.09f), 0.12f, vel, b);
+            NoiseShape(m, t + 0.04, 0.5f, 1800f, 900f, 0.7f, 0, 0.08f, 0.14f, vel * 0.3f, b);   // the wash running back off
         }
 
         /// <summary>Wood or rope under strain: a rasping tone through a formant.</summary>
@@ -634,6 +725,7 @@ namespace StarlitTides
             int n = m.Length;
             float[] bump = new float[n];
             int count = 14;
+            int fadeAt = n - (int)(0.8f * Rate);   // the rumble dies away before the body ends (the hall carries on)
             for (int i = 0; i < count; i++)
             {
                 int start = (int)(m.Range(0.05f, 3.5f) * Rate);
@@ -644,7 +736,7 @@ namespace StarlitTides
                 {
                     int r = k - start;
                     float e = r < att ? a * Synth.Smooth(r / (float)att) : (amp *= dk);
-                    bump[k] += e;
+                    bump[k] += e * (k > fadeAt ? Synth.Smooth((n - k) / (float)(n - fadeAt)) : 1f);
                     if (r > att && amp < 0.001f) break;
                 }
             }
@@ -661,7 +753,7 @@ namespace StarlitTides
                     if (side == 0) m.PutStereo(i, v, 0f, 1f, 0.3f); else m.PutStereo(i, 0f, v, 1f, 0.3f);
                 }
             }
-            return Trim(Synth.Peak(m.Finish(), 0.9f));
+            return Trim(Loudness.Clip(m.Finish()));
         }
 
         // ------------------------------------------------------------------ seamless noise

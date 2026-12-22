@@ -7,14 +7,17 @@
 //
 // Rarities: Firefly Lure is Common, Wisp Orbit and Starcall Uncommon, Lantern
 // Flare and Bubble Shield Rare, Moonbeam and Glow Trail Legendary. Stunning abilities recharge
-// slowly on purpose (20 s for the weakest up to 40 s for Whale Song at rank 1):
-// they are a safety net, dodging is the main defence. The newer abilities live in Abilities.New.cs.
+// slowly on purpose (16-36 s at rank 1):
+// they are a safety net, dodging is the main defence. A stun costs a creature one attack
+// however long it lasts, so what makes an ability strong is how many hunters it catches a minute: each
+// rarity should stop clearly more than the one below. They wait for creatures that still have an
+// attack to make (Obstacle.IsHostile) and never fire at one that is only passing. The newer abilities live in Abilities.New.cs.
 //
-//   Lantern Flare -> Supernova       15 m nova, 2.2 s stun, gives back 10% light
+//   Lantern Flare -> Supernova       three 18 m flares, 2.2 s stun, gives back 10% light
 //   Wisp Orbit    -> Constellation   six wisps joined by stunning threads of light
-//   Starcall      -> Meteor Shower   two stars, faster; during Starburst stars rain
+//   Starcall      -> Meteor Shower   four stars, twice as often; during Starburst stars rain
 //   Bubble Shield -> Nautilus Shell  two charges; a block bursts into a flare
-//   Moonbeam      -> Full Moon       two wider beams sweep in from both sides
+//   Moonbeam      -> Full Moon       two wider beams sweep in from both sides and back
 //   Glow Trail    -> Comet Tail      a constant plankton wake; bigger, longer dash trails
 
 using System.Collections.Generic;
@@ -59,6 +62,16 @@ namespace StarlitTides
         /// <summary>The value for the current rank.</summary>
         protected float R(params float[] perRank) { return perRank[Mathf.Clamp(Rank - 1, 0, perRank.Length - 1)]; }
 
+        /// <summary>A burst that catches everything in 'radius' waits for a crowd; once it has been ready for a
+        /// few seconds, one attacker is enough.</summary>
+        protected bool WorthFiring(Vector3 centre, float radius, int crowd)
+        {
+            if (wait > 0f) return false;
+            int attacking;
+            int hostile = AbilitySystem.CountHostile(centre, radius, out attacking);
+            return hostile >= crowd || (attacking > 0 && wait < -3f);
+        }
+
         protected static float EaseOut(float t) { t = Mathf.Clamp01(t); return 1f - (1f - t) * (1f - t); }
 
         /// <summary>How fast cooldowns run (Blood Moon).</summary>
@@ -81,20 +94,33 @@ namespace StarlitTides
         GameObject burst;
         Material mat;
         Light light;
-        float burstT = -1f;
+        float burstT = -1f, pulseTimer;
+        int pulsesLeft;
+        bool fed;
+        const float PulseGap = 1.4f;
 
-        float Radius { get { return Evolved ? 15f : R(5f, 5.5f, 6f, 6.5f, 7.5f); } }
+        float Radius { get { return Evolved ? 18f : R(7.5f, 8f, 8.5f, 9.25f, 10f); } }
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(28f, 26.5f, 25f, 23.5f, 22f);
+            cooldown = R(28f, 26f, 24f, 22f, 20f);
             Vector3 p = boat.transform.position;
             if (playing) wait -= dt * Haste;
-            // Supernova reaches far, but only spends itself early on a creature that is attacking.
-            bool reason = Evolved
-                ? AbilitySystem.AnyCreatureWithin(p, 4f) || AbilitySystem.NearestCreature(p, Radius, true) != null
-                : AbilitySystem.AnyCreatureWithin(p, Radius);
-            if (playing && wait <= 0f && reason) Fire(p);
+            if (playing && WorthFiring(p, Radius, 2))
+            {
+                wait = cooldown;
+                LastFired = Time.time;
+                pulsesLeft = Mathf.RoundToInt(R(2f, 2f, 2f, 3f, 3f));
+                pulseTimer = 0f;
+                fed = false;
+            }
+            // It flares a few times, a beat apart: a pod strikes one after another, and the later ones still meet the light.
+            if (playing && pulsesLeft > 0 && (pulseTimer -= dt) <= 0f)
+            {
+                pulseTimer = PulseGap;
+                pulsesLeft--;
+                Fire(p);
+            }
 
             if (burstT >= 0f)
             {
@@ -110,8 +136,6 @@ namespace StarlitTides
 
         void Fire(Vector3 p)
         {
-            wait = cooldown;
-            LastFired = Time.time;
             int stunned = AbilitySystem.StunAround(p, Radius, Evolved ? 2.2f : R(1.1f, 1.2f, 1.3f, 1.45f, 1.6f));
             if (burst == null)
             {
@@ -124,8 +148,8 @@ namespace StarlitTides
             {
                 // Supernova: the whole sea flashes, and the burst feeds the lantern.
                 GameManager game = GameManager.Instance;
-                if (stunned > 0 && game != null && game.lightMeter != null) game.lightMeter.Add(0.1f);
-                if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.3f, 0.45f);
+                if (!fed && stunned > 0 && game != null && game.lightMeter != null) { fed = true; game.lightMeter.Add(0.1f); }
+                if (pulsesLeft == 2 && HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.3f, 0.45f);
             }
             light.range = Radius * 2.2f;
             burst.SetActive(true);
@@ -147,6 +171,7 @@ namespace StarlitTides
         {
             if (burst != null) burst.SetActive(false);
             burstT = -1f;
+            pulsesLeft = 0;
         }
     }
 
@@ -177,7 +202,7 @@ namespace StarlitTides
         Material threadMat;
         float angle;
 
-        int Count { get { return Evolved ? 6 : Mathf.RoundToInt(R(2f, 2f, 3f, 3f, 4f)); } }
+        int Count { get { return Evolved ? 6 : Mathf.RoundToInt(R(2f, 2f, 2f, 3f, 3f)); } }
 
         public override float Ready01
         {
@@ -193,7 +218,7 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = Evolved ? 12f : R(20f, 19f, 18f, 17f, 16f);
+            cooldown = Evolved ? 9f : R(20f, 19f, 18f, 17f, 16f);
             int count = Count;
             while (wisps.Count < count)
             {
@@ -369,6 +394,7 @@ namespace StarlitTides
         Light light;
         float sweepT = -1f;
         float dir = 1f;
+        int passesLeft;
         float rippleTimer;
         readonly HashSet<Obstacle> hit = new HashSet<Obstacle>();
         readonly List<Obstacle> targets = new List<Obstacle>();
@@ -380,7 +406,7 @@ namespace StarlitTides
             cooldown = R(35f, 33f, 31f, 29f, 27f);
             Vector3 b = boat.transform.position;
             if (playing && sweepT < 0f) wait -= dt * Haste;
-            if (playing && sweepT < 0f && wait <= 0f && CreatureAhead(b)) Begin();
+            if (playing && sweepT < 0f && wait <= 0f && HuntersAhead(b)) Begin();
             if (sweepT < 0f) return;
 
             if (playing) sweepT += dt / Duration;
@@ -432,7 +458,15 @@ namespace StarlitTides
                     AbilitySystem.Ripple(c + new Vector3(0f, 0f, Random.Range(-Depth, Depth) * 0.7f), Width * 1.2f, 1.2f, 0.5f);
                 }
             }
-            if (sweepT >= 1f) Hide();
+            if (sweepT >= 1f && passesLeft > 0)
+            {
+                // Back the way it came, for whatever swam in behind it.
+                passesLeft--;
+                sweepT = 0f;
+                dir = -dir;
+                hit.Clear();
+            }
+            else if (sweepT >= 1f) Hide();
         }
 
         void Emit(Vector3 c, float fade)
@@ -479,17 +513,21 @@ namespace StarlitTides
             return dx * dx + dz * dz <= 1f;
         }
 
-        static bool CreatureAhead(Vector3 b)
+        // Two creatures where the beam will pass, or one attacking once the beam has been ready a while.
+        bool HuntersAhead(Vector3 b)
         {
             float half = PlayArea.ObstacleHalfWidth + 2f;
+            int hostile = 0, attacking = 0;
             foreach (DriftingObject thing in DriftingObject.Active)
             {
                 Obstacle o = thing as Obstacle;
-                if (o == null || !o.Stunnable) continue;
+                if (o == null || !o.Stunnable || !o.IsHostile) continue;
                 Vector3 p = o.transform.position;
-                if (p.z > b.z - 3f && p.z < b.z + 18f && Mathf.Abs(p.x) < half) return true;
+                if (p.z < b.z || p.z > b.z + Ahead + Depth || Mathf.Abs(p.x) > half) continue;
+                hostile++;
+                if (o.IsThreatening) attacking++;
             }
-            return false;
+            return hostile >= 2 || (attacking > 0 && wait < -3f);
         }
 
         Material Mat(Color color, float core, float rim, float edge, float beam, float shimmer)
@@ -532,6 +570,7 @@ namespace StarlitTides
             wait = cooldown;
             LastFired = Time.time;
             dir = -dir;
+            passesLeft = Rank >= 3 ? 1 : 0;
             hit.Clear();
             sweepT = 0f;
             if (rig == null)
@@ -576,11 +615,13 @@ namespace StarlitTides
         public override string Id { get { return "starcall"; } }
 
         static readonly Color StarColor = new Color(1f, 0.92f, 0.6f);
+        const float Range = 32f;
+        readonly List<Obstacle> targets = new List<Obstacle>();
         float meteorTimer;
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(24f, 23f, 22f, 21f, 20f) * (Evolved ? 0.7f : 1f);
+            cooldown = R(24f, 23f, 22f, 21f, 20f) * (Evolved ? 0.5f : 1f);
             if (!playing) return;
 
             // Meteor Shower: during Starburst, stars rain on every creature in sight.
@@ -590,42 +631,24 @@ namespace StarlitTides
                 if (meteorTimer <= 0f)
                 {
                     meteorTimer = 0.6f;
-                    var near = new List<Obstacle>();
-                    foreach (DriftingObject thing in DriftingObject.Active)
-                    {
-                        Obstacle o = thing as Obstacle;
-                        if (o != null && o.Stunnable && Vector3.Distance(o.transform.position, boat.transform.position) < 35f) near.Add(o);
-                    }
-                    if (near.Count > 0) { Launch(near[Random.Range(0, near.Count)]); LastFired = Time.time; }
+                    if (AbilitySystem.Targets(boat.transform.position, Range, targets).Count > 0) { Launch(targets[0]); LastFired = Time.time; }
                 }
             }
 
             wait -= dt * Haste;
             if (wait > 0f) return;
-            Vector3 b = boat.transform.position;
-            Obstacle target = AbilitySystem.NearestCreature(b, 30f, true);
-            if (target == null && wait < -2f) target = AbilitySystem.NearestCreature(b, 30f);
-            if (target == null) return;
+            // The attackers come first in the list; with nobody attacking it waits a moment before taking the nearest.
+            AbilitySystem.Targets(boat.transform.position, Range, targets);
+            if (targets.Count == 0 || (!targets[0].IsThreatening && wait > -2f)) return;
             wait = cooldown;
             LastFired = Time.time;
-            Launch(target);
-            if (Rank >= 5 || Evolved)
-            {
-                // A second star for a second creature, if there is one.
-                Obstacle second = null; float best = 30f;
-                foreach (DriftingObject thing in DriftingObject.Active)
-                {
-                    Obstacle o = thing as Obstacle;
-                    if (o == null || !o.Stunnable || o == target) continue;
-                    float d = Vector3.Distance(o.transform.position, b);
-                    if (d < best) { best = d; second = o; }
-                }
-                if (second != null) Launch(second);
-            }
+            int stars = Evolved ? 4 : Rank >= 5 ? 2 : 1;   // each on a creature of its own
+            for (int i = 0; i < stars && i < targets.Count; i++) Launch(targets[i]);
         }
 
         void Launch(Obstacle target)
         {
+            AbilitySystem.Claim(target, 1f);
             Vector3 to = target.transform.position; to.y = AbilitySystem.WaterHeight(to);
             GameObject prefab = PowerUpManager.Instance != null ? PowerUpManager.Instance.shootingStarPrefab : null;
             ShootingStar star = null;
@@ -668,8 +691,9 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Glow Trail
-    // A dash leaves a trail of glowing plankton behind the boat (at most once per
-    // 25 s cooldown). It lingers where you were, so a creature striking at your old spot runs into it.
+    // A dash with a hunter about leaves a wall of glowing plankton where the boat was (then it
+    // recharges; a dash in empty water costs nothing). It keeps level with the boat instead of
+    // drifting off with the tide, so a creature striking at your old spot runs into it.
     public class GlowTrail : Ability
     {
         public GlowTrail(AbilitySystem s) : base(s) { }
@@ -682,7 +706,7 @@ namespace StarlitTides
             public GameObject go;
             public Material mat;
             public Vector3 pos;
-            public float age = 99f;
+            public float age = 99f, life, drift;
             public readonly HashSet<Obstacle> hit = new HashSet<Obstacle>();
         }
 
@@ -691,7 +715,8 @@ namespace StarlitTides
 
         public override void OnDash(BoatController boat)
         {
-            if (wait > 0f) return;   // its own cooldown, separate from the dash
+            int attacking;
+            if (wait > 0f || AbilitySystem.CountHostile(boat.transform.position, 26f, out attacking) == 0) return;
             wait = cooldown;
             dropUntil = Time.time + boat.dashDuration + 0.25f;
             nextDrop = 0f;
@@ -700,39 +725,38 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = 25f;
+            cooldown = R(16f, 14.5f, 13f, 11.5f, 10f);
             if (playing) wait -= dt * Haste;
-            float life = Evolved ? 6f : R(3.5f, 4f, 4.5f, 5f, 5.5f);
-            float radius = R(1.9f, 2.05f, 2.25f, 2.4f, 2.75f) * (Evolved ? 1.5f : 1f);
-            float stun = R(1f, 1.1f, 1.2f, 1.35f, 1.5f);
+            float life = Evolved ? 9f : R(6f, 6.5f, 7f, 7.5f, 8f);
+            float radius = R(2.8f, 3f, 3.2f, 3.4f, 3.6f) * (Evolved ? 1.2f : 1f);
+            float stun = R(1.5f, 1.65f, 1.8f, 1.95f, 2.1f);
 
             if (playing && Time.time < dropUntil && Time.time >= nextDrop)
             {
                 nextDrop = Time.time + 0.07f;
-                Drop(boat.transform.position);
+                Drop(boat.transform.position, life, 0f);
             }
-            // Comet Tail: the boat always leaves a little plankton behind it.
+            // Comet Tail: the boat always leaves a little plankton, which falls slowly behind it.
             if (Evolved && playing && Time.time >= nextWake)
             {
                 nextWake = Time.time + 0.5f;
-                Drop(boat.transform.position - Vector3.forward * 1.2f);
+                Drop(boat.transform.position - Vector3.forward * 1.2f, 6f, 0.15f * AbilityHelp.Tide);
             }
 
-            float tide = OceanController.Instance != null ? OceanController.Instance.tideSpeed : 8f;
             foreach (Mote m in motes)
             {
-                if (m.age >= life) { if (m.go.activeSelf) m.go.SetActive(false); continue; }
-                if (playing) { m.age += dt; m.pos.z -= tide * 0.15f * dt; }
+                if (m.age >= m.life) { if (m.go.activeSelf) m.go.SetActive(false); continue; }
+                if (playing) { m.age += dt; m.pos.z -= m.drift * dt; }
                 float pulse = 1f + 0.15f * Mathf.Sin(Time.time * 6f + m.pos.x);
                 m.go.transform.position = new Vector3(m.pos.x, AbilitySystem.WaterHeight(m.pos) + 0.25f, m.pos.z);
                 m.go.transform.localScale = Vector3.one * (Evolved ? 0.65f : 0.45f) * pulse;
-                float fade = 1f - Mathf.Clamp01((m.age - (life - 0.6f)) / 0.6f);
+                float fade = 1f - Mathf.Clamp01((m.age - (m.life - 0.6f)) / 0.6f);
                 m.mat.SetFloat(AbilitySystem.FadeId, fade * Mathf.Clamp01(m.age / 0.1f));
-                if (playing && m.age < life) AbilitySystem.StunAround(m.pos, radius, stun, m.hit);
+                if (playing && m.age < m.life) AbilitySystem.StunAround(m.pos, radius, stun, m.hit);
             }
         }
 
-        void Drop(Vector3 at)
+        void Drop(Vector3 at, float life, float drift)
         {
             Mote m = null;
             foreach (Mote candidate in motes) if (!candidate.go.activeSelf) { m = candidate; break; }
@@ -748,6 +772,8 @@ namespace StarlitTides
             }
             m.pos = new Vector3(at.x, 0f, at.z);
             m.age = 0f;
+            m.life = life;
+            m.drift = drift;
             m.hit.Clear();
             m.go.SetActive(true);
             AbilityFx.Shockwave(at, Evolved ? 1.8f : 1.3f, Plankton * 0.6f, 0.45f);
@@ -857,7 +883,7 @@ namespace StarlitTides
 
         public override bool TryBlock(Obstacle obstacle)
         {
-            if (charges <= 0) return false;
+            if (charges <= 0 || obstacle.lightDamage <= 0f) return false;   // a harmless bump doesn't pop it
             if (charges >= MaxCharges) wait = cooldown;   // start regrowing from now
             charges--;
             popT = 0f;

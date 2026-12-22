@@ -237,7 +237,10 @@ namespace StarlitTides
             {
                 school.nextLeap = t + Random.Range(5f, 14f);
                 int pick = school.first + Random.Range(0, school.count);
-                if (!fish[pick].airborne) Leap(pick, dir);
+                if (!fish[pick].airborne)
+                {
+                    Leap(pick, dir);   // decoration only: seen, never heard
+                }
             }
 
             float sea = SeaLevel;

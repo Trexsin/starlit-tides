@@ -1,4 +1,4 @@
-// VoyageDirector: a run is a journey out to sea through six zones.
+// VoyageDirector: a run is a journey out to sea through seven zones.
 //
 //   1 Lantern Bay     the bay at sunset, rocks and logs, friendly bow-riding dolphins
 //   2 Glow Reef       emerald glowing sea at dusk, moon-jelly blooms, sea turtles
@@ -6,7 +6,8 @@
 //   4 Orca Strait     night falls, icy sea under a clear moonlit sky, orca hunts and wave-washing
 //   5 Storm Reach     storm in the night, humpback bubble-net lunges, lion's mane jellies
 //   6 Aurora Deep     deep night under the aurora (its only zone), everything, mixed
-//   then Voyage 2, 3... (zones 2-6 again, faster each loop, all through the night)
+//   7 Kraken Hollow   the moon sinks into ink-dark water, octopuses and the Kraken
+//   then Voyage 2, 3... (zones 2-7 again, faster each loop, all through the night)
 //
 // The sky keeps time: the intro's sunset carries straight into the run, and
 // the dusk deepens with every metre sailed (each zone's 'sunset' is the sky at
@@ -41,8 +42,8 @@
 // PacingDirector runs the beats (arrival, teach, activity, sea event, hunt,
 // swarm, approach) at distance marks; the arrival beat opens every zone after
 // the first (no new hazards) with a banner naming it.
-// After Lantern Bay the coast drifts away behind the boat and sinks below the
-// horizon, so the bay really is left behind. Everything resets on the menu.
+// From the moment the run starts the coast drifts away behind the boat and sinks
+// below the horizon (gone by the end of Lantern Bay), so the bay really is left behind. Everything resets on the menu.
 
 using System;
 using System.Collections.Generic;
@@ -53,7 +54,9 @@ namespace StarlitTides
     public enum EncounterKind
     {
         BowRiders, JellyBloom, LionsMane, TurtleSurfacing, DolphinPod, MantaGlide,
-        OrcaHunt, OrcaWaveWash, HumpbackLunge, GiantWhale
+        OrcaHunt, OrcaWaveWash, HumpbackLunge, GiantWhale,
+        // Kraken Hollow (appended: scenes store these by number)
+        Ringlets, DeepReacher, Inkjets, Mimics, Dumbos
     }
 
     [DefaultExecutionOrder(-40)]
@@ -157,7 +160,7 @@ namespace StarlitTides
         public float underParBonus = 500f;
 
         [Header("Coast departure")]
-        [Tooltip("Land objects (children of the environment root) that fall behind after the first zone.")]
+        [Tooltip("Land objects (children of the environment root) that fall behind once a run starts. Kept movable by Editor/CoastStaticFix.")]
         public string[] coastObjects = { "Terrain", "Village", "Pier", "Bridge", "Lighthouse", "Forest", "Mountains" };
         public string environmentRoot = "== STARLIT ENVIRONMENT ==";
         [Tooltip("The land sinks this many metres per metre it falls behind (it drops below the horizon).")]
@@ -192,8 +195,11 @@ namespace StarlitTides
             }
         }
         public bool Active { get { GameManager g = GameManager.Instance; return g != null && g.State == GameState.Playing; } }
-        /// <summary>0 at the start of a run, 1 at Aurora Deep, above 1 in later voyages.</summary>
-        public float Progress { get { return (Stage + ZoneProgress) / Mathf.Max(1f, zones.Length - 1f); } }
+        /// <summary>Zones sailed by Progress 1 (the start of Aurora Deep). Fixed, so adding a zone after it doesn't ease
+        /// the zones before it: Heat (Progress / 1.2) is full by the end of Aurora Deep and stays full in Kraken Hollow.</summary>
+        public const float ProgressSpan = 5f;
+        /// <summary>0 at the start of a run, 1 at the start of Aurora Deep, 1.2 at its end (1.4 after Kraken Hollow), more in later voyages.</summary>
+        public float Progress { get { return (Stage + ZoneProgress) / ProgressSpan; } }
 
         /// <summary>The zone's normal sea speed (no throttle or dash; cards included).</summary>
         public float NormalSpeed { get { return Mathf.Max(3f, TideSpeed * RunModifiers.TideMul); } }
@@ -251,6 +257,8 @@ namespace StarlitTides
             CalmZoneId = Shader.PropertyToID("_CalmZone");
         Material sea;
         Color[] seaOriginal;
+        /// <summary>Multiplies the sea's bioluminescence colours (KrakenForeshadow's slow heartbeat). 1 = as the zone says.</summary>
+        [System.NonSerialized] public float bioPulse = 1f;
         Vector4 calmZoneOriginal;
 
         // ---- coast ----
@@ -263,7 +271,18 @@ namespace StarlitTides
         void Awake()
         {
             Instance = this;
+            AddMissingZones();
             if (codeTuning) ApplyCodeTuning();
+        }
+
+        // Zones added in code after the scene was built (Kraken Hollow) are appended from DefaultZones(),
+        // look included, so a new zone needs no scene rebuild.
+        void AddMissingZones()
+        {
+            var list = new List<Zone>(zones);
+            foreach (Zone z in DefaultZones())
+                if (list.Find(x => x.name == z.name) == null) list.Add(z);
+            if (list.Count != zones.Length) zones = list.ToArray();
         }
 
         // Copies the gameplay numbers, the time of day (sunset, aurora, weather) and the subtitle from DefaultZones()
@@ -347,6 +366,10 @@ namespace StarlitTides
             lookFrom = lookTo = zones[0]; lookT = 1f;
             snapSunset = true;   // the run opens at the bay's sunset (where the intro left the sky)
             ResetCoast();
+            // The boat sets sail at once, so the bay (pier, village, lighthouse) starts falling
+            // behind right away. Held still, the pier just off the lane's left edge looked
+            // like it was sailing along with the boat.
+            coastLeaving = true;
             AnnounceZone();
         }
 
@@ -408,7 +431,7 @@ namespace StarlitTides
             ZoneIndex = next;
             if (lookTo != zones[ZoneIndex]) BeginLook(zones[ZoneIndex]);   // (normally already blending since transitionLead)
             ZoneTime = 0f; ZoneDistance = 0f;
-            if (Stage == 1) coastLeaving = true;   // leaving the bay
+            coastLeaving = true;   // (already set at the run's start; kept for debug jumps)
             AnnounceZone();
         }
 
@@ -417,13 +440,13 @@ namespace StarlitTides
         {
             float par = ParTime, time = ZoneTime;
             if (OnZoneCleared != null) OnZoneCleared(Current, time, par);
-            if (time > par) { Pearls.Earn(1); return; }
+            if (time > par) return;   // pearls are rare: only a zone under par finds one
             ZonesUnderPar++;
             float points = underParBonus * (1f + Mathf.Clamp01((par - time) / par) * 4f);
             if (ScoreManager.Instance != null) ScoreManager.Instance.AddBonus(points);
             if (HudView.Instance != null)
                 HudView.Instance.Popup("UNDER PAR  " + FormatTime(par - time) + "  <color=#FFD27A>+" + Mathf.RoundToInt(points) + "</color>");
-            Pearls.Earn(3);
+            Pearls.Earn(1);
         }
 
         /// <summary>"0:12" style.</summary>
@@ -443,6 +466,7 @@ namespace StarlitTides
         /// <summary>Jumps straight to a zone (testing and demos).</summary>
         public void DebugJumpToZone(int index)
         {
+            RunGuard.MarkPractice();
             index = Mathf.Clamp(index, 0, zones.Length - 1);
             Stage = index; ZoneIndex = index; HoldProgress = false;
             ZoneDistance = ZoneLength * 0.08f;   // past the arrival beat
@@ -455,6 +479,7 @@ namespace StarlitTides
         /// <summary>Moves to a few seconds (at normal speed) before the zone's end (testing).</summary>
         public void DebugSkipToEnd(float secondsBefore)
         {
+            RunGuard.MarkPractice();
             ZoneDistance = Mathf.Max(0f, ZoneLength - secondsBefore * NormalSpeed);
             ZoneTime = ZoneDistance / NormalSpeed;
         }
@@ -533,8 +558,8 @@ namespace StarlitTides
                 sea.SetColor(HorizonId, Color.Lerp(seaOriginal[2], Color.Lerp(a[2], b[2], t), w));
                 sea.SetColor(NearId, Color.Lerp(seaOriginal[3], Color.Lerp(a[3], b[3], t), w));
                 sea.SetColor(FoamId, Color.Lerp(seaOriginal[4], Color.Lerp(a[4], b[4], t), w));
-                sea.SetColor(BioId, Color.Lerp(seaOriginal[5], Color.Lerp(a[5], b[5], t), w));
-                sea.SetColor(Bio2Id, Color.Lerp(seaOriginal[6], Color.Lerp(a[6], b[6], t), w));
+                sea.SetColor(BioId, Color.Lerp(seaOriginal[5], Color.Lerp(a[5], b[5], t), w) * bioPulse);
+                sea.SetColor(Bio2Id, Color.Lerp(seaOriginal[6], Color.Lerp(a[6], b[6], t), w) * bioPulse);
             }
         }
 
@@ -610,7 +635,7 @@ namespace StarlitTides
 
         static EncounterWeight E(EncounterKind k, float w) { return new EncounterWeight(k, w); }
 
-        /// <summary>The six zones. Tuning notes are in docs/gameplay.md.</summary>
+        /// <summary>The seven zones. Tuning notes are in docs/gameplay.md.</summary>
         public static Zone[] DefaultZones()
         {
             return new[]
@@ -702,6 +727,27 @@ namespace StarlitTides
                     seaShallow = new Color(0.03f, 0.62f, 0.55f), seaDeep = new Color(0.01f, 0.04f, 0.1f), seaHorizon = new Color(0.2f, 0.12f, 0.4f),
                     seaNear = new Color(0.02f, 0.52f, 0.48f), seaFoam = new Color(0.8f, 1.15f, 1.0f),
                     seaBio = new Color(0.3f, 4.4f, 2.0f), seaBio2 = new Color(4.2f, 0.6f, 3.4f),
+                },
+                // The finale: the moon sinks, the water turns ink-dark and the light comes from the creatures themselves.
+                // Until its own creatures and scenery exist it borrows deep-sea encounters and Aurora Deep's scenery (set 5).
+                new Zone
+                {
+                    name = "Kraken Hollow", subtitle = "Something vast is waking in the dark", length = 6300f,
+                    tideSpeed = 19f, drainPerSecond = 0.0192f, orbValue = 1f / 30f, orbGap = 0.88f, orbReach = new Vector2(0.37f, 0.65f),
+                    orbChain = new Vector2Int(6, 8), orbBreak = new Vector2(2.2f, 3.0f), wind = 0.3f, seaState = 1.45f,
+                    fillerInterval = 0.7f, logChance = 0.2f, jellyChance = 0f,
+                    encounters = new[]
+                    {
+                        E(EncounterKind.Ringlets, 3f), E(EncounterKind.DeepReacher, 2.5f), E(EncounterKind.Inkjets, 2f),
+                        E(EncounterKind.Mimics, 1f), E(EncounterKind.Dumbos, 0.8f),
+                    },
+                    encounterGap = 3.2f,
+                    customLook = true, weather = Weather.Calm, sunset = 0f, ambientAurora = 0f, scenerySet = HollowScenery.SetIndex,
+                    atmosphere = Atmo(new Color(0.05f, 0.02f, 0.1f), 0.001f, new Color(0.22f, 0.12f, 0.4f), new Color(0.12f, 0.06f, 0.22f),
+                                      new Color(0.03f, 0.01f, 0.05f), new Color(0.7f, 0.6f, 1f), 1.1f),
+                    seaShallow = new Color(0.14f, 0.05f, 0.36f), seaDeep = new Color(0.01f, 0.004f, 0.04f), seaHorizon = new Color(0.2f, 0.06f, 0.3f),
+                    seaNear = new Color(0.1f, 0.04f, 0.3f), seaFoam = new Color(1f, 0.8f, 1.3f),
+                    seaBio = new Color(0.4f, 1.8f, 5f), seaBio2 = new Color(4.6f, 0.5f, 3f),
                 },
             };
         }

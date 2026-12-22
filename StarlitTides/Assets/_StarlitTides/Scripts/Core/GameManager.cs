@@ -43,10 +43,14 @@ namespace StarlitTides
         public GameState State { get; private set; }
 
         // Seconds spent playing this run. The difficulty is based on this.
-        public float RunTime { get; private set; }
+        public float RunTime { get { return (float)runTime.Value; } }
+        GuardedDouble runTime;
 
         public bool IsPlaying { get { return State == GameState.Playing; } }
         public bool InGracePeriod { get { return IsPlaying && RunTime < gracePeriod; } }
+
+        UIManager ui;
+        bool gameOverSent;   // OnGameOver has gone out: the run is recorded and its screen is up
 
         void Awake()
         {
@@ -71,13 +75,24 @@ namespace StarlitTides
 
         void Start()
         {
+            ui = FindAnyObjectByType<UIManager>();
             SetState(GameState.Menu);
             if (autoStartGameplay) StartRun();
         }
 
+        // A phone call or the home button mid-run: come back to the pause menu, not to a crash.
+        void OnApplicationPause(bool paused)
+        {
+            if (paused && Application.isMobilePlatform && State == GameState.Playing) Pause();
+        }
+
         void Update()
         {
-            if (State == GameState.Playing) RunTime += Time.deltaTime;
+            if (State == GameState.Playing)
+            {
+                runTime.Value += Time.deltaTime;
+                RunGuard.Tick();
+            }
 
             StarlitInput input = StarlitInput.Instance;
             if (input == null) return;
@@ -85,15 +100,18 @@ namespace StarlitTides
             // Photo mode uses Esc to close itself, so don't pause or restart while it's open.
             if (PhotoMode.IsActive) return;
 
-            // Esc toggles pause.
+            // Esc toggles pause. (In the settings opened from the pause menu it only goes back: UIManager.)
             if (input.PausePressed)
             {
                 if (State == GameState.Playing) Pause();
-                else if (State == GameState.Paused) Resume();
+                else if (State == GameState.Paused && (ui == null || ui.Current == UIManager.Screen.Pause)) Resume();
             }
 
-            // R restarts after a game over.
-            if (State == GameState.GameOver && input.RestartPressed) Restart();
+            // R sails again after a game over (once the run is recorded: not while the boat is still sinking).
+            if (State == GameState.GameOver && gameOverSent && input.RestartPressed)
+            {
+                if (ui != null) ui.Retry(); else Restart();
+            }
         }
 
         public void SetState(GameState newState)
@@ -110,7 +128,9 @@ namespace StarlitTides
         // Starts a new run. Later the intro cutscene will call this.
         public void StartRun()
         {
-            RunTime = 0f;
+            runTime.Value = 0.0;
+            gameOverSent = false;
+            RunGuard.BeginRun();
             TimeEffects.ClearAll();
             Time.timeScale = 1f;
             // Fresh random streams and neutral modifiers before anything reacts to the new run.
@@ -179,6 +199,7 @@ namespace StarlitTides
 
             yield return new WaitForSecondsRealtime(darknessDuration);
 
+            gameOverSent = true;
             if (OnGameOver != null) OnGameOver();
         }
     }

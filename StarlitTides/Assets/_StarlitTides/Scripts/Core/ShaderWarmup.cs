@@ -15,6 +15,16 @@
 // does, just before it each frame: URP gives it the same kind of targets, and
 // the game camera then paints over it. Changing MSAA, colour depth or quality
 // changes those targets, so Settings runs the warm-up again (Rerun).
+//
+// Prefab copies have their scripts stripped, so anything a script builds (the
+// jellyfish and octopus meshes, boat skins, tinted boss bodies, effect materials
+// made in code) has no mesh there. So every material that exists by then (pooled
+// copies are already made) is also drawn once on a small sphere.
+//
+// In the editor, shaders compile in the background and draw as cyan stand-ins
+// until they are ready (what looked like textures arriving late). Until the
+// first warm-up is done they compile on the spot instead: the editor stalls a
+// moment while the menu comes up, and everything is ready when play starts.
 
 using System.Collections;
 using System.Collections.Generic;
@@ -31,7 +41,17 @@ namespace StarlitTides
             var go = new GameObject("Shader Warmup");
             DontDestroyOnLoad(go);   // (the render check keeps watching after a Retry)
             go.AddComponent<ShaderWarmup>();
+#if UNITY_EDITOR
+            asyncBefore = UnityEditor.ShaderUtil.allowAsyncCompilation;
+            UnityEditor.ShaderUtil.allowAsyncCompilation = false;
+#endif
         }
+
+#if UNITY_EDITOR
+        static bool asyncBefore = true;
+        static void RestoreAsync() { UnityEditor.ShaderUtil.allowAsyncCompilation = asyncBefore; }
+        void OnDestroy() { RestoreAsync(); }
+#endif
 
         static ShaderWarmup instance;
         bool running;
@@ -50,6 +70,9 @@ namespace StarlitTides
         IEnumerator Start()
         {
             yield return Warm(1.5f);
+#if UNITY_EDITOR
+            RestoreAsync();
+#endif
             started = true;
             // Startup leaves garbage behind (scene setup, this warm-up): collect it now,
             // in the menu, rather than in small pauses during the first minute of play.
@@ -96,6 +119,7 @@ namespace StarlitTides
                 i++;
             }
             holder.SetActive(true);
+            List<Material> materials = Materials();
             foreach (ParticleSystem ps in holder.GetComponentsInChildren<ParticleSystem>(true))
             {
                 ps.Simulate(0.3f, true, true);   // have particles on screen to draw
@@ -122,13 +146,27 @@ namespace StarlitTides
             cam.targetTexture = null;
             cam.depth = main.depth - 1f;
             cam.enabled = true;
-            for (int pass = 0; pass < 3; pass++) yield return null;
+            Mesh ball = Ball();
+            int cols = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(materials.Count * 1.6f)));
+            float gap = 44f / cols;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                if (ball != null)
+                    for (int k = 0; k < materials.Count; k++)
+                    {
+                        Material m = materials[k];
+                        if (m == null) continue;
+                        Vector3 at = origin + new Vector3((k % cols - (cols - 1) * 0.5f) * gap, (k / cols - cols * 0.3f) * gap, 26f);
+                        Graphics.RenderMesh(new RenderParams(m) { camera = cam, layer = 0 }, ball, 0, Matrix4x4.TRS(at, Quaternion.identity, Vector3.one * gap * 0.4f));
+                    }
+                yield return null;
+            }
 
             cam.enabled = false;
             Destroy(camGo);
             Destroy(holder);
             running = false;
-            Debug.Log("[Starlit Tides] Shader warm-up: drew " + i + " prefabs in " + ((Time.realtimeSinceStartup - start) * 1000f).ToString("0") + " ms.");
+            Debug.Log("[Starlit Tides] Shader warm-up: drew " + i + " prefabs and " + materials.Count + " materials in " + ((Time.realtimeSinceStartup - start) * 1000f).ToString("0") + " ms.");
         }
 
         IEnumerator RenderCheck()
@@ -154,6 +192,31 @@ namespace StarlitTides
                     }
                 }
             }
+        }
+
+        static Mesh ball;
+        static Mesh Ball()
+        {
+            if (ball != null) return ball;
+            GameObject g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            ball = g.GetComponent<MeshFilter>().sharedMesh;
+            DestroyImmediate(g);
+            return ball;
+        }
+
+        // Every material the game has made or loaded so far (scene, pools, code-made ones), less the engine's own.
+        static List<Material> Materials()
+        {
+            var list = new List<Material>();
+            foreach (Material m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || m.shader == null || !m.shader.isSupported) continue;
+                if ((m.hideFlags & HideFlags.HideAndDontSave) == HideFlags.HideAndDontSave) continue;   // editor/engine internals
+                string n = m.shader.name;
+                if (n.StartsWith("Hidden/") || n.StartsWith("UI/") || n.StartsWith("TextMeshPro/") || n.StartsWith("GUI/")) continue;
+                list.Add(m);
+            }
+            return list;
         }
 
         static void Add(HashSet<GameObject> set, GameObject g)

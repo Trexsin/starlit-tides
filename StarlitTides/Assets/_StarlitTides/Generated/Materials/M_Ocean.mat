@@ -25,7 +25,7 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _BandSoftness: 0.2
+    - _BandSoftness: 0.45
     - _BioAmbient: 0.02
     - _BioCrest: 0.1
     - _BioDisturb: 3
@@ -39,7 +39,7 @@ Material:
     - _DreamScale: 0.034
     - _Fantasy: 0
     - _FoamDistance: 1.1
-    - _FoamLines: 0.55
+    - _FoamLines: 0.2
     - _FoamScale: 0.6
     - _FoamSpeed: 0.35
     - _FresnelPower: 5
@@ -48,7 +48,7 @@ Material:
     - _Iridescence: 1.4
     - _LanternReflection: 2.5
     - _LightBands: 0.35
-    - _MicroRipple: 0.22
+    - _MicroRipple: 0.12
     - _MoonPathGlitter: 4.5
     - _ReflectionRoughness: 0.04
     - _ReflectionStrength: 0.9
@@ -80,17 +80,17 @@ Material:
     - _BioColor: {r: 0.12, g: 2.5, b: 3.2, a: 1}
     - _BioColor2: {r: 1.1, g: 0.5, b: 3, a: 1}
     - _CalmZone: {r: -143.46875, g: 22.5298, b: 31, a: 31}
-    - _DeepColor: {r: 0.006, g: 0.018, b: 0.06999764, a: 1}
+    - _DeepColor: {r: 0.006, g: 0.018, b: 0.069996536, a: 1}
     - _DreamColorA: {r: 0, g: 0.54999995, b: 0.6, a: 1}
     - _DreamColorB: {r: 0.23999995, g: 0.059999965, b: 0.58, a: 1}
     - _DreamColorC: {r: 0.62, g: 0.059999965, b: 0.41999996, a: 1}
     - _DreamColorD: {r: 0.54999995, g: 0.35999998, b: 0.049999982, a: 1}
     - _FoamColor: {r: 0.45, g: 0.85, b: 1, a: 1}
-    - _HorizonColor: {r: 0.06999764, g: 0.07999752, b: 0.19999701, a: 1}
-    - _NearColor: {r: 0.035, g: 0.33999684, b: 0.4199968, a: 1}
+    - _HorizonColor: {r: 0.069996536, g: 0.079996385, b: 0.1999956, a: 1}
+    - _NearColor: {r: 0.035, g: 0.33999535, b: 0.41999534, a: 1}
     - _ReflectionTint: {r: 0.45999992, g: 0.56, b: 0.72, a: 1}
     - _SSSColor: {r: 0.05, g: 0.6, b: 0.5, a: 1}
-    - _ShallowColor: {r: 0.03, g: 0.31999683, b: 0.41999683, a: 1}
+    - _ShallowColor: {r: 0.03, g: 0.31999534, b: 0.41999537, a: 1}
     - _SparkleColor3: {r: 3, g: 2.1, b: 0.6, a: 1}
     - _TrailColor: {r: 0.25, g: 2.3, b: 2.6, a: 1}
     - _WaveA: {r: 0.3, g: -1, b: 0.16, a: 24}

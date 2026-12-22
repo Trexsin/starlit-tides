@@ -17,7 +17,8 @@
 //   Puff      a flat lumpy foam clump
 //
 // Plus flat shapes for the abilities and pickups: Crescent, Rosette, Twinkle
-// (a four-ray star flare) and Ring (a thin torus).
+// (a four-ray star flare) and Ring (a thin torus), and LotusPetals (an open
+// crown of petals with nothing in the middle, for Lotus Bloom).
 // Every mesh fits in about a unit sphere, so the old sizes still work.
 // Meshes are built once and shared.
 
@@ -31,7 +32,7 @@ namespace StarlitTides
     public static class PropMeshes
     {
         static readonly Dictionary<PropShape, Mesh> shapes = new Dictionary<PropShape, Mesh>();
-        static Mesh crescent, rosette, twinkle, ring;
+        static Mesh crescent, rosette, twinkle, ring, lotusPetals;
 
         /// <summary>The mesh for a shape (null for Orb: keep the sphere).</summary>
         public static Mesh Get(PropShape shape)
@@ -57,6 +58,7 @@ namespace StarlitTides
 
         public static Mesh Crescent { get { if (crescent == null) crescent = MakeCrescent(); return crescent; } }
         public static Mesh Rosette { get { if (rosette == null) rosette = MakeRosette(); return rosette; } }
+        public static Mesh LotusPetals { get { if (lotusPetals == null) lotusPetals = MakeLotusPetals(); return lotusPetals; } }
         public static Mesh Twinkle { get { if (twinkle == null) twinkle = MakeTwinkle(); return twinkle; } }
         public static Mesh Ring { get { if (ring == null) ring = MakeRing(0.5f, 0.022f, 40, 6); return ring; } }
 
@@ -249,6 +251,46 @@ namespace StarlitTides
         {
             float r = 0.24f + 0.26f * Mathf.Pow(Mathf.Abs(Mathf.Cos(a * 4f)), 1.6f);
             return new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+        }
+
+        // Eight cupped, pointed petals lying open round an empty middle, tips at radius 1 and lifted a little.
+        // V runs from 1 at the root to 0 at the tip (the glow shader's beam fade then lights the tips). The rims
+        // are drawn twice: the light is additive, so each petal gets a brighter outline.
+        static Mesh MakeLotusPetals()
+        {
+            const int petals = 8, along = 10;
+            float[] across = { -1f, -0.86f, -0.4f, 0f, 0.4f, 0.86f, 1f };
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            for (int p = 0; p < petals; p++)
+            {
+                float a = p / (float)petals * Mathf.PI * 2f;
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), side = new Vector3(-dir.z, 0f, dir.x);
+                int first = verts.Count;
+                for (int i = 0; i <= along; i++)
+                {
+                    float t = i / (float)along;
+                    float belly = Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.7f)));
+                    foreach (float s in across)
+                    {
+                        verts.Add(dir * (0.2f + 0.8f * t) + side * (0.21f * belly * s) + Vector3.up * (0.16f * t * t + 0.05f * belly * s * s));
+                        uvs.Add(new Vector2(s * 0.5f + 0.5f, 1f - t));
+                    }
+                }
+                for (int i = 0; i < along; i++)
+                    for (int k = 0; k < across.Length - 1; k++)
+                    {
+                        int v = first + i * across.Length + k, up = v + across.Length;
+                        int times = k == 0 || k == across.Length - 2 ? 2 : 1;
+                        for (int n = 0; n < times; n++) tris.AddRange(new[] { v, up, v + 1, v + 1, up, up + 1 });
+                    }
+            }
+            Mesh m = new Mesh { name = "Prop Lotus Petals" };
+            m.SetVertices(verts); m.SetUVs(0, uvs); m.SetTriangles(tris, 0);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
         }
 
         // A four-ray star flare in the XY plane (long thin rays, faces the camera).

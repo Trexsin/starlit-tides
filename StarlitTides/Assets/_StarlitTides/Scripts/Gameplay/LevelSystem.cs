@@ -157,7 +157,7 @@ namespace StarlitTides
             while (t < levelBeat)
             {
                 GameManager g = GameManager.Instance;
-                if (g == null || g.State != GameState.Playing) break;
+                if (g == null || g.State != GameState.Playing || PhotoMode.IsActive) break;
                 t += Time.unscaledDeltaTime;
                 TimeEffects.Set(TimeEffect.LevelEase, Mathf.Lerp(0.6f, 0.15f, t / levelBeat));
                 yield return null;
@@ -165,7 +165,8 @@ namespace StarlitTides
             TimeEffects.Clear(TimeEffect.LevelEase);
             beat = null;
             GameManager game = GameManager.Instance;
-            if (game == null || game.State != GameState.Playing || Pending <= 0 || CardPickView.Instance == null
+            // (Photo mode opened during the beat: the cards wait until it closes.)
+            if (game == null || game.State != GameState.Playing || PhotoMode.IsActive || Pending <= 0 || CardPickView.Instance == null
                 || game.lightMeter == null || game.lightMeter.IsEmpty) yield break;
             game.BeginLevelUp();
             OpenPick();

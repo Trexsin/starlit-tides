@@ -32,9 +32,10 @@ namespace StarlitTides
         SeaStack, Crystal,
         Column, BrokenColumn, Lintel, RuneGate, Arch,
         Islet, ReefIslet, IceIslet, BasaltIslet, CrystalIslet,
+        DenIslet, DenRock, Argonaut, ArmTip, WrappedHull, Arm, SweepArm, GraspArms, ArmArch,
     }
 
-    public static class ObstacleKit
+    public static partial class ObstacleKit
     {
         static readonly Dictionary<Piece, GameObject> templates = new Dictionary<Piece, GameObject>();
         static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
@@ -74,19 +75,32 @@ namespace StarlitTides
                 case Piece.Lintel: return 3.2f;
                 case Piece.RuneGate: return 3.4f;
                 case Piece.Arch: return 4.4f;
-                case Piece.Islet: case Piece.ReefIslet: case Piece.IceIslet: case Piece.BasaltIslet: case Piece.CrystalIslet: return 3.0f;
+                case Piece.Islet: case Piece.ReefIslet: case Piece.IceIslet: case Piece.BasaltIslet: case Piece.CrystalIslet: case Piece.DenIslet: return 3.0f;
+                case Piece.DenRock: return 1.25f;
+                case Piece.Argonaut: return 0.9f;
+                case Piece.ArmTip: return 0.8f;
+                case Piece.WrappedHull: return 4.1f;
+                case Piece.Arm: return 0.8f;
+                case Piece.SweepArm: return 3.2f;
+                case Piece.GraspArms: return 3.4f;
+                case Piece.ArmArch: return 4.4f;
             }
             return 1.2f;
         }
 
         /// <summary>How far a toppling piece reaches across the lane when it falls.</summary>
-        public static float FallLength(Piece p) { return p == Piece.Mast ? 6.2f : p == Piece.Column ? 5.8f : 5.5f; }
+        public static float FallLength(Piece p) { return p == Piece.Mast ? 6.2f : p == Piece.Column ? 5.8f : p == Piece.Arm ? 6f : 5.5f; }
 
         /// <summary>The big islands that make up most of a band.</summary>
-        public static bool IsIslet(Piece p) { return p >= Piece.Islet && p <= Piece.CrystalIslet; }
+        public static bool IsIslet(Piece p) { return (p >= Piece.Islet && p <= Piece.CrystalIslet) || p == Piece.DenIslet; }
+
+        /// <summary>A gate or doorway whose opening is the way through (rune gate, arch, and their Kraken kin).</summary>
+        public static bool IsGateway(Piece p) { return p == Piece.RuneGate || p == Piece.Arch || p == Piece.GraspArms || p == Piece.ArmArch; }
+        public static bool IsArchway(Piece p) { return p == Piece.Arch || p == Piece.ArmArch; }
 
         /// <summary>True for pieces longer than they are wide (they turn to lie along a divider).</summary>
-        public static bool IsLong(Piece p) { return p == Piece.PierWreck || p == Piece.CoralRidge || p == Piece.Hull || p == Piece.Floe || p == Piece.Lintel || p == Piece.Log; }
+        public static bool IsLong(Piece p) { return p == Piece.PierWreck || p == Piece.CoralRidge || p == Piece.Hull || p == Piece.Floe || p == Piece.Lintel || p == Piece.Log
+                                                    || p == Piece.WrappedHull || p == Piece.SweepArm; }
 
         /// <summary>The prefab to pool for a piece (the scene's own rock and log for those two).</summary>
         public static GameObject Template(Piece p)
@@ -244,6 +258,17 @@ namespace StarlitTides
             return go;
         }
 
+        /// <summary>A rough faceted lump about 1 m across (three shapes): what a burst rock flies apart into.</summary>
+        public static Mesh ChunkMesh(int shape)
+        {
+            return Cached("Chunk" + shape, () =>
+            {
+                var mb = new MeshBuilder(1) { SmoothGroup = 0 };
+                ProcMesh.Icosphere(mb, 0, Vector3.zero, 0.5f, 1, 71 + shape * 13, 0.45f, new Vector3(1.2f, 0.7f + 0.15f * shape, 0.95f));
+                return mb.ToMesh("Rock Chunk " + shape);
+            });
+        }
+
         static Mesh Cached(string key, System.Func<Mesh> make)
         {
             Mesh m;
@@ -307,7 +332,15 @@ namespace StarlitTides
                 case Piece.Lintel: return BuildLintel();
                 case Piece.RuneGate: return BuildRuneGate();
                 case Piece.Arch: return BuildArch();
-                case Piece.Islet: case Piece.ReefIslet: case Piece.IceIslet: case Piece.BasaltIslet: case Piece.CrystalIslet: return BuildIslet(p);
+                case Piece.Islet: case Piece.ReefIslet: case Piece.IceIslet: case Piece.BasaltIslet: case Piece.CrystalIslet: case Piece.DenIslet: return BuildIslet(p);
+                case Piece.DenRock: return BuildDenRock();
+                case Piece.Argonaut: return BuildArgonaut();
+                case Piece.ArmTip: return BuildArmTip();
+                case Piece.WrappedHull: return BuildWrappedHull();
+                case Piece.Arm: return BuildArm();
+                case Piece.SweepArm: return BuildSweepArm();
+                case Piece.GraspArms: return BuildGraspArms();
+                case Piece.ArmArch: return BuildArmArch();
             }
             return null;
         }
@@ -881,6 +914,7 @@ namespace StarlitTides
                 case Piece.IceIslet: m = Ice; break;
                 case Piece.BasaltIslet: m = Stone("BasaltIslet", new Color(0.17f, 0.17f, 0.22f), new Color(0.2f, 0.38f, 0.37f)); break;
                 case Piece.CrystalIslet: m = Stone("CrystalIslet", new Color(0.16f, 0.15f, 0.23f), new Color(0.3f, 0.24f, 0.45f)); break;
+                case Piece.DenIslet: m = DenStone; break;
                 default: m = Stone("Islet", new Color(0.31f, 0.3f, 0.34f), new Color(0.2f, 0.34f, 0.26f)); break;
             }
             Part(ob.visual, "Mesh", main, m);
@@ -937,6 +971,10 @@ namespace StarlitTides
                         MeshRenderer aura = GlowPart(ob.visual, "Aura", crystals, PropLook.Shared(new Color(0.55f, 0.28f, 1.1f), 0.25f, 1.4f), new Vector3(0.3f, top - 0.3f, -0.2f), 0.95f);
                         ob.warnGlows = new Renderer[] { aura };
                     }
+                    break;
+                case Piece.DenIslet:
+                    DressRock(ob, main, 47, 30, 1.6f);
+                    DressDen(ob, main, 47, 0.5f, 1.05f, 0.95f);
                     break;
                 default:
                     GlowPart(ob.visual, "Lichen", SurfaceDots("IsletDots", main, 12, 0.06f, 0.11f, 47), Lamp("Barnacle", new Color(0.9f, 0.45f, 0.4f), new Color(1.6f, 0.5f, 0.4f)), Vector3.zero);

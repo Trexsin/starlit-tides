@@ -94,7 +94,10 @@ namespace StarlitTides
             VoyageDirector voyage = VoyageDirector.Instance;
             GameManager game = GameManager.Instance;
             bool show = voyage != null && game != null && (game.IsPlaying || game.State == GameState.Paused || game.State == GameState.LevelUp);
-            group.alpha = Mathf.MoveTowards(group.alpha, show ? 1f : 0f, Time.unscaledDeltaTime * 3f);
+            // On a phone's low, wide screen the zone's big title stands right behind this row, which says the
+            // same name: the row steps aside until the title has gone (not in a boss fight).
+            bool title = !bossOn && ZoneTitleCard.Alpha > 0.05f && CameraAspectFit.OpensForTitle(Screen.width / (float)Mathf.Max(1, Screen.height));
+            group.alpha = Mathf.MoveTowards(group.alpha, show && !title ? 1f : 0f, Time.unscaledDeltaTime * 3f);
             if (voyage == null) return;
 
             float progress = voyage.ZoneProgress;

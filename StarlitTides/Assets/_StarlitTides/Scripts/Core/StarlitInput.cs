@@ -7,6 +7,7 @@
 //   Restart = R, gamepad Y / Triangle
 //   Photo   = P, gamepad Select (used later for Photo Mode)
 //   Skip    = Space, Enter or Esc, gamepad A or Start (skips the intro)
+// On phones TouchControls adds an on-screen stick, a dash tap and a pause button.
 // Other scripts just read StarlitInput.Instance.Move, .DashPressed and so on.
 
 using UnityEngine;
@@ -40,15 +41,15 @@ namespace StarlitTides
             get
             {
                 if (!gameplayEnabled) return Vector2.zero;
-                return Vector2.ClampMagnitude(moveAction.ReadValue<Vector2>(), 1f);
+                return Vector2.ClampMagnitude(moveAction.ReadValue<Vector2>() + TouchControls.Move, 1f);
             }
         }
 
-        public bool DashPressed { get { return gameplayEnabled && dashAction.WasPressedThisFrame(); } }
-        public bool PausePressed { get { return pauseAction.WasPressedThisFrame(); } }
+        public bool DashPressed { get { return gameplayEnabled && (dashAction.WasPressedThisFrame() || TouchControls.DashFrame == Time.frameCount); } }
+        public bool PausePressed { get { return pauseAction.WasPressedThisFrame() || TouchControls.PauseFrame == Time.frameCount; } }
         public bool RestartPressed { get { return !TextFieldFocused && restartAction.WasPressedThisFrame(); } }
         public bool PhotoModePressed { get { return !TextFieldFocused && photoAction.WasPressedThisFrame(); } }
-        public bool SkipPressed { get { return skipAction.WasPressedThisFrame(); } }
+        public bool SkipPressed { get { return skipAction.WasPressedThisFrame() || TouchControls.TapFrame == Time.frameCount; } }
 
         void Awake()
         {

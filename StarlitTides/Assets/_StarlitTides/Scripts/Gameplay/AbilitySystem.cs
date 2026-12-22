@@ -15,6 +15,7 @@
 //   Starcall       a falling star strikes the nearest hunting creature
 //   Glow Trail     dashing leaves glowing plankton that stuns whatever follows
 //   Bubble Shield  a bubble around the boat that blocks one hit, then regrows
+//   Breakwater     a rock about to hit the boat bursts into orbs
 //
 // The light itself is drawn with StarlitTides/AbilityGlow (Resources), on
 // spheres and an open cylinder generated here; the flashes, shockwaves,
@@ -33,6 +34,11 @@ namespace StarlitTides
         public static AbilitySystem Instance { get; private set; }
         /// <summary>An ability went off (its card id).</summary>
         public static event System.Action<string> OnAbilityFired;
+        /// <summary>Orbs this close drift to the boat while a lotus is open (0 = none is).</summary>
+        public static float OrbPull;
+        /// <summary>A held ability finished recharging (its card id).</summary>
+        public static event System.Action<string> OnAbilityReady;
+        readonly Dictionary<Ability, float> lastReady = new Dictionary<Ability, float>();
 
         readonly List<Ability> abilities = new List<Ability>();
         readonly Dictionary<string, Ability> byId = new Dictionary<string, Ability>();
@@ -57,11 +63,12 @@ namespace StarlitTides
             Add(new Moonbeam(this));
             Add(new Starcall(this));
             Add(new GlowTrail(this));
+            Add(new Breakwater(this));   // before the bubble: a rock it can burst doesn't cost a charge
             Add(new BubbleShield(this));
             Add(new FireflyLure(this));
             Add(new PaperCranes(this));
             Add(new SirenSong(this));
-            Add(new Undertow(this));
+            Add(new LotusBloom(this));
             Add(new WhaleSong(this));
         }
 
@@ -69,7 +76,7 @@ namespace StarlitTides
 
         void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            if (Instance == this) { Instance = null; OrbPull = 0f; claims.Clear(); }
             if (BoatController.BlockHit == TryBlock) BoatController.BlockHit = null;
             foreach (Material m in materials) if (m != null) Destroy(m);
             if (sphere != null) Destroy(sphere);
@@ -132,6 +139,12 @@ namespace StarlitTides
                     AbilityFx.Motes(p, 8, new Color(1.6f, 1.2f, 0.6f), 1.2f, 1.4f, 0.3f);
                 }
                 lastSeenFire[a] = a.LastFired;
+
+                // Recharged: tell the audio (only while sailing, and only for a real wait, not a flicker).
+                float ready = a.Ready01, before;
+                if (!lastReady.TryGetValue(a, out before)) before = ready;
+                if (playing && ready >= 0.999f && before < 0.95f && Time.time - a.LastFired > 2f && OnAbilityReady != null) OnAbilityReady(a.Id);
+                lastReady[a] = ready;
             }
         }
 
@@ -252,36 +265,48 @@ namespace StarlitTides
             return count;
         }
 
-        /// <summary>The nearest stunnable creature within 'range' of the boat (and not far behind it),
-        /// only counting ones that are winding up or striking when 'threateningOnly'.</summary>
-        public static Obstacle NearestCreature(Vector3 boat, float range, bool threateningOnly = false)
+        /// <summary>How many hostile creatures light could stun within 'radius' of 'centre', and how many
+        /// of them are winding up or striking.</summary>
+        public static int CountHostile(Vector3 centre, float radius, out int attacking)
         {
-            Obstacle best = null;
-            float bestD = range;
+            int count = 0;
+            attacking = 0;
             foreach (DriftingObject thing in DriftingObject.Active)
             {
                 Obstacle o = thing as Obstacle;
-                if (o == null || !o.Stunnable) continue;
-                if (threateningOnly && !o.IsThreatening) continue;
-                Vector3 d = o.transform.position - boat; d.y = 0f;
-                if (d.z < -6f) continue;
-                float dist = d.magnitude;
-                if (dist < bestD) { bestD = dist; best = o; }
+                if (o == null || !o.Stunnable || !o.IsHostile) continue;
+                Vector3 d = o.transform.position - centre; d.y = 0f;
+                if (d.magnitude - o.radius * 0.6f > radius) continue;
+                count++;
+                if (o.IsThreatening) attacking++;
             }
-            return best;
+            return count;
         }
 
-        public static bool AnyCreatureWithin(Vector3 centre, float radius)
+        /// <summary>Hostile creatures within 'range' of the boat (and not far behind it) that nothing else is
+        /// already flying at, the ones attacking first, then the nearest.</summary>
+        public static List<Obstacle> Targets(Vector3 boat, float range, List<Obstacle> into)
         {
+            into.Clear();
             foreach (DriftingObject thing in DriftingObject.Active)
             {
                 Obstacle o = thing as Obstacle;
-                if (o == null || !o.Stunnable) continue;
-                Vector3 d = o.transform.position - centre; d.y = 0f;
-                if (d.magnitude - o.radius * 0.6f <= radius) return true;
+                if (o == null || !o.Stunnable || !o.IsHostile || IsClaimed(o)) continue;
+                Vector3 d = o.transform.position - boat; d.y = 0f;
+                if (d.z >= -6f && d.magnitude <= range) into.Add(o);
             }
-            return false;
+            into.Sort((x, y) =>
+            {
+                if (x.IsThreatening != y.IsThreatening) return x.IsThreatening ? -1 : 1;
+                return (x.transform.position - boat).sqrMagnitude.CompareTo((y.transform.position - boat).sqrMagnitude);
+            });
+            return into;
         }
+
+        // A star or a crane on its way to a creature claims it, so the next one picks another.
+        static readonly Dictionary<Obstacle, float> claims = new Dictionary<Obstacle, float>();
+        public static void Claim(Obstacle o, float seconds) { claims[o] = Time.time + seconds; }
+        static bool IsClaimed(Obstacle o) { float until; return claims.TryGetValue(o, out until) && Time.time < until; }
 
         public Material Glow(Color color, float core, float rim, float edge, float beam = 0f, float shimmer = 0.3f)
         {

@@ -10,6 +10,11 @@
 //            jellies sharing one current, so the whole field slides together.
 // It also makes its light and water glow pulse along with the bell.
 //
+// The body (JellyModel) and its swimming are driven from here: one swim cycle
+// (JellyModel.Pulse/Thrust) is sent to the shader each frame, so the bell's
+// stroke, the push it gives, the small lift and the tentacles trailing behind
+// all happen together. The bell tips toward the way it swims.
+//
 // Hunting jellies:
 //   Sting  (bloom jellies) Box jellyfish have eyes and swim toward light,
 //          so the lantern draws them. When the boat passes close ahead, a
@@ -77,6 +82,20 @@ namespace StarlitTides
         float startX;
         float dartTargetX;
         float nextDartTime;
+        float weave, weavePhase;  // the swim pattern's sideways offset (moved by deltas, never snapped)
+
+        // Body animation (JellyModel + StarlitJellyBell.shader).
+        Renderer[] bells;
+        MaterialPropertyBlock bellBlock;
+        float cyclePhase;
+        Vector3 swimVel, visualBase;
+        Quaternion visualRot = Quaternion.identity;
+        const float Lift = 0.04f;   // object units, same as the material's _Lift
+        static readonly int CycleId = Shader.PropertyToID("_Cycle"), DrivenId = Shader.PropertyToID("_Driven"),
+            TrailId = Shader.PropertyToID("_Trail"), WarmId = Shader.PropertyToID("_Warm"), DimId = Shader.PropertyToID("_Dim"),
+            FlashId = Shader.PropertyToID("_Flash"), LobedId = Shader.PropertyToID("_Lobed"), PhaseId = Shader.PropertyToID("_Phase"),
+            LiftId = Shader.PropertyToID("_Lift");
+        float warmth;
 
         protected override void Awake()
         {
@@ -88,11 +107,85 @@ namespace StarlitTides
             foreach (Renderer r in renderers)
                 if (r.sharedMaterial != null && r.sharedMaterial.HasProperty(BellColorId)) { baseBell = r.sharedMaterial.GetColor(BellColorId); hasBell = true; break; }
             baseFloat = floatOffset;
+            SetUpBody();
+        }
+
+        // Swap in the modelled body and hand its swim cycle to the shader.
+        void SetUpBody()
+        {
+            var list = new System.Collections.Generic.List<Renderer>();
+            foreach (Renderer r in renderers)
+            {
+                if (r == null || r.sharedMaterial == null || r.sharedMaterial.shader == null || r.sharedMaterial.shader.name != "StarlitTides/JellyBell") continue;
+                JellyModel.Species species = JellyModel.SpeciesOf(r.sharedMaterial);
+                MeshFilter mf = r.GetComponent<MeshFilter>();
+                if (mf != null) mf.sharedMesh = JellyModel.Get(species);
+                list.Add(r);
+            }
+            bells = list.ToArray();
+            if (bells.Length == 0) return;
+            bellBlock = new MaterialPropertyBlock();
+            cyclePhase = Random.value;
+            if (visual != null) { visualBase = visual.localPosition; visualRot = visual.localRotation; }
+            bool lion = JellyModel.SpeciesOf(bells[0].sharedMaterial) == JellyModel.Species.LionsMane;
+            foreach (Renderer r in bells)
+            {
+                r.GetPropertyBlock(bellBlock);
+                bellBlock.SetFloat(DrivenId, 1f);
+                bellBlock.SetFloat(LobedId, lion ? 1f : 0f);
+                bellBlock.SetFloat(PhaseId, cyclePhase);
+                bellBlock.SetFloat(LiftId, Lift);
+                r.SetPropertyBlock(bellBlock);
+            }
+        }
+
+        /// <summary>Where this jelly is in its swim cycle (cycles; the fraction is the phase).</summary>
+        public float Cycle { get { return Time.time * pulseSpeed / (Mathf.PI * 2f) + cyclePhase; } }
+
+        /// <summary>The push of the current stroke (averages 1 over a cycle).</summary>
+        public float Thrust { get { return JellyModel.Thrust(Cycle); } }
+
+        /// <summary>Animates the body: the stroke, a small lift, the bell tipping toward
+        /// 'swim' (m/s through the water) and the tentacles trailing behind. Bosses
+        /// that move a jelly themselves call this every frame.</summary>
+        public void Animate(float dt, Vector3 swim, float flash)
+        {
+            if (bells == null || bells.Length == 0) return;
+            float cycle = Cycle;
+            swimVel = Vector3.Lerp(swimVel, swim, 1f - Mathf.Exp(-dt * 3f));
+            Vector3 flat = new Vector3(swimVel.x, 0f, swimVel.z);
+            float speed = flat.magnitude;
+            if (visual != null)
+            {
+                // Lifts a little on each stroke (the shader drags the tentacles behind it).
+                float pulse = JellyModel.Pulse(cycle - 0.08f);
+                visual.localPosition = visualBase + Vector3.up * ((pulse - 0.4f) * Lift * visual.localScale.y);
+                // The bell leads: it tips toward where it is swimming, up to 28 degrees.
+                Quaternion tip = speed > 0.05f
+                    ? Quaternion.AngleAxis(Mathf.Min(28f, speed * 2.6f), Vector3.Cross(Vector3.up, flat / speed))
+                    : Quaternion.identity;
+                visual.localRotation = tip * visualRot;
+            }
+            // The tentacles stream out the other way (object space, so the tilt is accounted for).
+            Vector3 trail = visual != null ? visual.InverseTransformDirection(-flat) : -flat;
+            trail = trail.normalized * Mathf.Clamp01(speed / 12f) * 0.55f;
+            foreach (Renderer r in bells)
+            {
+                if (r == null) continue;
+                r.GetPropertyBlock(bellBlock);
+                bellBlock.SetFloat(CycleId, cycle);
+                bellBlock.SetVector(TrailId, trail);
+                bellBlock.SetFloat(WarmId, stunned ? 0f : warmth);
+                bellBlock.SetFloat(DimId, stunned ? 1f : 0f);
+                bellBlock.SetFloat(FlashId, flash);
+                r.SetPropertyBlock(bellBlock);
+            }
         }
 
         public override bool IsCreature { get { return true; } }
         public override bool Stunnable { get { return !stunned; } }
         public override bool IsThreatening { get { return charging; } }
+        public override bool IsHostile { get { return !stunned && (charging || (hunting != Hunting.Drift && attacksLeft > 0)); } }
 
         protected override void OnSpawned()
         {
@@ -103,6 +196,8 @@ namespace StarlitTides
             nextDartTime = 0f;
             extraDrift = Vector3.zero;
             current = Vector3.zero;
+            weave = 0f; weavePhase = Seed;
+            swimVel = Vector3.zero;
             hunting = Hunting.Drift;
             attacksLeft = 0;
             charging = false; hasToken = false; stunned = false;
@@ -171,6 +266,7 @@ namespace StarlitTides
 
         void SetBellWarmth(float t)
         {
+            warmth = t;   // (the modelled body reads it in Animate)
             if (!hasBell || renderers == null) return;
             Color c = t > 0f ? Color.Lerp(baseBell, WarnBell, t) : baseBell;
             if (stunned) c = baseBell * 0.25f;
@@ -239,7 +335,7 @@ namespace StarlitTides
                     int pool = director != null ? director.MaxStrikers + 2 : 3;
                     darting.RemoveAll(j => j == null || !j.isActiveAndEnabled);
                     if (playing && attacksLeft > 0 && attackCooldown <= 0f && dz > 1.5f && dz < 16f && dx < 11f
-                        && darting.Count < pool && Time.time - lastDart > 0.25f && director != null)
+                        && darting.Count < pool && Time.time - lastDart > 0.25f && director != null && !AttackDirector.IsLulled(this))
                     {
                         darting.Add(this);
                         lastDart = Time.time;
@@ -465,42 +561,60 @@ namespace StarlitTides
             if (stunned) extraDrift = current;
             Vector3 position = transform.position;
 
-            if (pattern == SwimPattern.Sine)
+            // The swim pattern. It moves the jelly by deltas, so a dart or a lash (which drive it
+            // through extraDrift) never snaps back to where the pattern "should" be; and it swims in
+            // strokes, pushed by each contraction, coasting between them.
+            bool steering = hunted && (hunting == Hunting.Lash || step != Step.Idle);
+            float thrust = 0.45f + 0.55f * Thrust;
+            if (!steering && !stunned)
             {
-                position.x = startX + Mathf.Sin(age * swimFrequency * Mathf.PI * 2f + Seed) * swimWidth;
-            }
-            else if (pattern == SwimPattern.Circle)
-            {
-                float angle = age * swimFrequency * 3f + Seed;
-                position.x = startX + Mathf.Cos(angle) * swimWidth * 0.6f;
-                position.z += Mathf.Sin(angle) * swimWidth * 0.6f * dt * 3f;
-            }
-            else if (pattern == SwimPattern.Drift)
-            {
-                // Each bell pulse gives a little push "up-current" (they swim against it).
-                float pulsePush = Mathf.Max(0f, Mathf.Sin(age * pulseSpeed + Seed));
-                position.z += pulsePush * 0.25f * dt;
-            }
-            else // Dart
-            {
-                if (age >= nextDartTime)
+                if (pattern == SwimPattern.Sine)
                 {
-                    nextDartTime = age + Mathf.PI * 2f / pulseSpeed;   // once per pulse
-                    dartTargetX = Mathf.Clamp(startX + GameRandom.Spawn.Range(-swimWidth, swimWidth), -PlayArea.ObstacleHalfWidth, PlayArea.ObstacleHalfWidth);
+                    weavePhase += dt * swimFrequency * Mathf.PI * 2f * thrust;
+                    float w = Mathf.Sin(weavePhase) * swimWidth;
+                    position.x += w - weave; weave = w;
                 }
-                position.x = Mathf.MoveTowards(position.x, dartTargetX, dt * 3f);
+                else if (pattern == SwimPattern.Circle)
+                {
+                    weavePhase += dt * swimFrequency * 3f * thrust;
+                    float w = Mathf.Cos(weavePhase) * swimWidth * 0.6f;
+                    position.x += w - weave; weave = w;
+                    position.z += Mathf.Sin(weavePhase) * swimWidth * 0.6f * dt * 3f * thrust;
+                }
+                else if (pattern == SwimPattern.Drift)
+                {
+                    // Each stroke gives a little push "up-current" (they swim against it).
+                    position.z += Thrust * 0.25f * dt;
+                }
+                else // Dart
+                {
+                    if (age >= nextDartTime)
+                    {
+                        nextDartTime = age + Mathf.PI * 2f / pulseSpeed;   // once per pulse
+                        dartTargetX = Mathf.Clamp(position.x + GameRandom.Spawn.Range(-swimWidth, swimWidth), -PlayArea.ObstacleHalfWidth, PlayArea.ObstacleHalfWidth);
+                    }
+                    position.x = Mathf.MoveTowards(position.x, dartTargetX, dt * 3f * thrust);
+                }
+                if (pattern != SwimPattern.Drift)
+                {
+                    position.x = Mathf.Clamp(position.x, -PlayArea.ObstacleHalfWidth, PlayArea.ObstacleHalfWidth);
+                }
             }
-
-            if (pattern != SwimPattern.Drift)
-                position.x = Mathf.Clamp(position.x, -PlayArea.ObstacleHalfWidth, PlayArea.ObstacleHalfWidth);
+            Vector3 moved = dt > 0f ? (position - transform.position) / dt : Vector3.zero;
             transform.position = position;
 
             // Pulse the light and water glow (0..1, same timing as the shader).
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * pulseSpeed);
+            float pulse = bells != null && bells.Length > 0 ? JellyModel.Pulse(Cycle) : 0.5f + 0.5f * Mathf.Sin(Time.time * pulseSpeed);
             float hot = charging ? 1f + 2f * Mathf.Clamp01(step == Step.Strike ? 1f : charge / Mathf.Max(0.05f, chargeTime)) : 1f;
             if (stunned) hot = 0.25f;
             if (glowLight != null) glowLight.intensity = Mathf.Lerp(glowLightBase * 0.5f, glowLightBase * 1.3f, pulse) * hot;
             if (waterGlow != null) waterGlow.strengthMultiplier = 0.6f + pulse * 0.8f;
+
+            // How it swims through the water (not counting the current that carries it): the pattern's
+            // own motion plus its darts and station-keeping.
+            Vector3 swim = moved + extraDrift - current;
+            if (stunned) swim = Vector3.zero;
+            Animate(dt, swim, 0f);
         }
     }
 }

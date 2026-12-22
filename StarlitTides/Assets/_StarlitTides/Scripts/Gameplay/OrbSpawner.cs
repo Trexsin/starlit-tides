@@ -162,6 +162,7 @@ namespace StarlitTides
             if (OceanController.Instance != null) OceanController.Instance.AddRipple(p, 4.5f, 2.6f, 1.2f);
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p);
             if (HudView.Instance != null) HudView.Instance.PopupIfQuiet("Perfect chain!", 3f);
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayPerfectChain();
             chains[slot].collected = -999;   // only once
         }
 

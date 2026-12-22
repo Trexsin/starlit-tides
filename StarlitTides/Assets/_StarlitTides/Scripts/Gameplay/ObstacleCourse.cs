@@ -81,6 +81,8 @@ namespace StarlitTides
             public Piece[] loose = new Piece[0];    // odd things drifting alone between formations (harbour posts, barrels)
             public float isletShare = 0.4f, markerChance = 0.45f;
             public Piece slider = Piece.Rock, toppler = Piece.Rock;
+            // the pieces of the temple-style rooms (Rising, Turnstile, RuneGates, Arch)
+            public Piece riser = Piece.Column, spinner = Piece.Lintel, gate = Piece.RuneGate, arch = Piece.Arch;
             public bool hasSlider, hasToppler, temple;
             public float longShare = 0.35f;
         }
@@ -446,10 +448,10 @@ namespace StarlitTides
             plan.Add(new Spot { cz = planBase + z, x = x, yaw = yaw, piece = p, motion = m, a = a, b = b, c = c, set = planSet });
             // Moving pieces don't steer the orbs (an orb in a gate or turnstile is the lure), nor does the
             // arch, whose opening is the way through.
-            if (m == CourseMotion.Slide || m == CourseMotion.Spin || m == CourseMotion.Pulse || p == Piece.Arch) return;
+            if (m == CourseMotion.Slide || m == CourseMotion.Spin || m == CourseMotion.Pulse || ObstacleKit.IsArchway(p)) return;
             float span = ObstacleKit.Span(p);
             float along = Mathf.Abs(Mathf.Cos(yaw * Mathf.Deg2Rad));
-            float halfX = ObstacleKit.IsLong(p) || p == Piece.RuneGate || p == Piece.Arch ? Mathf.Lerp(1.1f, span, along) : span;
+            float halfX = ObstacleKit.IsLong(p) || ObstacleKit.IsGateway(p) ? Mathf.Lerp(1.1f, span, along) : span;
             float halfZ = ObstacleKit.IsLong(p) ? Mathf.Lerp(span, 1.1f, along) : ObstacleKit.IsIslet(p) ? span * 0.8f : 1.2f;
             if (m == CourseMotion.Topple)
             {
@@ -842,7 +844,7 @@ namespace StarlitTides
 
         float BuildTurnstile()
         {
-            float s = ObstacleKit.Span(Piece.Lintel);
+            float s = ObstacleKit.Span(pal.spinner);
             float width = s * 2f + 2.8f;
             int rows = d > 0.65f ? 2 : 1;
             float z = 0f, x = 0f;
@@ -852,7 +854,7 @@ namespace StarlitTides
                 if (i > 0) z += RowGap(nx - x) + 3f;
                 x = nx;
                 Wall(z, Opening(x, width));
-                Put(Piece.Lintel, x, z, R(0f, 180f), CourseMotion.Spin, Sign() * Mathf.Lerp(55f, 85f, d));
+                Put(pal.spinner, x, z, R(0f, 180f), CourseMotion.Spin, Sign() * Mathf.Lerp(55f, 85f, d));
             }
             return z + 5f;
         }
@@ -869,14 +871,14 @@ namespace StarlitTides
                 x = nx;
                 Wall(z, Opening(x, width));
                 // Columns sleep across the opening except for one narrow way through, wherever it falls.
-                float s = ObstacleKit.Span(Piece.Column);
+                float s = ObstacleKit.Span(pal.riser);
                 float hole = Mathf.Max(gapW - 0.6f, 4.2f);
                 float holeAt = R(x - width * 0.5f + hole * 0.5f, x + width * 0.5f - hole * 0.5f);
                 float rise = Mathf.Lerp(2.1f, 1.45f, d);
                 for (float px = x - width * 0.5f + s; px <= x + width * 0.5f - s + 0.01f; px += s * 2f + 0.45f)
                 {
                     if (Mathf.Abs(px - holeAt) < hole * 0.5f + s) continue;
-                    Put(Piece.Column, px, z + R(-0.3f, 0.3f), R(0f, 360f), CourseMotion.Rise, rise, 1.5f);
+                    Put(pal.riser, px, z + R(-0.3f, 0.3f), R(0f, 360f), CourseMotion.Rise, rise, 1.5f);
                 }
             }
             return z + 4f;
@@ -908,7 +910,7 @@ namespace StarlitTides
         float BuildRuneGates()
         {
             int rows = 2 + (d > 0.6f ? 1 : 0);
-            float s = ObstacleKit.Span(Piece.RuneGate);
+            float s = ObstacleKit.Span(pal.gate);
             float max = MaxGapX(s * 2f);
             float period = Mathf.Lerp(3.2f, 2.4f, d), on = Mathf.Lerp(0.42f, 0.55f, d);
             float z = 0f, x = Sign() * R(0.2f, 0.8f) * max, phase = R(0f, 1f);
@@ -924,7 +926,7 @@ namespace StarlitTides
                 wallPosts = false;
                 Wall(z, Opening(x, s * 2f + 0.1f));
                 wallPosts = true;
-                Put(Piece.RuneGate, x, z, 0f, CourseMotion.Pulse, period, on, phase);
+                Put(pal.gate, x, z, 0f, CourseMotion.Pulse, period, on, phase);
             }
             return z + 4f;
         }
@@ -933,9 +935,9 @@ namespace StarlitTides
         {
             float x = R(-MaxGapX(9f), MaxGapX(9f));
             wallPosts = false;
-            Wall(0f, Opening(x, ObstacleKit.Span(Piece.Arch) * 2f + 0.1f));
+            Wall(0f, Opening(x, ObstacleKit.Span(pal.arch) * 2f + 0.1f));
             wallPosts = true;
-            Put(Piece.Arch, x, 0f, 0f);
+            Put(pal.arch, x, 0f, 0f);
             return 6f;
         }
 
@@ -1029,7 +1031,7 @@ namespace StarlitTides
         // now and then or drift alone, so the sea never turns into a fence.
         static Palette PaletteFor(int zone)
         {
-            switch (Mathf.Clamp(zone, 0, 5))
+            switch (Mathf.Clamp(zone, 0, 6))
             {
                 case 0: return new Palette { islets = new[] { Piece.Islet }, round = new[] { Piece.Rock, Piece.Rock, Piece.Islet }, longs = new Piece[0], posts = new[] { Piece.Buoy },
                                              loose = new[] { Piece.Piling, Piece.PierWreck, Piece.Buoy }, slider = Piece.Buoy, hasSlider = true, isletShare = 0.45f };
@@ -1041,6 +1043,9 @@ namespace StarlitTides
                                              loose = new[] { Piece.Floe, Piece.Iceberg }, slider = Piece.Floe, hasSlider = true, longShare = 0.25f, isletShare = 0.35f };
                 case 4: return new Palette { islets = new[] { Piece.BasaltIslet }, round = new[] { Piece.SeaStack, Piece.Barrels, Piece.SeaStack }, longs = new[] { Piece.Hull }, posts = new[] { Piece.Mast },
                                              loose = new[] { Piece.Barrels, Piece.Mast, Piece.Hull }, slider = Piece.Barrels, toppler = Piece.Mast, hasSlider = true, hasToppler = true, longShare = 0.12f, isletShare = 0.4f, markerChance = 0.3f };
+                case 6: return new Palette { islets = new[] { Piece.DenIslet }, round = new[] { Piece.DenRock, Piece.Argonaut, Piece.ArmTip }, longs = new[] { Piece.WrappedHull }, posts = new[] { Piece.ArmTip },
+                                             loose = new[] { Piece.Argonaut, Piece.WrappedHull, Piece.ArmTip }, slider = Piece.ArmTip, toppler = Piece.Arm, hasSlider = true, hasToppler = true, temple = true,
+                                             riser = Piece.ArmTip, spinner = Piece.SweepArm, gate = Piece.GraspArms, arch = Piece.ArmArch, longShare = 0.15f, isletShare = 0.38f, markerChance = 0.3f };
                 default: return new Palette { islets = new[] { Piece.CrystalIslet }, round = new[] { Piece.Crystal, Piece.BrokenColumn, Piece.SeaStack }, longs = new[] { Piece.Lintel }, posts = new[] { Piece.Column },
                                               loose = new[] { Piece.Crystal, Piece.Column, Piece.BrokenColumn }, slider = Piece.Floe, toppler = Piece.Column, hasSlider = true, hasToppler = true, temple = true, longShare = 0.15f, isletShare = 0.35f, markerChance = 0.4f };
             }
@@ -1057,8 +1062,9 @@ namespace StarlitTides
             new[] { Piece.Iceberg, Piece.Iceberg, Piece.Iceberg },                                        // Orca Strait
             new[] { Piece.SeaStack, Piece.Barrels, Piece.Mast, Piece.SeaStack },                          // Storm Reach
             new[] { Piece.Crystal, Piece.BrokenColumn, Piece.Column, Piece.Crystal },                     // Aurora Deep
+            new[] { Piece.DenRock, Piece.Argonaut, Piece.DenRock, Piece.ArmTip },                         // Kraken Hollow
         };
-        static readonly Piece[] FillerLongs = { Piece.Log, Piece.CoralRidge, Piece.Hull, Piece.Floe, Piece.Hull, Piece.Lintel };
+        static readonly Piece[] FillerLongs = { Piece.Log, Piece.CoralRidge, Piece.Hull, Piece.Floe, Piece.Hull, Piece.Lintel, Piece.WrappedHull };
 
         /// <summary>A themed piece for the classic filler of a zone.</summary>
         public static Piece FillerPiece(int zone) { return Pick(FillerSets[Mathf.Clamp(zone, 0, FillerSets.Length - 1)]); }
@@ -1078,7 +1084,7 @@ namespace StarlitTides
 
         static SetPiece SetPieceFor(int zone)
         {
-            switch (Mathf.Clamp(zone, 0, 5))
+            switch (Mathf.Clamp(zone, 0, 6))
             {
                 case 0: return new SetPiece { title = "Old Harbour", hint = "Thread the old moorings", tint = new Color(1f, 0.78f, 0.45f), palette = PaletteFor(0),
                                               rooms = new[] { Form.Slalom, Form.Doors, Form.Lagoon, Form.ZigZag } };
@@ -1090,6 +1096,8 @@ namespace StarlitTides
                                               rooms = new[] { Form.Crossing, Form.ZigZag, Form.Doors, Form.Fork } };
                 case 4: return new SetPiece { title = "Ship Graveyard", hint = "Masts are coming down", tint = new Color(1f, 0.6f, 0.45f), palette = PaletteFor(4),
                                               rooms = new[] { Form.Topple, Form.Crossing, Form.Fork, Form.Topple, Form.ZigZag } };
+                case 6: return new SetPiece { title = "Forest of Arms", hint = "The arms are waking. Watch the suckers' light", tint = new Color(1f, 0.42f, 0.85f), palette = PaletteFor(6),
+                                              rooms = new[] { Form.Arch, Form.Rising, Form.Topple, Form.Turnstile, Form.RuneGates, Form.Doors, Form.Arch } };
                 default: return new SetPiece { title = "Temple of the Deep", hint = "The old stones remember the tide", tint = new Color(0.8f, 0.6f, 1f), palette = TemplePalette(true),
                                                rooms = new[] { Form.Arch, Form.RuneGates, Form.Rising, Form.Turnstile, Form.Topple, Form.Lagoon, Form.Arch } };
             }

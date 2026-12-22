@@ -58,7 +58,7 @@ namespace StarlitTides
         public static float Midi(float hz) { return 69f + 12f * (float)(Math.Log(hz / 440.0) / Math.Log(2.0)); }
 
         /// <summary>A harp: harmonic partials, the high ones dying first. 'bright' 0..1.</summary>
-        public static void Harp(Mix m, double t, float midi, float vel, Bus b) { HarpTone(m, t, midi, vel, b, 2.6f, 0.55f); }
+        public static void Harp(Mix m, double t, float midi, float vel, Bus b) { HarpTone(m, t, midi, vel, b, 2.6f, 0.6f); }
         public static void HarpTone(Mix m, double t, float midi, float vel, Bus b, float decay, float bright)
         {
             const int P = 6;
@@ -84,7 +84,7 @@ namespace StarlitTides
             int att = Math.Max(1, (int)(st.attack * Rate));
             float relK = Synth.Decay(st.release / 4.5f);
             int voices = Math.Max(1, st.voices);
-            float baseCut = Math.Min(f * st.bright, 9000f);
+            float baseCut = Math.Min(f * st.bright * 1.35f, 11000f);   // open enough that pads have a surface, not just a hum
             for (int v = 0; v < voices; v++)
             {
                 float spread = voices == 1 ? 0f : (v / (float)(voices - 1)) * 2f - 1f;
@@ -163,6 +163,37 @@ namespace StarlitTides
             }
         }
 
+        /// <summary>
+        /// An acoustic piano note. Each partial is two strings a hair apart (the slow beating that makes a
+        /// piano sound alive), partials are stretched sharp up the series (string stiffness), the hammer
+        /// strikes near the 1/8 point (that partial goes quiet) and brightens with velocity, high partials
+        /// die first, and a few ms of felt noise give the strike. 'decay' scales the ring.
+        /// </summary>
+        public static void Piano(Mix m, double t, float midi, float vel, Bus b, float decay = 1f)
+        {
+            float f = Synth.Hz(midi);
+            const int MaxP = 16;
+            float[] r = new float[MaxP * 2], a = new float[MaxP * 2], tau = new float[MaxP * 2];
+            float stiff = 0.00012f * (float)Math.Pow(2.0, (midi - 60f) / 18.0);
+            float t1 = decay * Math.Max(0.3f, Math.Min(2.6f, 1.7f - (midi - 60f) * 0.04f));
+            float tilt = 1.7f - 0.9f * Math.Max(0f, Math.Min(1f, vel));   // a soft touch is darker
+            float node = (float)Math.Sin(Math.PI * 0.12);
+            int n = 0;
+            for (int k = 1; k <= MaxP; k++)
+            {
+                float ratio = k * (float)Math.Sqrt(1.0 + stiff * k * k);
+                if (f * ratio > 12000f) break;
+                float amp = (float)(Math.Pow(k, -tilt) * Math.Abs(Math.Sin(Math.PI * k * 0.12)) / node);
+                float tk = t1 / (1f + 0.5f * (k - 1));
+                r[n] = ratio * 0.99925f; a[n] = amp * 0.55f; tau[n] = tk; n++;
+                r[n] = ratio * 1.00075f; a[n] = amp * 0.45f; tau[n] = tk * 0.8f; n++;
+            }
+            Array.Resize(ref r, n); Array.Resize(ref a, n); Array.Resize(ref tau, n);
+            Modal(m, t, midi, vel, b, r, a, tau, 0.7f, 0f, 3f);
+            NoiseHit(m, t, vel * vel * 0.05f, b, Math.Min(f * 4f, 7000f), 0.6f, 0.0004f, 0.004f);   // felt on steel
+            Modal(m, t, Midi(95f), vel * 0.1f, b, new[] { 1f, 2.3f }, new[] { 1f, 0.4f }, new[] { 0.015f, 0.008f }, 1f);   // the key bottoming out
+        }
+
         /// <summary>Felt electric piano: soft FM tine with a little hammer.</summary>
         public static void EPiano(Mix m, double t, float dur, float midi, float vel, Bus b)
         {
@@ -176,7 +207,7 @@ namespace StarlitTides
             float amp = 1f, idx = 1f, rel = 1f, ph = 0f, inc = f / Rate;
             float index = 0.3f + 0.7f * vel;
             float tr = (float)m.Rng.NextDouble();
-            OnePole lp = new OnePole(); lp.Set(1900f + 1000f * vel);
+            OnePole lp = new OnePole(); lp.Set(2400f + 2200f * vel);   // the tine's bark on a firm note is what makes it sing
             OnePole nlp = new OnePole(); nlp.Set(900f);
             Noise nz = new Noise(m.NextSeed());
             for (int k = 0; k < n; k++)
@@ -383,7 +414,7 @@ namespace StarlitTides
                 float tt = k / (float)Rate;
                 ph += hz * (1f + rise * tt / (tau * 6f)) / Rate;
                 if (ph >= 1f) ph -= 1f;
-                float env = amp * (k < 24 ? k / 24f : 1f);
+                float env = amp * (k < 64 ? Synth.Smooth(k / 64f) : 1f);
                 m.Put(i0 + k, Synth.SinFast(ph) * env, ref s);
                 amp *= dk;
             }

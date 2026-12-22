@@ -20,6 +20,7 @@
 //   Orca Strait     Frostfin               (an orca matriarch who charges and tail-slaps)
 //   Storm Reach     The Storm Singer       (a humpback and her calves in the lightning)
 //   Aurora Deep     The Star Whale         (the finale: she and her pod)
+//   Kraken Hollow   The Kraken             (its arms, its ink, its eye: Kraken.cs)
 //
 // Zones 1-2 are in Bosses.cs, the puppet bosses (zones 3-6) in DeepBosses.cs. The big bosses are puppets: a creature
 // prefab, scaled up, with its own behaviour switched off and moved by the
@@ -55,6 +56,12 @@ namespace StarlitTides
         public virtual bool Strikes { get { return true; } }
         /// <summary>True while one of its big attacks is telegraphed or under way: its ring strikes wait.</summary>
         public virtual bool Quiet { get { return false; } }
+        /// <summary>Multiplies the light every one of its hits takes (and lifts the per-hit cap with it). The teaching boss stays at 1.</summary>
+        public virtual float Ferocity { get { return 1.35f; } }
+        /// <summary>Multiplies the time between its ring strikes at the boat (below 1 = more often).</summary>
+        public virtual float StrikePace { get { return 0.8f; } }
+        /// <summary>Multiplies its warnings and the pauses between its attacks (below 1 = faster attacks).</summary>
+        public virtual float Tempo { get { return 0.75f; } }
     }
 
     /// <summary>An invisible obstacle that follows a boss puppet. Bosses are immune to stuns: abilities pass it by.</summary>
@@ -92,7 +99,9 @@ namespace StarlitTides
         {
             SeaEventDirector events = SeaEventDirector.Instance;
             float hazard = events != null ? Mathf.Max(0.01f, events.HazardDamageMul) : 1f;
-            return Mathf.Min(damage * Mathf.Lerp(damageMul.x, damageMul.y, AttackDirector.Heat), maxHit / hazard);
+            float fierce = Current != null ? Current.Ferocity : 1f;
+            float cap = Mathf.Min(0.55f, maxHit + Mathf.Max(0f, fierce - 1f) * 0.25f);
+            return Mathf.Min(damage * fierce * Mathf.Lerp(damageMul.x, damageMul.y, AttackDirector.Heat), cap / hazard);
         }
         [Tooltip("Share of a phase's calm you still get after one hit (two or more: half of that).")]
         public float hitCalm = 0.6f;
@@ -165,11 +174,12 @@ namespace StarlitTides
                 case 3: return new Frostfin();
                 case 4: return new StormSinger();
                 case 5: return new StarWhale();
+                case 6: return new Kraken();
             }
             return null;
         }
 
-        static bool HasBoss(int zoneIndex) { return zoneIndex >= 0 && zoneIndex <= 5; }
+        static bool HasBoss(int zoneIndex) { return zoneIndex >= 0 && zoneIndex <= 6; }
 
         // Is a boss still waiting at the end of this zone? (VoyageDirector holds the next zone's look until it's done.)
         bool Ahead()
@@ -254,7 +264,7 @@ namespace StarlitTides
             Color hot = SeaEventDirector.Hot(b.Tint);
             while (Current == b && Calm < 1f)
             {
-                float gap = Mathf.Max(1.1f, Mathf.Lerp(strikeInterval.x, strikeInterval.y, AttackDirector.Heat) * Mathf.Pow(0.8f, Rage + loop));
+                float gap = Mathf.Max(0.9f, Mathf.Lerp(strikeInterval.x, strikeInterval.y, AttackDirector.Heat) * Mathf.Pow(0.8f, Rage + loop) * b.StrikePace);
                 yield return SeaEventDirector.Wait(gap * GameRandom.Encounter.Range(0.85f, 1.15f));
                 if (Current != b || Calm >= 1f) yield break;
                 if (b.Quiet)
@@ -291,7 +301,7 @@ namespace StarlitTides
             if (ScoreManager.Instance != null) ScoreManager.Instance.AddBonus(points);
             if (HudView.Instance != null)
                 HudView.Instance.Popup(b.Title.ToUpper() + " IS CALM  <color=#FFD27A>+" + Mathf.RoundToInt(points) + "</color>" + (HitsThisBoss == 0 ? "  FLAWLESS" : ""));
-            Pearls.Earn(HitsThisBoss == 0 ? 5 : 3);
+            Pearls.Earn(HitsThisBoss == 0 ? 2 : 1);
             ActivityDirector.BonusXp(0.5f);   // a calmed boss is worth half a level
             SeaEventDirector.Burst(new Vector3(SeaEventDirector.BoatX, 0.5f, SeaEventDirector.BoatZ));
             End();
@@ -329,6 +339,7 @@ namespace StarlitTides
             if (!Busy || amount <= 0f) return;
             Calm = Mathf.Clamp01(Calm + amount);
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetCalm(Calm);
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayCalmGain(Calm);
             if (!string.IsNullOrEmpty(why) && HudView.Instance != null)
                 HudView.Instance.Popup(why + "  <color=#FFD27A>+" + Mathf.RoundToInt(amount * 100f) + "% calm</color>");
         }
@@ -358,6 +369,7 @@ namespace StarlitTides
         /// <summary>Fights a zone's boss now, wherever the boat is (testing).</summary>
         public void DebugStart(int zoneIndex)
         {
+            RunGuard.MarkPractice();
             StopBoss();
             VoyageDirector v = VoyageDirector.Instance;
             foughtStage = v != null ? v.Stage : 0;
@@ -434,7 +446,11 @@ namespace StarlitTides
         }
 
         public static float Water(Vector3 p) { return OceanController.Instance != null ? OceanController.Instance.GetWaterHeight(p) : 0f; }
-        public static float Telegraph { get { return AttackDirector.Instance != null ? AttackDirector.Instance.TelegraphTime : RunModifiers.TelegraphMul; } }
+        public static float Telegraph { get { return (AttackDirector.Instance != null ? AttackDirector.Instance.TelegraphTime : RunModifiers.TelegraphMul) * Tempo; } }
+        /// <summary>The current boss's tempo (1 with no boss).</summary>
+        public static float Tempo { get { return Instance != null && Instance.Current != null ? Instance.Current.Tempo : 1f; } }
+        /// <summary>A pause inside a boss's attacks, shortened by its tempo.</summary>
+        public static IEnumerator Pause(float seconds) { return SeaEventDirector.Wait(seconds * Tempo); }
         public static void Warn(Vector3 p, float urgency) { if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(p, urgency); }
         public static void Warn(Vector3 p, float urgency, float secondsLeft, float escape) { if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(p, urgency, secondsLeft, escape); }
     }

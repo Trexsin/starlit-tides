@@ -6,6 +6,11 @@
 //
 //   Unity  --HTTPS-->  Vercel (/api/scores)  -->  Neon Postgres database
 //
+// When a run starts, the API hands out a signed token holding the time on its own
+// clock. The score is sent back with it, so the server knows the run really took as
+// long as it says, and takes each run once (leaderboard-api/lib/run-token.js). A run
+// that started without internet has no token and can't be posted.
+//
 // Usage (for example on the Game Over screen):
 //   LeaderboardClient.Instance.SubmitScore("Mira", OnSubmitted);
 //   LeaderboardClient.Instance.FetchTop(10, 0, OnTopScores);   // 0 = main board, else a daily seed
@@ -29,7 +34,6 @@ namespace StarlitTides
         [Tooltip("The Vercel website address, without a / at the end.")]
         public string baseUrl = "https://starlit-tides.vercel.app";
         public int timeoutSeconds = 8;
-        public string gameVersion = "1.0";
 
         // One row of the leaderboard. The names match the JSON from the API.
         [Serializable]
@@ -47,11 +51,22 @@ namespace StarlitTides
 
         // JsonUtility can't read a bare list, so the API wraps it: { "scores": [ ... ] }
         [Serializable] class EntryList { public Entry[] scores; }
-        [Serializable] class SubmitBody { public string name; public int score; public int orbs; public int distance; public int duration; public string version; public int zone; public int pact; public int daily; }
+        [Serializable] class StartBody { public int daily; public int pact; }
+        [Serializable] class StartReply { public string token; }
+        [Serializable] class SubmitBody { public string name; public int score; public int orbs; public int distance; public int duration; public string version; public int zone; public string run; }
         [Serializable] class SubmitReply { public int rank; public int score; }
         [Serializable] class ErrorReply { public string error; }
 
         public bool IsConfigured { get { return !string.IsNullOrEmpty(baseUrl); } }
+
+        const string Offline = "This run started offline, so it can't go on the leaderboard.";
+        const string NoConnection = "No connection to the leaderboard.";
+
+        // The token of the run under way (null until it arrives), or why there is none.
+        string runToken, noToken = Offline;
+        /// <summary>The token of the run under way, or null (RunReporter sends it along).</summary>
+        public string RunToken { get { return runToken; } }
+        Coroutine starting;
 
         void Awake()
         {
@@ -68,45 +83,77 @@ namespace StarlitTides
             if (Instance == this) Instance = null;
         }
 
+        void OnEnable() { GameManager.OnRunStarted += HandleRunStarted; }
+        void OnDisable() { GameManager.OnRunStarted -= HandleRunStarted; }
+
+        void HandleRunStarted()
+        {
+            if (starting != null) StopCoroutine(starting);
+            starting = null;
+            runToken = null;
+            noToken = Offline;
+            if (IsConfigured) starting = StartCoroutine(GetRunToken());
+        }
+
+        // Three quick tries: the server allows a run to be at most 25 seconds older than its token.
+        IEnumerator GetRunToken()
+        {
+            StartBody body = new StartBody();
+            body.daily = DailyVoyage.RunSeed;
+            body.pact = TidePact.RunLevel;
+            string json = JsonUtility.ToJson(body);
+
+            for (int attempt = 0; attempt < 3 && runToken == null; attempt++)
+            {
+                if (attempt > 0) yield return new WaitForSecondsRealtime(2f);
+                using (UnityWebRequest request = Post("/api/runs", json))
+                {
+                    request.timeout = 5;
+                    yield return request.SendWebRequest();
+
+                    if (request.result == UnityWebRequest.Result.Success)
+                    {
+                        StartReply reply = Read<StartReply>(request);
+                        if (reply != null && !string.IsNullOrEmpty(reply.token)) runToken = reply.token;
+                    }
+                    else if (request.responseCode == 400)
+                    {
+                        noToken = ReadError(request);   // (like a wrong date on a Daily Voyage: trying again won't help)
+                        break;
+                    }
+                }
+            }
+            starting = null;
+        }
+
         // Sends the run that just ended (reads it from ScoreManager).
         // onDone gets: success, rank, error message.
         public void SubmitScore(string playerName, Action<bool, int, string> onDone)
         {
             ScoreManager scores = ScoreManager.Instance;
-            if (scores == null)
+            GameManager game = GameManager.Instance;
+            string problem = null;
+            if (scores == null || game == null || game.State != GameState.GameOver) problem = "No score to submit.";
+            else if (!IsConfigured) problem = "Leaderboard address not set.";
+            else if (RunGuard.Tampered) problem = "The game was changed while it ran, so this run can't be posted.";
+            else if (RunGuard.Practice) problem = "This run used a testing shortcut, so it can't be posted.";
+            if (problem != null)
             {
-                if (onDone != null) onDone(false, 0, "No score to submit.");
-                return;
-            }
-
-            float seconds = 1f;
-            if (GameManager.Instance != null) seconds = GameManager.Instance.RunTime;
-
-            SubmitScore(playerName, scores.Score, scores.OrbsCollected,
-                        Mathf.FloorToInt(scores.Distance), Mathf.Max(1, Mathf.CeilToInt(seconds)), onDone);
-        }
-
-        public void SubmitScore(string playerName, int score, int orbs, int distance, int durationSeconds, Action<bool, int, string> onDone)
-        {
-            if (!IsConfigured)
-            {
-                if (onDone != null) onDone(false, 0, "Leaderboard address not set.");
+                if (onDone != null) onDone(false, 0, problem);
                 return;
             }
 
             SubmitBody body = new SubmitBody();
             body.name = playerName;
-            body.score = score;
-            body.orbs = orbs;
-            body.distance = distance;
-            body.duration = durationSeconds;
-            body.version = gameVersion;
-            // The run that just ended: zone reached (1-based), pact level, daily seed (0 = normal run).
+            body.score = scores.Score;
+            body.orbs = scores.OrbsCollected;
+            body.distance = Mathf.FloorToInt(scores.Distance);
+            body.duration = Mathf.Max(1, Mathf.CeilToInt(game.RunTime));
+            body.version = Application.version;
+            // Zone reached (1-based). The daily seed and pact level are in the token.
             body.zone = VoyageDirector.Instance != null ? VoyageDirector.Instance.Stage + 1 : 0;
-            body.pact = TidePact.RunLevel;
-            body.daily = DailyVoyage.RunSeed;
 
-            StartCoroutine(PostScore(JsonUtility.ToJson(body), onDone));
+            StartCoroutine(PostScore(body, onDone));
         }
 
         // Downloads the best scores. onDone gets: success, list of entries, error message.
@@ -133,21 +180,25 @@ namespace StarlitTides
                     yield break;
                 }
 
-                EntryList list = JsonUtility.FromJson<EntryList>(request.downloadHandler.text);
+                EntryList list = Read<EntryList>(request);
                 List<Entry> entries = new List<Entry>();
                 if (list != null && list.scores != null) entries.AddRange(list.scores);
-                if (onDone != null) onDone(true, entries, null);
+                if (onDone != null) onDone(list != null, entries, list != null ? null : NoConnection);
             }
         }
 
-        IEnumerator PostScore(string json, Action<bool, int, string> onDone)
+        IEnumerator PostScore(SubmitBody body, Action<bool, int, string> onDone)
         {
-            using (UnityWebRequest request = new UnityWebRequest(baseUrl + "/api/scores", UnityWebRequest.kHttpVerbPOST))
+            while (starting != null) yield return null;   // a very short run: its token is still on the way
+            if (runToken == null)
             {
-                request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
-                request.downloadHandler = new DownloadHandlerBuffer();
-                request.SetRequestHeader("Content-Type", "application/json");
-                request.timeout = timeoutSeconds;
+                if (onDone != null) onDone(false, 0, noToken);
+                yield break;
+            }
+            body.run = runToken;
+
+            using (UnityWebRequest request = Post("/api/scores", JsonUtility.ToJson(body)))
+            {
                 yield return request.SendWebRequest();
 
                 if (request.result != UnityWebRequest.Result.Success)
@@ -156,32 +207,35 @@ namespace StarlitTides
                     yield break;
                 }
 
-                SubmitReply reply = JsonUtility.FromJson<SubmitReply>(request.downloadHandler.text);
-                int rank = reply != null ? reply.rank : 0;
-                if (onDone != null) onDone(true, rank, null);
+                SubmitReply reply = Read<SubmitReply>(request);
+                if (onDone != null) onDone(reply != null, reply != null ? reply.rank : 0, reply != null ? null : NoConnection);
             }
+        }
+
+        UnityWebRequest Post(string path, string json)
+        {
+            UnityWebRequest request = new UnityWebRequest(baseUrl + path, UnityWebRequest.kHttpVerbPOST);
+            request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
+            request.downloadHandler = new DownloadHandlerBuffer();
+            request.SetRequestHeader("Content-Type", "application/json");
+            request.timeout = timeoutSeconds;
+            return request;
+        }
+
+        // The reply as an object, or null if it isn't the API's JSON (a hotel or campus Wi-Fi
+        // sign-in page answers "OK" to everything).
+        static T Read<T>(UnityWebRequest request) where T : class
+        {
+            try { return JsonUtility.FromJson<T>(request.downloadHandler.text); }
+            catch (ArgumentException) { return null; }
         }
 
         // Uses the API's own message when there is one (like "Name must be 1-16 letters...").
         static string ReadError(UnityWebRequest request)
         {
-            string text = null;
-            if (request.downloadHandler != null) text = request.downloadHandler.text;
-
-            if (!string.IsNullOrEmpty(text))
-            {
-                try
-                {
-                    ErrorReply reply = JsonUtility.FromJson<ErrorReply>(text);
-                    if (reply != null && !string.IsNullOrEmpty(reply.error)) return reply.error;
-                }
-                catch (ArgumentException)
-                {
-                    // The reply wasn't JSON. Fall through to the generic message.
-                }
-            }
-
-            if (request.result == UnityWebRequest.Result.ConnectionError) return "No connection to the leaderboard.";
+            ErrorReply reply = request.downloadHandler != null ? Read<ErrorReply>(request) : null;
+            if (reply != null && !string.IsNullOrEmpty(reply.error)) return reply.error;
+            if (request.result == UnityWebRequest.Result.ConnectionError) return NoConnection;
             return request.error;
         }
     }

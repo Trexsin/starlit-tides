@@ -9,9 +9,13 @@
   },
   "scripts": {
     "test": "node --test test/",
-    "dev": "vercel dev"
+    "dev": "vercel dev",
+    "portal:demo": "node dev/portal-demo.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
   }
 }

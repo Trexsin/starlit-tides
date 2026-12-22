@@ -308,7 +308,7 @@ namespace StarlitTides.EditorTools
             foreach (ParticleSystem ps in go.GetComponentsInChildren<ParticleSystem>(true)) Object.DestroyImmediate(ps.gameObject);
 
             // The new body: one mesh (bell, fringe, oral arms), one material.
-            Mesh mesh = SaveAsset(JellyBellMesh(look), Gen + "/" + name + "_Body.asset");
+            Mesh mesh = SaveAsset(JellyModel.Build(name == "LionsMane" ? JellyModel.Species.LionsMane : JellyModel.Species.MoonJelly, false), Gen + "/" + name + "_Body.asset");
             Shader shader = Shader.Find("StarlitTides/JellyBell");
             var mat = new Material(shader) { name = "M_" + name + "_Bell" };
             mat.SetColor("_BodyColor", look.body);
@@ -354,87 +354,6 @@ namespace StarlitTides.EditorTools
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
             Object.DestroyImmediate(go);
             return prefab;
-        }
-
-        // Moon-jelly body in object units: bell radius 0.6, the rim at y = 0, the dome
-        // above, fringe tentacles and four frilly oral arms hanging below.
-        // uv.x = part (0 bell, 1 fringe, 2 arm), uv.y = 0..1 (see the shader).
-        static Mesh JellyBellMesh(JellyLook look)
-        {
-            const float R = 0.6f;
-            float H = R * look.dome;
-            var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>();
-
-            // ---- bell: a low saucer with a scalloped rim that curls down a little ----
-            int rings = 14, segs = 64;
-            for (int i = 0; i <= rings; i++)
-            {
-                float v = i / (float)rings;                          // 0 centre .. 1 rim
-                for (int k = 0; k <= segs; k++)
-                {
-                    float a = k / (float)segs * Mathf.PI * 2f;
-                    float scallop = 1f + 0.045f * Mathf.Sin(a * 16f) * Mathf.SmoothStep(0f, 1f, (v - 0.8f) / 0.2f);
-                    float r = v * R * scallop;
-                    float y = H * Mathf.Pow(Mathf.Max(0f, 1f - v * v), 0.65f) - (v > 0.9f ? (v - 0.9f) * 10f * 0.06f * R : 0f);
-                    verts.Add(new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r));
-                    uvs.Add(new Vector2(0f, v));
-                }
-            }
-            for (int i = 0; i < rings; i++)
-                for (int k = 0; k < segs; k++)
-                {
-                    int a0 = i * (segs + 1) + k, b0 = a0 + segs + 1;
-                    tris.Add(a0); tris.Add(b0); tris.Add(a0 + 1);
-                    tris.Add(a0 + 1); tris.Add(b0); tris.Add(b0 + 1);
-                }
-
-            // ---- a ribbon hanging from (x, y, z): uv.x = part ----
-            void Ribbon(Vector3 top, Vector3 side, Vector3 outward, float length, int parts, float part, float frill)
-            {
-                int start = verts.Count;
-                for (int p = 0; p <= parts; p++)
-                {
-                    float t = p / (float)parts;
-                    Vector3 c = top + Vector3.down * (t * length) + outward * (t * length * 0.12f);
-                    float w = 1f - t * 0.6f;
-                    Vector3 wobble = frill > 0f ? outward * (Mathf.Sin(t * 18f) * frill) : Vector3.zero;
-                    verts.Add(c - side * w + wobble); uvs.Add(new Vector2(part, t));
-                    verts.Add(c + side * w - wobble); uvs.Add(new Vector2(part, t));
-                }
-                for (int p = 0; p < parts; p++)
-                {
-                    int a0 = start + p * 2;
-                    tris.Add(a0); tris.Add(a0 + 2); tris.Add(a0 + 1);
-                    tris.Add(a0 + 1); tris.Add(a0 + 2); tris.Add(a0 + 3);
-                }
-            }
-
-            // fringe tentacles round the rim
-            for (int i = 0; i < look.fringe; i++)
-            {
-                float a = (i + 0.5f) / look.fringe * Mathf.PI * 2f;
-                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                Vector3 side = new Vector3(-dir.z, 0f, dir.x) * 0.009f;
-                float len = look.fringeLength * R * (0.8f + 0.4f * Mathf.Repeat(i * 0.618f, 1f));
-                Ribbon(dir * R * 0.98f + Vector3.down * 0.05f * R, side, dir, len, 8, 1f, 0f);
-            }
-            // four frilly oral arms from the middle
-            for (int i = 0; i < 4; i++)
-            {
-                float a = 0.7854f + i * 1.5708f;
-                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                Vector3 side = new Vector3(-dir.z, 0f, dir.x) * 0.06f;
-                Ribbon(dir * R * 0.08f, side, dir, look.armLength * R, 12, 2f, 0.03f);
-            }
-
-            var mesh = new Mesh { name = "JellyBell" };
-            mesh.indexFormat = verts.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
-            mesh.SetVertices(verts); mesh.SetUVs(0, uvs); mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals();
-            float reach = R * (1.3f + Mathf.Max(look.fringeLength, look.armLength));
-            mesh.bounds = new Bounds(new Vector3(0f, -reach * 0.4f, 0f), new Vector3(R * 3f, reach * 1.6f + H, R * 3f));   // room for the sway
-            mesh.UploadMeshData(true);   // (non-readable: less memory)
-            return mesh;
         }
 
         static void BuildSpeedFx(Transform root)

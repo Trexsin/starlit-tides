@@ -9,6 +9,9 @@ glowing light, and the zone's motif is built into the letters themselves:
     Orca Strait      an orca leaps out of the O and dives onto the A, a crescent moon in the O
     Storm Reach      a storm cloud over the O, its lightning splits the word in two
     Aurora Deep      an aurora ribbon weaves through the letters, a star shines in the O
+    Kraken Hollow    the kraken's head rises behind the word, gold bar-pupil eyes glaring over it, two
+                     arms curling up either side; the K's leg becomes a third arm that sweeps under the
+                     word and curls up past the N; ringed suckers, bubbles, HOLLOW's Os as suckers
 
 Everything is drawn in code (Pillow + numpy) at 2x and scaled down.
 
@@ -620,6 +623,196 @@ def aurora_deep():
     return cv
 
 
+def catmull(points, n=24):
+    """A smooth curve through the points (Catmull-Rom), as a list of (x, y)."""
+    pts = [points[0]] + list(points) + [points[-1]]
+    out = []
+    for i in range(1, len(pts) - 2):
+        p0, p1, p2, p3 = (np.array(pts[j], np.float64) for j in (i - 1, i, i + 1, i + 2))
+        for k in range(n):
+            t = k / n
+            out.append(tuple(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3)))
+    out.append(tuple(points[-1]))
+    return out
+
+
+def spiral_tail(path, r0, turns=1.4, shrink=0.8, steps=70):
+    """Rolls the end of a path into a spiral that keeps its direction of travel."""
+    (px, py), (ex, ey) = path[-2], path[-1]
+    tx, ty = ex - px, ey - py
+    tl = math.hypot(tx, ty) + 1e-6
+    tx, ty = tx / tl, ty / tl
+    best = None
+    for sgn in (1, -1):
+        cx, cy = ex - ty * sgn * r0, ey + tx * sgn * r0
+        a0 = math.atan2(ey - cy, ex - cx)
+        for dirn in (1, -1):
+            a = a0 + dirn * 0.05
+            step = (cx + math.cos(a) * r0 - ex, cy + math.sin(a) * r0 - ey)
+            score = step[0] * tx + step[1] * ty
+            if best is None or score > best[0]:
+                best = (score, cx, cy, a0, dirn)
+    _, cx, cy, a0, dirn = best
+    out = list(path)
+    for k in range(1, steps):
+        t = k / (steps - 1)
+        a = a0 + dirn * t * math.tau * turns
+        r = r0 * (1 - shrink * t)
+        out.append((cx + math.cos(a) * r, cy + math.sin(a) * r))
+    return out
+
+
+def tentacle(path, w0, w1, power=0.6):
+    """A tapering arm along a path: its mask, a 0..1 map of how far along it each pixel is, and its frame."""
+    pts = np.array(path, np.float64)
+    seg = np.r_[0, np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]
+    u = seg / seg[-1]
+    width = w1 + (w0 - w1) * (1 - u) ** power
+    tang = np.gradient(pts, axis=0)
+    tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-6
+    nrm = np.stack([-tang[:, 1], tang[:, 0]], axis=1)
+    a, b = pts + nrm * width[:, None], pts - nrm * width[:, None]
+    img = Image.new("L", (CW, CH), 0)
+    um = Image.new("L", (CW, CH), 0)
+    d, du = ImageDraw.Draw(img), ImageDraw.Draw(um)
+    for i in range(len(pts) - 1):      # quad by quad, so a spiral that crosses itself stays solid
+        q = [tuple(a[i] * S), tuple(a[i + 1] * S), tuple(b[i + 1] * S), tuple(b[i] * S)]
+        v = int(1 + 254 * u[i])
+        d.polygon(q, fill=255)
+        du.polygon(q, fill=v)
+        x, y, r = pts[i][0] * S, pts[i][1] * S, width[i] * S
+        d.ellipse([x - r, y - r, x + r, y + r], fill=255)
+        du.ellipse([x - r, y - r, x + r, y + r], fill=v)
+    return dict(mask=np.asarray(img).astype(np.float32) / 255, umap=np.asarray(um).astype(np.float32) / 255,
+                pts=pts, nrm=nrm, width=width, u=u)
+
+
+def paint_tentacle(cv, t, stops, glow, side, sucker_range=(0.1, 0.9), suckers=18, sucker_r=5.0, shade=0.55):
+    """A kraken arm in flat light: body coloured along its length, a pale underside band, ringed suckers."""
+    m = t["mask"]
+    cv.over(hexc("#03050E"), blur(m, 10) * shade)
+    cv.add(hexc(glow), blur(m, 16) * 0.55)
+    cv.over(ramp(t["umap"], stops), m)
+    pts, nrm, width, u = t["pts"], t["nrm"], t["width"], t["u"]
+    belly = poly([tuple(p) for p in pts + nrm * side * width[:, None] * 0.12] +
+                 [tuple(p) for p in (pts + nrm * side * width[:, None] * 1.02)[::-1]])
+    cv.over(hexc("#FFD6F4"), belly * m * 0.32)
+    cv.over(np.ones(3, np.float32), np.clip(m - shift(m, 0, 2.5), 0, 1) * 0.45)    # lit top edge
+    for uu in np.linspace(sucker_range[0], sucker_range[1], suckers):
+        i = int(np.searchsorted(u, uu))
+        r = sucker_r * (1 - uu) ** 0.6 + 1.4
+        sx, sy = pts[i] + nrm[i] * side * width[i] * 0.55
+        disc = smooth(r + 0.6, r - 0.6, np.hypot(XN - sx, YN - sy))
+        hole = smooth(r * 0.5 + 0.5, r * 0.5 - 0.5, np.hypot(XN - sx, YN - sy))
+        cv.add(hexc("#4CD8FF"), blur(disc, 5) * 0.7)
+        cv.over(hexc("#F4FBFF"), disc * 0.95)
+        cv.over(hexc("#8A2CB8"), hole * 0.85)
+
+
+def kraken_hollow():
+    cv = Canvas()
+    word = title("KRAKEN", 140, 800, 262, tracking=12)
+    rng = np.random.default_rng(19)
+    mcx = 800.0
+
+    # --- behind the word: the kraken itself. Its head rises over the letters, two gold eyes
+    # glaring across the top of KRAKEN, and two arms curl up either side of it.
+    top, base = word.top, word.base
+    ry, rx = 118.0, 150.0
+    cyh = top - 44                      # the bulb's widest line
+    eye_y = top - 22
+    dn = np.sqrt(((XN - mcx) / rx) ** 2 + ((YN - cyh) / ry) ** 2)
+    # under the bulb the head narrows to a waist at the eyes, then flares out into the arms
+    t_low = np.clip((YN - cyh) / (base - cyh), 0, 1)
+    half = rx * (1 - 0.16 * np.sin(np.clip(t_low / 0.5, 0, 1) * math.pi / 2) + 0.36 * np.clip((t_low - 0.5) / 0.5, 0, 1) ** 1.6)
+    head = smooth(1.01, 0.99, dn) * (YN < cyh) + \
+        (YN >= cyh) * smooth(1.0, -1.0, np.abs(XN - mcx) - half) * smooth(base, base - 12, YN)
+    for sgn in (-1, 1):                 # eye bulges on the sides of the head
+        head = np.maximum(head, smooth(33, 31, np.hypot(XN - (mcx + sgn * 104), YN - eye_y)))
+
+    arm_l = tentacle(spiral_tail(catmull([(mcx - 120, base - 10), (mcx - 205, top + 14), (mcx - 255, top - 62),
+                                          (mcx - 330, top - 92), (mcx - 392, top - 64)], 18), 22, 1.25), 24, 2.4)
+    arm_r = tentacle(spiral_tail(catmull([(mcx + 120, base - 10), (mcx + 205, top + 14), (mcx + 255, top - 62),
+                                          (mcx + 330, top - 92), (mcx + 392, top - 64)], 18), 22, 1.25), 24, 2.4)
+    arm_stops = [(0, "#4A1C8C"), (0.55, "#B43CE8"), (1, "#FF9CF0")]
+    for arm in (arm_l, arm_r):
+        paint_tentacle(cv, arm, arm_stops, "#C24CFF", side=-1 if arm is arm_r else 1, suckers=13, sucker_r=4.6)
+    # (the curl rolls toward the head, so the suckers face in on both arms)
+
+    cv.add(hexc("#B040FF"), blur(head, 34) * 0.5)
+    cv.over(hexc("#03050E"), blur(head, 10) * 0.5)
+    cv.over(vgrad(cyh - ry, base, "#5A2496", "#14082E"), head)
+    spots = np.zeros((CH, CW), np.float32)
+    for _ in range(40):
+        sx, sy = mcx + rng.uniform(-rx, rx), cyh - ry + rng.uniform(4, ry * 1.25)
+        if ((sx - mcx) / rx) ** 2 + ((sy - cyh) / ry) ** 2 > 0.72:
+            continue
+        r = rng.uniform(1.8, 5.0)
+        spots = np.maximum(spots, smooth(r + 0.6, r - 0.6, np.hypot(XN - sx, YN - sy)) * rng.uniform(0.5, 1.0))
+    cv.add(hexc("#46D6FF"), blur(spots, 5) * head * 0.8)
+    cv.over(hexc("#B8F2FF"), spots * head * 0.8)
+    cv.over(hexc("#FF9CF4"), np.clip(head - shift(head, 0, 4), 0, 1) * 0.9)          # rim light over the dome
+    cv.add(hexc("#FF7CEC"), np.clip(head - blur(head, 6), 0, 1) * (YN < cyh) * 1.2)
+
+    for sgn in (-1, 1):   # the eyes: almond, tilted into a glare, bar pupils, under a heavy brow
+        ex, ey, erx, ery, ang = mcx + sgn * 102, eye_y, 27.0, 14.0, -sgn * 0.32
+        lx = (XN - ex) * math.cos(ang) + (YN - ey) * math.sin(ang)
+        ly = -(XN - ex) * math.sin(ang) + (YN - ey) * math.cos(ang)
+        lens = np.clip(1 - (lx / erx) ** 2, 0, 1)
+        eye = smooth(0.8, -0.8, np.abs(ly) - ery * lens) * (np.abs(lx) < erx)
+        socket = smooth(0.8, -0.8, np.abs(ly) - ery * 1.5 * np.clip(1 - (lx / (erx * 1.25)) ** 2, 0, 1)) * (np.abs(lx) < erx * 1.25)
+        cv.over(hexc("#0A0418"), blur(socket, 3) * 0.9)
+        cv.add(hexc("#FFA020"), blur(eye, 16) * 0.9)
+        dd = np.sqrt((lx / erx) ** 2 + (ly / ery) ** 2)
+        cv.over(ramp(dd, [(0, "#FFF4B8"), (0.55, "#FFC246"), (1, "#E0700E")]), eye)
+        pupil = smooth(0.8, -0.8, np.maximum(np.abs(lx) - erx * 0.52, np.abs(ly) - ery * 0.16)) * eye
+        cv.over(hexc("#14040E"), pupil)
+        cv.add(hexc("#FFFFFF"), star4(ex - sgn * 9, ey - 5, 5) * eye * 0.7)
+        brow = smooth(0.8, -0.8, np.abs(ly + ery * 1.25 + (lx / erx) ** 2 * 6) - 3.2 * np.clip(1 - (lx / (erx * 1.2)) ** 2, 0, 1)) * (np.abs(lx) < erx * 1.2)
+        cv.add(hexc("#FF7CEC"), blur(brow, 4) * 0.6)
+        cv.over(hexc("#FFB4F6"), brow * 0.9)
+
+    # --- the word, lit hot pink to violet, with an outer halo of deep-sea cyan.
+    kx0, ky0, kx1, ky1 = bbox_of(word.glyph(0))
+    nx0, ny0, nx1, ny1 = bbox_of(word.glyph(5))
+    stem = (kx1 - kx0) * 0.3
+    mid = (ky0 + ky1) * 0.5 + 4
+    leg = ((XN > kx0 + stem * 1.05) & (YN > mid)).astype(np.float32) * word.glyph(0)
+    letters = np.clip(word.mask - leg, 0, 1)
+    face = ramp((YN - top) / (base - top), [(0, "#FFF0FC"), (0.4, "#FF8CF4"), (1, "#8C5CFF")])
+
+    # --- the K's leg grows back as a great arm: down to the baseline, under RAKEN, up past the N into a curl.
+    under = ky1 + 30
+    path = catmull([(kx0 + stem + 6, mid + 2), (kx0 + stem * 2.1, ky1 - 14), (kx1 + 30, under - 2),
+                    ((kx1 + nx0) * 0.5, under + 6), (nx1 - 4, under - 4), (nx1 + 40, ky1 - 22), (nx1 + 58, mid - 22)], 20)
+    big = tentacle(spiral_tail(path, 32, 1.45), 19, 2.4)
+    paint_tentacle(cv, big, [(0, "#8C5CFF"), (0.5, "#C04CFF"), (1, "#FF9CF0")], "#C24CFF", side=1,
+                   sucker_range=(0.08, 0.86), suckers=24, sucker_r=5.6, shade=0.35)
+    cv.add(hexc("#38C8FF"), blur(letters, 34) * 0.22)
+    luminous(cv, letters, face, "#E048FF", glow_a=0.6, glow_r=14)
+
+    # Bubbles and bioluminescent motes drifting up around the head.
+    for _ in range(16):
+        bx, by, r = mcx + rng.uniform(-300, 300), rng.uniform(top - 150, top - 20), rng.uniform(2.5, 6.5)
+        if ((bx - mcx) / (rx + 20)) ** 2 + ((by - cyh) / (ry + 20)) ** 2 < 1:
+            continue
+        dd = np.hypot(XN - bx, YN - by)
+        ring = smooth(r + 0.8, r, dd) * smooth(r - 1.6, r - 0.8, dd)
+        cv.add(hexc("#BFEFFF"), ring * 0.75 + star4(bx - r * 0.35, by - r * 0.35, r * 0.5) * 0.4)
+    stars(cv, rng, 10, (420, top - 140, 1180, base + 60), color="#F0D8FF")
+
+    hollow = second_word(cv, "HOLLOW", 412, "#F2EAFF", "#A8B4FF", "#5CB8FF", size=58, tracking=52)
+    for i in (1, 4):      # HOLLOW's Os are suckers
+        win = hollow.counter(i)
+        bx0, by0, bx1, by1 = bbox_of(win)
+        cx_, cy_ = (bx0 + bx1) / 2, (by0 + by1) / 2
+        r = min(bx1 - bx0, by1 - by0) * 0.32
+        dot = smooth(r + 0.6, r - 0.6, np.hypot(XN - cx_, YN - cy_))
+        cv.add(hexc("#4CD8FF"), blur(dot, 6) * 0.8)
+        cv.over(hexc("#E8FAFF"), dot * win)
+    return cv
+
+
 ZONES = [
     ("lantern_bay", lantern_bay),
     ("glow_reef", glow_reef),
@@ -627,6 +820,7 @@ ZONES = [
     ("orca_strait", orca_strait),
     ("storm_reach", storm_reach),
     ("aurora_deep", aurora_deep),
+    ("kraken_hollow", kraken_hollow),
 ]
 
 

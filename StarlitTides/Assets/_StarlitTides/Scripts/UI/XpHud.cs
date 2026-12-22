@@ -4,7 +4,7 @@
 //   (meter)  [=============>------]
 //            (o)(o)(o)                                blessings and bargains, rank pips under each
 //
-//                 [ab][ab][ab][ab]  |  [dash]         bottom centre
+//                 [ab][ab][ab][ab]  |  [dash]         bottom centre (phones: top left, no dash slot)
 //
 // Ability slots show the card's painting; a dark sweep runs round while it
 // recharges, the frame lights up when it's ready, and the slot flashes and
@@ -28,7 +28,7 @@ namespace StarlitTides
     public class XpHud : MonoBehaviour
     {
         static readonly Color BarColor = new Color(0.55f, 1f, 0.78f);
-        const float BarWidth = 300f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f;
+        const float RowWidth = 600f, BarWidth = 300f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f;
 
         class Slot
         {
@@ -189,8 +189,9 @@ namespace StarlitTides
             float width = ability * SlotSize + Mathf.Max(0, ability - 1) * SlotGap;
             float total = width + (ability > 0 ? 34f : 0f) + SlotSize;
             float x = -total * 0.5f + SlotSize * 0.5f;
+            if (Application.isMobilePlatform) x = (SlotSize - RowWidth) * 0.5f;   // phones: from the left, under the XP bar
             for (int i = 0; i < ability; i++) { abilitySlots[i].root.anchoredPosition = new Vector2(x, 0f); x += SlotSize + SlotGap; }
-            divider.enabled = ability > 0;
+            divider.enabled = ability > 0 && !Application.isMobilePlatform;
             if (ability > 0) { x += 34f - SlotGap; divider.rectTransform.anchoredPosition = new Vector2(x - SlotSize * 0.5f - 17f, 0f); }
             dash.root.anchoredPosition = new Vector2(x, 0f);
         }
@@ -272,7 +273,7 @@ namespace StarlitTides
             chipRow = UiKit.Rect("Blessings", root, topLeft, new Vector2(0f, -62f), new Vector2(BarWidth, ChipSize + 12f));
 
             // The ability bar, bottom centre.
-            abilityRow = UiKit.Rect("Abilities", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 46f + SlotSize * 0.5f), new Vector2(600f, SlotSize));
+            abilityRow = UiKit.Rect("Abilities", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 46f + SlotSize * 0.5f), new Vector2(RowWidth, SlotSize));
             abilityRow.pivot = new Vector2(0.5f, 0.5f);
             abilityGroup = abilityRow.gameObject.AddComponent<CanvasGroup>();
             abilityGroup.alpha = 0f;
@@ -287,6 +288,17 @@ namespace StarlitTides
             dash.glyph.text = "»";
             dash.label.text = "SPACE";
             foreach (Image p in dash.pips) p.gameObject.SetActive(false);
+            if (Application.isMobilePlatform)
+            {
+                // The boat sails where the bar would sit, and the DASH button shows its own recharge:
+                // the abilities go top left under the blessings, without the dash slot.
+                dash.root.gameObject.SetActive(false);
+                rowShade.enabled = false;
+                abilityRow.anchorMin = abilityRow.anchorMax = topLeft;
+                abilityRow.pivot = new Vector2(0f, 1f);
+                abilityRow.anchoredPosition = new Vector2(HudSkin.Margin + 170f, -166f);
+                abilityRow.localScale = Vector3.one * 0.9f;
+            }
             return true;
         }
 

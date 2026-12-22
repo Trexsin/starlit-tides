@@ -2,7 +2,7 @@
 //
 //   Main Menu -> (fade) -> Intro cinematic -> Playing (HUD)
 //        |                                      |   Esc
-//        +-> How to Play / Settings             +-> Pause -> Settings / Main Menu
+//        +-> Voyage Guide / Settings            +-> Pause -> Settings / Main Menu
 //                                               |   light runs out
 //                                               +-> Game Over -> Retry / Main Menu
 //
@@ -61,6 +61,16 @@ namespace StarlitTides
 
         void Start()
         {
+            // Phone apps aren't quit from inside: the home gesture does that.
+            if (Application.isMobilePlatform && menuScreen != null)
+            {
+                Transform quit = menuScreen.transform.Find("QUIT Button");
+                if (quit != null) quit.gameObject.SetActive(false);
+            }
+            // ...and have no P key for photo mode.
+            if (Application.isMobilePlatform && pauseScreen != null)
+                foreach (TMPro.TextMeshProUGUI t in pauseScreen.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
+                    if (t.text.Contains("Press P")) t.gameObject.SetActive(false);
             if (retryRequested)
             {
                 retryRequested = false;

@@ -198,6 +198,40 @@ namespace StarlitTides
             return s;
         }
 
+        /// <summary>
+        /// Presence and air for a rendered stereo piece. The instruments are voiced dark and the hall
+        /// darker still, which left the top of the spectrum falling off a cliff above 1 kHz (a blanket
+        /// over everything). This tilts it back up the way a mastering EQ would: a broad shelf from
+        /// ~1.2 kHz ('presence') and a second from ~3 kHz ('air'), plus a touch of harmonic excitement
+        /// (the upper band softly saturated, only its new overtones kept) so bells and tines get a
+        /// sheen. Loops warm the filters on their own end first, so the seam stays clean.
+        /// </summary>
+        public static void Air(float[] s, float presence, float air, float excite, bool loop)
+        {
+            if (s == null || s.Length < 4) return;
+            int frames = s.Length / 2;
+            for (int c = 0; c < 2; c++)
+            {
+                OnePole p1 = new OnePole(), a1 = new OnePole(), e1 = new OnePole(), e2 = new OnePole();
+                p1.Set(1200f); a1.Set(3000f); e1.Set(4000f); e2.a = e1.a;
+                int warm = loop ? Math.Min(frames, 512) : 0;
+                for (int i = frames - warm; i < frames; i++)
+                {
+                    float x = s[i * 2 + c];
+                    float hp = p1.Hp(x); a1.Hp(x);
+                    e2.Hp(e1.Hp((float)Math.Tanh(hp * 5f) * 0.2f));
+                }
+                for (int i = 0; i < frames; i++)
+                {
+                    float x = s[i * 2 + c];
+                    float hp = p1.Hp(x);
+                    float ha = a1.Hp(x);
+                    float e = e2.Hp(e1.Hp((float)Math.Tanh(hp * 5f) * 0.2f));
+                    s[i * 2 + c] = x + presence * hp + air * ha + excite * e;
+                }
+            }
+        }
+
         /// <summary>Freeverb-style stereo reverb: eight damped combs and four allpasses per side.</summary>
         public static void Reverb(float[] inL, float[] inR, float[] outL, float[] outR, int frames,
                                   float room, float damp, float wet, float preDelay, float tone)

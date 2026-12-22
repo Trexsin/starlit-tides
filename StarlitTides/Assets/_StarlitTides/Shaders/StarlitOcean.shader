@@ -128,11 +128,11 @@ Shader "StarlitTides/Ocean"
         _NearColor      ("Near Water Colour (looking down)", Color) = (0.035, 0.34, 0.42, 1)
         _ReflectionTint ("Reflection Tint (no grey wash)", Color) = (0.46, 0.56, 0.72, 1)
         _ColorBands     ("Colour Bands", Range(1, 8)) = 4
-        _BandSoftness   ("Band Softness", Range(0.01, 0.5)) = 0.2
+        _BandSoftness   ("Band Softness", Range(0.01, 0.5)) = 0.45
         _StarGlint      ("Star Glint Strength", Range(0, 20)) = 5
         _StarGlintCell  ("Star Glint Cell Size (m)", Float) = 1.1
-        _MicroRipple    ("Micro Ripple Strength", Range(0, 1)) = 0.22
-        _FoamLines      ("Crest Foam Lines", Range(0, 1)) = 0.55
+        _MicroRipple    ("Micro Ripple Strength", Range(0, 1)) = 0.12
+        _FoamLines      ("Crest Foam Lines", Range(0, 1)) = 0.2
         [HDR] _TrailColor ("Wake Glow Colour", Color) = (0.25, 2.3, 2.6, 1)
         _TrailWidth     ("Wake Width (m)", Float) = 0.75
         _TrailStrength  ("Wake Strength", Range(0, 6)) = 1.8
@@ -373,7 +373,9 @@ Shader "StarlitTides/Ocean"
                 float3(0.40,  1.62, 0.12), float3(0.32, -1.47, 0.11), float3(0.25,  0.49, 0.11),
             };
 
-            float3 RippleNormal(float2 flowXZ, float distanceFade)
+            // footprint = metres of water one pixel covers (fwidth): ripples shorter than a few
+            // pixels are faded out instead of aliasing into busy stripes and moire.
+            float3 RippleNormal(float2 flowXZ, float distanceFade, float footprint)
             {
                 // Far water has the ripples faded to nothing anyway: skip the work there.
                 if (distanceFade <= 0.001) return float3(0, 1, 0);
@@ -401,7 +403,8 @@ Shader "StarlitTides/Ocean"
                     float2 d = wind * cos(w.y) + side * sin(w.y);
                     float k = TWO_PI / w.x;
                     float f = k * dot(d, p) - sqrt(9.8 * k) * t + i * 2.39996;
-                    slope += d * (w.z * cos(f));
+                    float aa = smoothstep(3.0, 8.0, w.x / footprint);   // wavelength in pixels
+                    slope += d * (w.z * cos(f) * aa);
                 }
                 slope *= rough * 2.0;
             #if !defined(STARLIT_QUALITY_LOW)
@@ -411,7 +414,8 @@ Shader "StarlitTides/Ocean"
                 float f0 = SN_Fbm2(pf, 2);
                 float fx = SN_Fbm2(pf + float2(ef, 0), 2);
                 float fz = SN_Fbm2(pf + float2(0, ef), 2);
-                slope += float2(fx - f0, fz - f0) / ef * _MicroRipple * rough * 0.6 * distanceFade;
+                slope += float2(fx - f0, fz - f0) / ef * _MicroRipple * rough * 0.6 * distanceFade
+                       * smoothstep(4.0, 10.0, 0.23 / footprint);
             #endif
                 slope *= _RippleStrength * distanceFade;
                 return normalize(float3(-slope.x, 1, -slope.y));
@@ -596,8 +600,12 @@ Shader "StarlitTides/Ocean"
                     jacobian = lerp(jacobian, pixelJ, nearFade);
                 }
                 #endif
-                float3 rippleN = RippleNormal(IN.flowXZ, nearFade * (1.0 - _Silkiness * 0.6));
+                float footprint = max(length(fwidth(IN.flowXZ)), 1e-4);
+                float3 rippleN = RippleNormal(IN.flowXZ, nearFade * (1.0 - _Silkiness * 0.6), footprint);
                 float3 N = normalize(float3(waveN.xz + rippleN.xz, waveN.y * rippleN.y).xzy);
+                // The colour ramp reads the big waves, not every ripple: banding the full
+                // rippled normal drew contour lines and marbled blotches all over the sea.
+                float3 Nbody = normalize(float3(waveN.xz + rippleN.xz * 0.25, waveN.y).xzy);
 
                 // ---- water depth from the camera depth texture ----
                 float2 screenUV = GetNormalizedScreenSpaceUV(IN.positionCS);
@@ -625,7 +633,7 @@ Shader "StarlitTides/Ocean"
                 // softly posterized into a few bands (painted, not photographic).
                 // (Only a faint hint of what sits just under the surface shows through.)
                 {
-                    float facing = saturate(saturate(dot(N, viewDirWS)) * 1.25);
+                    float facing = saturate(saturate(dot(Nbody, viewDirWS)) * 1.25);
                     float nearAmt = 1.0 - smoothstep(25.0, 220.0, camDist);
                     float ramp = SoftBands(facing * lerp(0.35, 1.0, nearAmt), _ColorBands, _BandSoftness);
                     float3 styl = lerp(_DeepColor.rgb, _NearColor.rgb, ramp);
@@ -665,9 +673,8 @@ Shader "StarlitTides/Ocean"
                 reflection = lerp(reflection, _HorizonColor.rgb, saturate(1.0 - nearFade) * 0.35);
 
                 // Tint the reflection toward indigo-lilac instead of a grey wash,
-                // and band the fresnel a little.
+                // (The fresnel is not banded: on rippled water that drew contour rings.)
                 reflection = lerp(reflection, Luminance(reflection) * _ReflectionTint.rgb * 1.3, _StylizeAmount * 0.5);
-                fresnel = lerp(fresnel, SoftBands(fresnel, 3.0, 0.25), _StylizeAmount * 0.5);
                 // ---- fantasy: pearly sheen ----
                 // Like a thin film of oil or mother-of-pearl: the reflection shifts
                 // through soft pastel hues with the viewing angle and the slow drift.

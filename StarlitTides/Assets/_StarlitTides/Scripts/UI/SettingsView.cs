@@ -6,6 +6,10 @@
 // display resolution, 3D resolution, anti-aliasing, shadows, reflections, colour
 // depth, frame rate, auto-detect).
 //
+// LOW, MEDIUM and HIGH are presets: each sets every graphics option at once, HIGH to the
+// best there is. Changing one option by itself turns the preset into CUSTOM, and CUSTOM
+// brings that mix back after trying a preset (SettingsManager.GraphicsMix).
+//
 // Changes wait for the Apply button: the screen edits a pending copy of the
 // settings, Apply hands it to the managers, and Back (or leaving the screen)
 // drops whatever wasn't applied. The volume sliders are the exception: they
@@ -18,6 +22,12 @@
 // real picture shows above it. RESET puts them back as the game was made; DONE
 // (or Esc) returns to the settings. The page is made at runtime from copies of
 // the screen's own controls.
+//
+// On a phone the desktop-only rows (fullscreen, display resolution, keyboard hints)
+// are hidden, "Arrow buttons" and "Vibration" toggles are added, and the
+// two columns become one scrolling list of bigger rows (PhoneLayout), with bigger
+// buttons along the bottom. GRAPHICS comes first there: four big LOW / MEDIUM / HIGH /
+// CUSTOM buttons and auto-detect; the options the presets set are at the end of the list.
 
 using System.Collections.Generic;
 using TMPro;
@@ -53,6 +63,7 @@ namespace StarlitTides
         public Toggle adaptiveToggle;
         [Tooltip("Auto-accelerate. Made at runtime under the last General toggle if the scene has none.")]
         public Toggle autoAccelToggle;
+        Toggle touchArrowsToggle, vibrationToggle;   // phones only
         [Tooltip("Applies the pending changes.")]
         public Button applyButton;
         [Tooltip("'Unapplied changes' / 'Settings applied'.")]
@@ -61,8 +72,9 @@ namespace StarlitTides
         /// <summary>Everything the screen can change (except the volumes, which are live).</summary>
         struct Values
         {
-            public int quality, antiAliasing, shadows, reflections, colorDepth, frameRate, display, render;
-            public bool fullscreen, showFps, intro, batterySaver, menuFps, adaptive, autoAccel;
+            public SettingsManager.GraphicsMix gfx;
+            public int display;
+            public bool fullscreen, showFps, intro, batterySaver, menuFps, autoAccel, arrows, vibration;
         }
 
         // The display page.
@@ -76,6 +88,10 @@ namespace StarlitTides
         public bool DisplayOpen { get { return displayPage != null && displayPage.activeSelf; } }
 
         Values pending;
+        bool seenFullscreen;   // the Fullscreen setting last time we looked (it can change under us)
+        // The player's own mix of graphics options: what CUSTOM goes back to.
+        SettingsManager.GraphicsMix customMix;
+        bool hasCustom;
         bool refreshing;
         float appliedMessageUntil;
         float nextChime;
@@ -91,6 +107,12 @@ namespace StarlitTides
             sfxSlider.onValueChanged.AddListener(v => { if (!refreshing) { SettingsManager.Instance.SetSfxVolume(v); Chime(); } });
             screenGroup = GetComponent<CanvasGroup>();
             if (autoAccelToggle == null) autoAccelToggle = MakeAutoAccelToggle();
+            bool phone = Application.isMobilePlatform;
+            if (phone)
+            {
+                touchArrowsToggle = CloneToggle(adaptiveToggle, "Arrow buttons (instead of drag to steer)");
+                vibrationToggle = CloneToggle(adaptiveToggle, "Vibration");
+            }
             BuildDisplayPage();
             qualityLeft.onClick.AddListener(() => ChangeQuality(-1));
             qualityRight.onClick.AddListener(() => ChangeQuality(1));
@@ -99,18 +121,20 @@ namespace StarlitTides
             Bind(introToggle, v => pending.intro = v);
             Bind(batterySaverToggle, v => pending.batterySaver = v);
             Bind(menuFpsToggle, v => pending.menuFps = v);
-            Bind(adaptiveToggle, v => pending.adaptive = v);
+            Bind(adaptiveToggle, v => pending.gfx.adaptive = v);
             Bind(autoAccelToggle, v => pending.autoAccel = v);
+            Bind(touchArrowsToggle, v => pending.arrows = v);
+            Bind(vibrationToggle, v => pending.vibration = v);
 
             Bind(resolutionDropdown, null, i => pending.display = i);
             var percents = new List<string>();
             for (int i = 0; i < DisplayManager.RenderFractions.Length; i++) percents.Add(DisplayManager.RenderOptionLabel(i));
-            Bind(renderDropdown, percents, i => pending.render = i);
-            Bind(antiAliasingDropdown, new List<string>(SettingsManager.AntiAliasingNames), i => pending.antiAliasing = i);
-            Bind(shadowsDropdown, new List<string>(SettingsManager.ShadowNames), i => pending.shadows = i);
-            Bind(reflectionsDropdown, new List<string>(SettingsManager.ReflectionNames), i => pending.reflections = i);
-            Bind(colorDepthDropdown, new List<string>(SettingsManager.ColorDepthNames), i => pending.colorDepth = i);
-            Bind(frameRateDropdown, new List<string>(SettingsManager.FrameRateNames), i => pending.frameRate = i);
+            Bind(renderDropdown, percents, i => pending.gfx.render = i);
+            Bind(antiAliasingDropdown, new List<string>(SettingsManager.AntiAliasingNames), i => pending.gfx.antiAliasing = i);
+            Bind(shadowsDropdown, new List<string>(SettingsManager.ShadowNames), i => pending.gfx.shadows = i);
+            Bind(reflectionsDropdown, new List<string>(SettingsManager.ReflectionNames), i => pending.gfx.reflections = i);
+            Bind(colorDepthDropdown, new List<string>(SettingsManager.ColorDepthNames), i => pending.gfx.colorDepth = i);
+            Bind(frameRateDropdown, new List<string>(SettingsManager.FrameRateNames), i => pending.gfx.frameRate = i);
             if (applyButton != null) applyButton.onClick.AddListener(Apply);
             if (autoDetectButton != null) autoDetectButton.onClick.AddListener(() =>
             {
@@ -120,6 +144,224 @@ namespace StarlitTides
                 DisplayManager.Instance.AutoDetect();
                 Refresh();
             });
+            Transform hint = transform.Find("Graphics Hint");
+            if (hint != null) hint.GetComponent<TextMeshProUGUI>().text = PresetHint;
+            // The line under the options shrinks to fit instead of running out of the column.
+            if (resolutionDetail != null) { resolutionDetail.enableAutoSizing = true; resolutionDetail.fontSizeMin = 13f; resolutionDetail.fontSizeMax = resolutionDetail.fontSize; }
+            if (phone) PhoneLayout();
+        }
+
+        public const string PresetHint = "A preset sets every option here. Change one yourself and it becomes Custom.";
+
+        Toggle CloneToggle(Toggle source, string text)
+        {
+            if (source == null) return null;
+            GameObject go = Instantiate(source.gameObject, source.transform.parent, false);
+            go.name = text + " Toggle";
+            TextMeshProUGUI label = go.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (label != null) label.text = text;
+            Toggle toggle = go.GetComponent<Toggle>();
+            toggle.onValueChanged.RemoveAllListeners();
+            return toggle;
+        }
+
+        // ---------------------------------------------------------------- phones
+
+        const float PhoneScale = 1.45f, PhoneRow = 66f;
+
+        // LOW / MEDIUM / HIGH / CUSTOM: the quality preset as one row of buttons, the chosen one lit.
+        Button[] qualityButtons;
+        Image[] qualityFills;
+        TextMeshProUGUI[] qualityNames;
+        ScrollRect phoneScroll;
+        float advancedY;   // where ADVANCED GRAPHICS starts in the list
+
+        RectTransform MakeQualityButtons()
+        {
+            Vector2 mid = new Vector2(0.5f, 0.5f);
+            RectTransform row = UiKit.Rect("Quality Buttons", transform, mid, new Vector2(400f, 0f), new Vector2(700f, 64f));
+            int count = CustomChoice + 1;
+            qualityButtons = new Button[count];
+            qualityFills = new Image[count];
+            qualityNames = new TextMeshProUGUI[count];
+            const float Gap = 12f;
+            float width = (700f - Gap * (count - 1)) / count;
+            for (int i = 0; i < count; i++)
+            {
+                int level = i;
+                string label = ChoiceName(i);
+                Vector2 at = new Vector2(-350f + width * 0.5f + i * (width + Gap), 0f);
+                Image fill = UiKit.Image(label + " Quality", row, UiKit.RoundedSmall, UiKit.Glass, mid, at, new Vector2(width, 64f), true);
+                fill.raycastTarget = true;
+                UiKit.Image("Edge", fill.transform, UiKit.OutlineThin, UiKit.Alpha(UiKit.Ink, 0.35f), mid, Vector2.zero, new Vector2(width, 64f), true);
+                qualityNames[i] = UiKit.Text("Name", fill.transform, label.ToUpper(), true, 24f, UiKit.Ink, TextAlignmentOptions.Center, mid, Vector2.zero, new Vector2(width, 40f), 3f);
+                Button button = fill.gameObject.AddComponent<Button>();
+                button.targetGraphic = fill;
+                button.onClick.AddListener(() => { PickQuality(level); Haptics.Play(Haptics.Kind.Tick); });
+                qualityFills[i] = fill;
+                qualityButtons[i] = button;
+            }
+            return row;
+        }
+
+        void ShowQualityButtons(bool free)
+        {
+            if (qualityButtons == null) return;
+            for (int i = 0; i < qualityButtons.Length; i++)
+            {
+                bool on = i == Choice;
+                qualityFills[i].color = on ? UiKit.Gold : UiKit.Glass;
+                qualityNames[i].color = on ? UiKit.Night : UiKit.Ink;
+                qualityNames[i].fontStyle = on ? FontStyles.Bold : FontStyles.Normal;
+                qualityButtons[i].interactable = free;
+            }
+        }
+
+        // A thin bar at the list's right edge: shows there is more below.
+        static void AddScrollbar(ScrollRect scroll, RectTransform viewport)
+        {
+            RectTransform bar = UiKit.Rect("Scrollbar", viewport.parent, new Vector2(0.5f, 0.5f), viewport.anchoredPosition + new Vector2(viewport.sizeDelta.x * 0.5f + 6f, 0f), new Vector2(10f, viewport.sizeDelta.y - 20f));
+            bar.SetSiblingIndex(viewport.GetSiblingIndex() + 1);
+            Image track = bar.gameObject.AddComponent<Image>();
+            track.sprite = UiKit.Pill; track.type = Image.Type.Sliced; track.pixelsPerUnitMultiplier = 4f;
+            track.color = UiKit.Alpha(UiKit.Ink, 0.12f);
+            RectTransform handle = UiKit.Stretch("Handle", bar);
+            Image grip = handle.gameObject.AddComponent<Image>();
+            grip.sprite = UiKit.Pill; grip.type = Image.Type.Sliced; grip.pixelsPerUnitMultiplier = 4f;
+            grip.color = UiKit.Alpha(UiKit.Gold, 0.8f);
+            Scrollbar s = bar.gameObject.AddComponent<Scrollbar>();
+            s.targetGraphic = grip;
+            s.handleRect = handle;
+            s.direction = Scrollbar.Direction.BottomToTop;
+            s.navigation = new Navigation { mode = Navigation.Mode.None };
+            scroll.verticalScrollbar = s;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+        }
+
+        void PhoneLayout()
+        {
+            Transform screen = transform;
+            foreach (string n in new[] { "Fullscreen Toggle", "Display resolution Label", "Display resolution Dropdown", "Hint", "Graphics Hint" })
+            {
+                Transform t = screen.Find(n);
+                if (t != null) t.gameObject.SetActive(false);
+            }
+            if (batterySaverToggle != null)
+            {
+                TextMeshProUGUI label = batterySaverToggle.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (label != null) label.text = "Battery saver (30 fps)";
+            }
+
+            // The list: between the title and the APPLY status line, clipped, scrolled by dragging.
+            RectTransform viewport = new GameObject("Phone List", typeof(RectTransform)).GetComponent<RectTransform>();
+            viewport.SetParent(screen, false);
+            viewport.anchorMin = viewport.anchorMax = viewport.pivot = new Vector2(0.5f, 0.5f);
+            viewport.anchoredPosition = new Vector2(0f, 22f);
+            viewport.sizeDelta = new Vector2(1560f, 690f);
+            Transform title = screen.Find("Title");
+            viewport.SetSiblingIndex(title != null ? title.GetSiblingIndex() + 1 : 1);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            Image catcher = viewport.gameObject.AddComponent<Image>();   // so a drag between rows still scrolls
+            catcher.color = Color.clear;
+            RectTransform content = new GameObject("Rows", typeof(RectTransform)).GetComponent<RectTransform>();
+            content.SetParent(viewport, false);
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            ScrollRect scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.content = content;
+            scroll.viewport = viewport;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Elastic;
+            scroll.scrollSensitivity = 30f;
+
+            AddScrollbar(scroll, viewport);
+            phoneScroll = scroll;
+
+            // The preset is the row of buttons here, not the desktop's < HIGH > stepper.
+            foreach (Component c in new Component[] { screen.Find("Quality Label"), qualityLeft, qualityText, qualityRight })
+                if (c != null) c.gameObject.SetActive(false);
+            Transform graphicsHeader = screen.Find("Graphics Header"), advancedHeader = null;
+            if (graphicsHeader != null)
+            {
+                advancedHeader = Instantiate(graphicsHeader.gameObject, screen, false).transform;
+                advancedHeader.name = "Advanced Header";
+                TextMeshProUGUI text = advancedHeader.GetComponent<TextMeshProUGUI>();
+                if (text != null) text.text = "ADVANCED GRAPHICS";
+            }
+
+            var rows = new List<Transform[]>
+            {
+                Items("Graphics Header"),
+                new Transform[] { MakeQualityButtons() },
+                Items(autoDetectButton), Items(resolutionDetail),
+                Items("General Header"),
+                Items(masterSlider), Items(musicSlider), Items(sfxSlider),
+                Items(autoAccelToggle), Items(touchArrowsToggle), Items(vibrationToggle), Items(introToggle), Items(fpsToggle), Items(menuFpsToggle), Items(batterySaverToggle),
+                Items("Advanced Header"),
+                Items(renderDropdown), Items(antiAliasingDropdown), Items(shadowsDropdown), Items(reflectionsDropdown), Items(colorDepthDropdown), Items(frameRateDropdown),
+                Items(adaptiveToggle),
+            };
+            float y = 20f;
+            foreach (Transform[] items in rows)
+            {
+                if (items == null || items.Length == 0 || items[0] == null) continue;
+                bool header = items[0].name.EndsWith("Header");
+                if (header && y > 20f) y += 24f * PhoneScale;
+                if (items[0].name == "Advanced Header") advancedY = y;
+                float step = (items[0].name == "Quality Buttons" ? 84f : PhoneRow) * PhoneScale;
+                RectTransform row = new GameObject(items[0].name + " Row", typeof(RectTransform)).GetComponent<RectTransform>();
+                row.SetParent(content, false);
+                row.anchorMin = row.anchorMax = new Vector2(0.5f, 1f);
+                row.sizeDelta = Vector2.zero;
+                row.anchoredPosition = new Vector2(0f, -y - step * 0.5f);
+                row.localScale = Vector3.one * PhoneScale;
+                // Keep each piece where it sat beside the others; the column's centre goes to the row's.
+                Vector2 origin = ((RectTransform)items[0]).anchoredPosition;
+                origin.x = origin.x < 0f ? -400f : 400f;
+                foreach (Transform item in items)
+                {
+                    if (item == null) continue;
+                    RectTransform rt = (RectTransform)item;
+                    Vector2 at = rt.anchoredPosition;
+                    rt.SetParent(row, false);
+                    rt.anchoredPosition = at - origin;
+                }
+                y += step;
+            }
+            content.sizeDelta = new Vector2(0f, y + 30f);
+
+            // Bigger buttons along the bottom (DISPLAY, APPLY, BACK).
+            float buttonsY = applyButton != null ? ((RectTransform)applyButton.transform).anchoredPosition.y : -405f;
+            string[] names = { "DISPLAY Button", "APPLY Button", "BACK Button" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                Transform b = screen.Find(names[i]);
+                if (b == null) continue;
+                RectTransform rt = (RectTransform)b;
+                rt.localScale = Vector3.one * 1.25f;
+                rt.anchoredPosition = new Vector2((i - 1) * 440f, buttonsY + 8f);
+            }
+            if (applyStatus != null) applyStatus.rectTransform.anchoredPosition += new Vector2(0f, -4f);
+        }
+
+        // A row's pieces: a control and its label (named like it), or objects found by name.
+        Transform[] Items(Component control)
+        {
+            if (control == null) return null;
+            Transform t = control.transform;
+            string n = t.name;
+            int cut = n.LastIndexOf(' ');
+            Transform label = cut > 0 && !(control is Toggle) ? t.parent.Find(n.Substring(0, cut) + " Label") : null;
+            return label != null ? new[] { t, label } : new[] { t };
+        }
+
+        Transform[] Items(string name, params Component[] more)
+        {
+            var list = new List<Transform> { transform.Find(name) };
+            foreach (Component c in more) if (c != null) list.Add(c.transform);
+            return list.ToArray();
         }
 
         // A copy of the last General toggle, one row lower; the keyboard hint moves down to make room.
@@ -298,12 +540,17 @@ namespace StarlitTides
         {
             if (Time.unscaledTime < nextChime || AudioManager.Instance == null) return;
             nextChime = Time.unscaledTime + 0.18f;
-            AudioManager.Instance.Play("orb", 0.3f);
+            AudioManager.Instance.Play("orb", 1f);
         }
 
         void Bind(Toggle toggle, System.Action<bool> set)
         {
-            if (toggle != null) toggle.onValueChanged.AddListener(v => { if (!refreshing) { set(v); Refresh(); } });
+            if (toggle != null) toggle.onValueChanged.AddListener(v =>
+            {
+                if (refreshing) return;
+                set(v); Refresh();
+                if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(v ? AudioManager.Ui.ToggleOn : AudioManager.Ui.ToggleOff);
+            });
         }
 
         void Bind(TMP_Dropdown dropdown, List<string> options, System.Action<int> set)
@@ -337,6 +584,9 @@ namespace StarlitTides
             // Something changed the real settings (auto-detect, the automatic resolution
             // drop): follow them, unless the player is in the middle of editing.
             DisplayManager display = DisplayManager.Instance;
+            // (Alt+Enter or the Mac's green button: not an edit of the player's on this screen.)
+            bool full = SettingsManager.Instance != null && SettingsManager.Instance.Fullscreen;
+            if (full != seenFullscreen) { seenFullscreen = full; pending.fullscreen = full; }
             if (!Dirty || (display != null && display.Detecting)) pending = Saved();
             Refresh();
         }
@@ -346,18 +596,50 @@ namespace StarlitTides
         {
             CloseDisplay(false);
             pending = Saved();
+            seenFullscreen = pending.fullscreen;
+            hasCustom = SettingsManager.LoadCustomMix(out customMix);
             appliedMessageUntil = 0f;
             Refresh();
         }
 
-        // The quality preset brings its own shadows and reflections (changeable afterwards).
+        // The choices in order: the presets, then CUSTOM.
+        static int CustomChoice { get { return QualitySettings.names.Length; } }
+        static string ChoiceName(int choice) { return choice >= CustomChoice ? "Custom" : QualitySettings.names[Mathf.Max(0, choice)]; }
+        /// <summary>The preset the pending options make up, or CUSTOM.</summary>
+        int Choice { get { return pending.gfx.Custom ? CustomChoice : pending.gfx.quality; } }
+
+        // The desktop's < > buttons (CUSTOM is in the round once there is a mix to go back to).
         void ChangeQuality(int direction)
         {
-            int count = QualitySettings.names.Length;
-            pending.quality = (pending.quality + direction + count) % count;
-            pending.shadows = SettingsManager.PresetShadows(pending.quality);
-            pending.reflections = SettingsManager.PresetReflections(pending.quality);
+            int count = CustomChoice + (hasCustom ? 1 : 0);
+            PickQuality((Choice + direction + count) % count);
+        }
+
+        void PickQuality(int choice)
+        {
+            if (choice < CustomChoice) pending.gfx = SettingsManager.Preset(choice);
+            else
+            {
+                if (hasCustom) pending.gfx = customMix;
+                // On a phone the options are further down the list: go to them.
+                if (phoneScroll != null) { StopAllCoroutines(); StartCoroutine(ScrollTo(advancedY)); }
+            }
             Refresh();
+        }
+
+        System.Collections.IEnumerator ScrollTo(float y)
+        {
+            RectTransform content = phoneScroll.content;
+            phoneScroll.StopMovement();
+            float from = content.anchoredPosition.y;
+            float to = Mathf.Clamp(y, 0f, Mathf.Max(0f, content.sizeDelta.y - phoneScroll.viewport.sizeDelta.y));
+            // (A finger on the list takes over.)
+            for (float t = 0f; t < 1f && !(UnityEngine.InputSystem.Pointer.current != null && UnityEngine.InputSystem.Pointer.current.press.isPressed);)
+            {
+                t = Mathf.Min(1f, t + Time.unscaledDeltaTime / 0.35f);
+                content.anchoredPosition = new Vector2(content.anchoredPosition.x, Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t)));
+                yield return null;
+            }
         }
 
         static Values Saved()
@@ -366,13 +648,12 @@ namespace StarlitTides
             SettingsManager s = SettingsManager.Instance;
             if (s != null)
             {
-                v.quality = s.QualityLevel; v.antiAliasing = s.AntiAliasing; v.shadows = s.Shadows; v.reflections = s.Reflections;
-                v.colorDepth = s.ColorDepth; v.frameRate = s.FrameRate; v.fullscreen = s.Fullscreen; v.showFps = s.ShowFps;
-                v.intro = s.PlayIntro; v.batterySaver = s.BatterySaver; v.menuFps = s.MenuLowFps; v.adaptive = s.AdaptiveResolution;
-                v.autoAccel = s.AutoAccelerate;
+                v.gfx = s.CurrentMix; v.fullscreen = s.Fullscreen; v.showFps = s.ShowFps;
+                v.intro = s.PlayIntro; v.batterySaver = s.BatterySaver; v.menuFps = s.MenuLowFps;
+                v.autoAccel = s.AutoAccelerate; v.arrows = s.TouchArrows; v.vibration = s.Vibration;
             }
             DisplayManager d = DisplayManager.Instance;
-            if (d != null) { v.display = d.DisplayIndex; v.render = d.RenderIndex; }
+            if (d != null) v.display = d.DisplayIndex;
             return v;
         }
 
@@ -384,21 +665,16 @@ namespace StarlitTides
             if (s == null) return;
             Values want = pending;
             Values now = Saved();
-            // The preset first: it resets shadows and reflections, which are set after it.
-            if (want.quality != now.quality) s.SetQuality(want.quality);
-            if (want.shadows != s.Shadows) s.SetShadows(want.shadows);
-            if (want.reflections != s.Reflections) s.SetReflections(want.reflections);
-            if (want.antiAliasing != now.antiAliasing) s.SetAntiAliasing(want.antiAliasing);
-            if (want.colorDepth != now.colorDepth) s.SetColorDepth(want.colorDepth);
-            if (want.frameRate != now.frameRate) s.SetFrameRate(want.frameRate);
+            if (hasCustom) SettingsManager.SaveCustomMix(customMix);
+            if (!want.gfx.Same(now.gfx)) s.ApplyMix(want.gfx);
             if (want.menuFps != now.menuFps) s.SetMenuLowFps(want.menuFps);
             if (want.batterySaver != now.batterySaver) s.SetBatterySaver(want.batterySaver);
-            if (want.adaptive != now.adaptive) s.SetAdaptiveResolution(want.adaptive);
             if (want.showFps != now.showFps) s.SetShowFps(want.showFps);
             if (want.intro != now.intro) s.SetPlayIntro(want.intro);
             if (want.autoAccel != now.autoAccel) s.SetAutoAccelerate(want.autoAccel);
+            if (want.arrows != now.arrows) s.SetTouchArrows(want.arrows);
+            if (want.vibration != now.vibration) s.SetVibration(want.vibration);
             if (d != null && want.display != now.display) d.SetDisplayResolution(want.display);
-            if (d != null && want.render != now.render) d.SetRenderResolution(want.render);
             if (want.fullscreen != now.fullscreen) s.SetFullscreen(want.fullscreen);   // last: it changes the window
             PlayerPrefs.Save();
             pending = Saved();
@@ -425,28 +701,34 @@ namespace StarlitTides
             SettingsManager settings = SettingsManager.Instance;
             if (settings == null) return;
 
+            DisplayManager display = DisplayManager.Instance;
+            bool free = display == null || !display.Detecting;
+            bool custom = pending.gfx.Custom;
+            if (custom && free) { customMix = pending.gfx; hasCustom = true; }   // (auto-detect's tries don't count)
+
             refreshing = true;
             masterSlider.value = settings.MasterVolume;
             musicSlider.value = settings.MusicVolume;
             sfxSlider.value = settings.SfxVolume;
-            qualityText.text = QualitySettings.names[Mathf.Clamp(pending.quality, 0, QualitySettings.names.Length - 1)].ToUpper();
+            qualityText.text = ChoiceName(Choice).ToUpper();
             Show(fullscreenToggle, pending.fullscreen);
             Show(fpsToggle, pending.showFps);
             Show(introToggle, pending.intro);
             Show(batterySaverToggle, pending.batterySaver);
             Show(menuFpsToggle, pending.menuFps);
-            Show(adaptiveToggle, pending.adaptive);
+            Show(adaptiveToggle, pending.gfx.adaptive);
             Show(autoAccelToggle, pending.autoAccel);
+            Show(touchArrowsToggle, pending.arrows);
+            Show(vibrationToggle, pending.vibration);
             ShowDisplay();
 
-            DisplayManager display = DisplayManager.Instance;
-            bool free = display == null || !display.Detecting;
-            Show(antiAliasingDropdown, pending.antiAliasing, free);
-            Show(shadowsDropdown, pending.shadows, free);
-            Show(reflectionsDropdown, pending.reflections, free);
-            Show(colorDepthDropdown, pending.colorDepth, free);
-            Show(frameRateDropdown, pending.frameRate, free);
+            Show(antiAliasingDropdown, pending.gfx.antiAliasing, free);
+            Show(shadowsDropdown, pending.gfx.shadows, free);
+            Show(reflectionsDropdown, pending.gfx.reflections, free);
+            Show(colorDepthDropdown, pending.gfx.colorDepth, free);
+            Show(frameRateDropdown, pending.gfx.frameRate, free);
             qualityLeft.interactable = qualityRight.interactable = free;
+            ShowQualityButtons(free);
             if (display != null && resolutionDropdown != null)
             {
                 // Rebuild the list only when it changed (a different display).
@@ -461,8 +743,8 @@ namespace StarlitTides
                     resolutionDropdown.AddOptions(labels);
                 }
                 Show(resolutionDropdown, pending.display, free);
-                Show(renderDropdown, pending.render, free);
-                if (resolutionDetail != null) resolutionDetail.text = display.DetailLabel();
+                Show(renderDropdown, pending.gfx.render, free);
+                if (resolutionDetail != null) resolutionDetail.text = (custom && free && string.IsNullOrEmpty(display.Status) ? "Custom, based on " + ChoiceName(pending.gfx.quality) + "   \u2022   " : "") + display.DetailLabel();
                 if (autoDetectButton != null) autoDetectButton.interactable = free;
             }
 

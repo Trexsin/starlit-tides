@@ -106,6 +106,14 @@ namespace StarlitTides
 
         // orcas
         float arcAngle, arcDir = 1f, arcSpeed;
+        Vector3 slapFrom;          // tail slap: where it set off from (boat frame)
+        // Tail slap: share of the warning spent swimming under to the spot (the rest is the
+        // headstand), and the fastest it swims there (m/s past the boat).
+        const float SlapTravel = 0.6f, SlapSwim = 16f;
+        /// <summary>Diagnostics: every orca attack is a tail slap.</summary>
+        public static bool DebugForceTailSlap;
+        /// <summary>Diagnostics: the hunt step and attack in words.</summary>
+        public string DebugState { get { return hunt + "/" + step + (tailSlap ? " slap" : "") + " t " + stepTime.ToString("F2") + " depth " + depth.ToString("F2"); } }
         float swimSpeed;           // speed through the water (m/s)
         float yawRate;             // degrees per second, smoothed (it drives the bank)
         bool steered;              // this frame's heading comes from the swim model
@@ -130,6 +138,11 @@ namespace StarlitTides
         public override bool IsThreatening
         {
             get { return hunt != HuntStyle.None ? step == HuntStep.Windup || step == HuntStep.Strike : phase == Phase.Ring || phase == Phase.Lunge; }
+        }
+
+        public override bool IsHostile
+        {
+            get { return hunt != HuntStyle.None ? attemptsLeft > 0 && step != HuntStep.Flee && step != HuntStep.Stunned : IsThreatening; }
         }
 
         // ------------------------------------------------------------------ set-up
@@ -173,6 +186,9 @@ namespace StarlitTides
             porpoise = false; leapPlanned = false; leapStart = -100f; lastHeight = 0f;
             NearMissAwarded = true;   // attacks judge their own near misses
             depth = targetDepth = RestDepth(); depthRate = 2f;
+            // Start at that depth now, so it isn't drawn at the surface for a frame before it sinks.
+            float water = OceanController.Instance != null ? OceanController.Instance.GetWaterHeight(huntPos) : 0f;
+            transform.position = new Vector3(huntPos.x, water * followWaves + floatOffset + depth, huntPos.z);
             hasToken = false; droppedOrbs = false; warmth = 0f;
             firstPosition = true;
             yaw = transform.eulerAngles.y;
@@ -452,12 +468,21 @@ namespace StarlitTides
                     if (stepTime > wait && breathClock < 0f && TryToken(playing))
                     {
                         firstPosition = false;
-                        tailSlap = AttackDirector.Instance != null && AttackDirector.Instance.Pressure >= 0.6f && GameRandom.Encounter.Value < 0.35f;
+                        tailSlap = DebugForceTailSlap || (AttackDirector.Instance != null && AttackDirector.Instance.Pressure >= 0.6f && GameRandom.Encounter.Value < 0.35f);
                         if (tailSlap)
                         {
                             // The slap spot: ahead, where the boat is heading, carried toward it by the tide.
+                            // A longer warning when the spot is far, so it can really swim there.
                             float warn = Telegraph * 0.85f + 0.1f;
                             aim = new Vector3(LeadX(warn), 0f, b.z + 1.5f + tide * warn);
+                            Vector3 reach = aim - huntPos; reach.y = 0f;
+                            float need = reach.magnitude / (SlapSwim * SlapTravel);
+                            if (need > warn)
+                            {
+                                warn = Mathf.Min(need, 2.4f);
+                                aim = new Vector3(LeadX(warn), 0f, b.z + 1.5f + tide * warn);
+                            }
+                            slapFrom = huntPos;
                             BeginAttempt(warn);
                         }
                         else
@@ -493,14 +518,19 @@ namespace StarlitTides
                     }
                     else
                     {
-                        // Tail slap: it swims under to the spot, then stands on its head with the tail up.
+                        // Tail slap: it sinks a little and swims under to the spot (fin slicing the
+                        // surface, body facing the way it goes), then tips forward into a headstand
+                        // with the tail raised. It travels the whole way: no jump to the spot.
                         aim.z -= tide * dt;
                         SlideAim(t, windupTime - stepTime + 0.25f, dt, windupTime - stepTime + 0.25f, SlapRadius + 0.2f);
-                        bool there = (huntPos - aim).sqrMagnitude < 1f;
-                        if (!there) SwimToward(aim, 22f, tide, dt);
-                        there = (huntPos - aim).sqrMagnitude < 1f;
-                        if (there) { huntPos = aim; pitch = Mathf.Lerp(0f, -70f, Mathf.Clamp01((t - 0.4f) / 0.4f)); }
-                        targetDepth = there ? -bodyLength * 0.47f + 1.4f : -bodyLength * 0.3f; depthRate = 4f;
+                        steered = false;   // face the way it really swims through the water
+                        float u = Mathf.Clamp01(t / SlapTravel);
+                        huntPos = Vector3.Lerp(slapFrom, aim, u * u * (3f - 2f * u));
+                        huntPos.y = 0f;
+                        float w = Mathf.Clamp01((t - SlapTravel) / (1f - SlapTravel));
+                        w = w * w * (3f - 2f * w);
+                        pitch = -70f * w;
+                        targetDepth = Mathf.Lerp(-bodyLength * 0.3f, -bodyLength * 0.47f + 1.4f, w); depthRate = 6f;
                         Mark(t, aim, SlapRadius, false);
                     }
                     if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, t, windupTime - stepTime + StrikeLead(), tailSlap ? SlapRadius + 0.2f : RamEscapeAlong(aim - huntPos));
@@ -537,7 +567,8 @@ namespace StarlitTides
                         aim.z -= tide * dt;
                         huntPos = aim;
                         float s = Mathf.Clamp01(stepTime / 0.25f);
-                        pitch = Mathf.Lerp(-70f, -10f, s);
+                        // The tail comes down hard, then the body settles level as it slides back under.
+                        pitch = s < 1f ? Mathf.Lerp(-70f, -10f, s) : Mathf.Lerp(-10f, 0f, Mathf.Clamp01((stepTime - 0.25f) / 0.45f));
                         if (!slammed && AttackDirector.Instance != null) AttackDirector.Instance.Warn(aim, 1f, 0.25f - stepTime, SlapRadius + 0.2f);
                         targetDepth = -bodyLength * 0.2f; depthRate = 8f;
                         if (!slammed && s >= 1f)
@@ -751,7 +782,7 @@ namespace StarlitTides
             {
                 case HuntStep.Enter:
                 case HuntStep.Position:
-                    if (playing) StartPass(b, tide);
+                    if (playing && !AttackDirector.IsLulled(this)) StartPass(b, tide);
                     break;
                 case HuntStep.Strike:
                 {
@@ -774,7 +805,7 @@ namespace StarlitTides
                         leapStartTime = Time.time;
                         lt = 0f;
                         nextLeap = Time.time + PorpoiseLeap + GameRandom.Encounter.Range(0.3f, 0.45f);
-                        Splash(huntPos, 0.6f);
+                        Splash(huntPos, 0.6f, false);   // leaving the water: seen, not heard (the landing is)
                     }
                     if (lt >= 0f && lt <= 1f)
                     {
@@ -808,7 +839,7 @@ namespace StarlitTides
                     float side = huntPos.x >= 0f ? 1f : -1f;
                     Vector3 spot = new Vector3(side * (PlayArea.ObstacleHalfWidth + 8f + podSlot * 1.8f), 0f, b.z + 26f + podSlot * 4f);
                     huntPos = Vector3.MoveTowards(huntPos, spot, (tide + 10f) * dt);
-                    if (stepTime >= regroupTime && (huntPos - spot).sqrMagnitude < 4f && playing) StartPass(b, tide);
+                    if (stepTime >= regroupTime && (huntPos - spot).sqrMagnitude < 4f && playing && !AttackDirector.IsLulled(this)) StartPass(b, tide);
                     break;
                 }
             }

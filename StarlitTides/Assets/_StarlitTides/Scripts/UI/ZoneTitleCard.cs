@@ -35,11 +35,13 @@ namespace StarlitTides
         public static ZoneTitleCard Instance { get; private set; }
         /// <summary>How visible the title is right now (0..1).</summary>
         public static float Alpha { get { return Instance != null ? Instance.shown : 0f; } }
+        /// <summary>From the title's start until it breaks up: a wide screen's camera opens up for it (CameraAspectFit).</summary>
+        public static bool WantsRoom { get { return Instance != null && Instance.quad != null && Instance.clock < OutroStart + 0.8f; } }
 
         [Tooltip("Metres out to the title: behind the bay's mountain ridges (640, 900 m) and the near horizon islands (640-780 m), in front of the far island (1150 m).")]
         public float distance = 1100f;
-        [Tooltip("Width as a share of the screen width.")]
-        public float screenWidth = 0.75f;
+        [Tooltip("Width as a share of the screen width (at the widest sailing lens). Kept so the lettering fits in the sky above the horizon, which the raised chase camera puts about a quarter down the screen.")]
+        public float screenWidth = 0.6f;
         [Tooltip("How much of the lettering's foot hides behind the mountain tops, as a share of the title's height.")]
         public float tuck = 0.012f;
         [Tooltip("Only if the ridge can't be read: how far the quad's bottom sits below the sea line, as a share of its height.")]
@@ -52,8 +54,9 @@ namespace StarlitTides
         const float SeaLevel = 0f;
         /// <summary>Where the wordmarks' lettering ends, from the top of the image (generate_wordmarks.py BOTTOM).</summary>
         const float LetterBottom = 0.82f;
-        /// <summary>The sailing camera's usual eye point (it is still blending out of the intro when the first zone starts).</summary>
-        static readonly Vector3 SailEye = new Vector3(0f, 6.5f, -10.5f);
+        /// <summary>The sailing camera's usual eye point (it is still blending out of the intro when the first zone starts):
+        /// the camera anchor's rest point (0, 0, 2) plus CameraAspectFit.followOffset.</summary>
+        static readonly Vector3 SailEye = new Vector3(0f, 9.5f, -11f);
 
         Transform quad;
         MeshRenderer quadRenderer;
@@ -63,6 +66,12 @@ namespace StarlitTides
         Vector3 basePos;
         float shown;
         Texture2D pending;          // a zone started during the intro: show it once sailing starts
+        bool pendingArm;            // Kraken Hollow: a giant arm curls up behind the title
+        bool armOn;
+        Transform armMount;
+        TentacleRig arm;
+        float armScale, armX;
+        const float ArmLength = 40f;
         float sailingSince = -1f;
 
         static readonly int TintId = Shader.PropertyToID("_Tint");
@@ -79,6 +88,7 @@ namespace StarlitTides
             if (Instance == this) Instance = null;
             if (quad != null) Destroy(quad.gameObject);
             if (material != null) Destroy(material);
+            if (armMount != null) Destroy(armMount.gameObject);
         }
         void OnEnable() { VoyageDirector.OnZoneStarted += HandleZone; }
         void OnDisable() { VoyageDirector.OnZoneStarted -= HandleZone; }
@@ -99,6 +109,7 @@ namespace StarlitTides
             Texture2D art = Wordmark(zone);
             if (art == null || !EnsureQuad()) return;
             pending = art;
+            pendingArm = zone.name == "Kraken Hollow";
             clock = Duration;
         }
 
@@ -107,6 +118,85 @@ namespace StarlitTides
             material.mainTexture = art;
             Place(art);
             clock = 0f;
+            armOn = pendingArm && PlaceArm();
+            if (!armOn && arm != null) ShowArm(false);
+        }
+
+        // ------------------------------------------------------------------ the arm behind Kraken Hollow's title
+
+        // One giant arm, as tall as the title, standing off its right-hand side a little behind it. Its base
+        // stays deep under the sea, so only a whole arm ever rises out of the water.
+        bool PlaceArm()
+        {
+            if (armMount == null)
+            {
+                armMount = new GameObject("Title Arm").transform;
+                var shape = new TentacleRig.Shape
+                {
+                    length = ArmLength, baseRadius = 2.2f, tipRadius = 0.2f, taper = 0.8f, joints = 40, sides = 12,
+                    suckerSize = 0.45f, suckerSpacing = 2.6f, suckerTo = 0.86f, webWidth = 0f, seed = 919,
+                };
+                arm = TentacleRig.Create(armMount, shape, OctopusKit.MaterialFor(OctopusKit.Kraken), "Title Arm");
+                if (arm == null) return false;
+                if (arm.Renderer != null) arm.Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            float width = quad.localScale.x;
+            armScale = height * 1.25f / (ArmLength * 0.7f);
+            armX = basePos.x + width * 0.36f;
+            armMount.localScale = Vector3.one * armScale;
+            // Suckers toward the title, so it curls in over the lettering.
+            armMount.rotation = Quaternion.LookRotation(Vector3.up, Vector3.right);
+            ShowArm(false);
+            return true;
+        }
+
+        void ShowArm(bool on)
+        {
+            if (arm == null) return;
+            arm.animate = on;
+            if (arm.Renderer != null && arm.Renderer.enabled != on) arm.Renderer.enabled = on;
+        }
+
+        // Rises out of the sea behind the title as it comes up, curls over the letters, then sinks back
+        // before the title dissolves.
+        void AnimateArm(float t)
+        {
+            float up = t < 0.6f ? 0f
+                     : t < 4.2f ? Mathf.SmoothStep(0f, 1f, (t - 0.6f) / 3.6f)
+                     : t < 6.4f ? 1f
+                     : 1f - Mathf.SmoothStep(0f, 1f, (t - 6.4f) / 2.6f);
+            bool show = up > 0.002f;
+            ShowArm(show);
+            if (!show) return;
+            const float Visible = ArmLength * 0.7f;
+            float hidden = ArmLength - Visible;
+            float y = SeaLevel - (hidden + 2f + (1f - up) * (Visible + 4f)) * armScale;
+            armMount.position = new Vector3(armX, y, basePos.z + 40f);
+            TentacleRig.Pose p = TentacleRig.Pose.Rest;
+            float hold = Mathf.SmoothStep(0f, 1f, (t - 2.5f) / 3f) * (1f - Mathf.SmoothStep(0f, 1f, (t - 6.6f) / 2f));
+            p.curl = 1.4f + 0.9f * hold;
+            p.tipCurl = 6f + 5f * hold;
+            p.tipPower = 3f;
+            p.wave = 0.35f; p.sway = 0.18f; p.waveSpeed = 1.1f; p.waveLength = 1f;
+            p.root = hidden / ArmLength;
+            p.bend = (-8f + 18f * hold) * Mathf.Deg2Rad;
+            p.bendSpan = 0.1f;
+            arm.pose = p;
+        }
+
+        // Where each wordmark's lettering and motif start, from the top of the image (measured from the PNGs).
+        static float LetterTop(string wordmark)
+        {
+            switch (wordmark)
+            {
+                case "lantern_bay": return 0.2f;
+                case "glow_reef": return 0.24f;
+                case "sunset_channel": return 0.36f;
+                case "storm_reach": return 0.15f;
+                case "aurora_deep": return 0.08f;
+                case "kraken_hollow": return 0.04f;
+                default: return 0.02f;
+            }
         }
 
         // Out on the horizon straight down the sailing lane (+Z, where the gameplay camera looks), facing back at it.
@@ -125,7 +215,24 @@ namespace StarlitTides
             height = width * art.height / Mathf.Max(1, art.width);
 
             Vector3 ground = new Vector3(camPos.x, SeaLevel, camPos.z) + forward * distance;
+
+            // A phone's screen is wide and low: sized by the width, the lettering would run off the
+            // top. There the sky sets the size (CameraAspectFit opens the view up meanwhile).
+            CameraAspectFit view = CameraAspectFit.OpensForTitle(aspect) ? FindAnyObjectByType<CameraAspectFit>() : null;
+            float letters = LetterBottom - LetterTop(art.name) - tuck;      // the lettering above the hills, as a share of the height
+            float skyTop = view != null ? view.TitleTopSlope(aspect, 0.09f) : 0f;
+            if (view != null)
+            {
+                height = Mathf.Min(height, (skyTop - 0.03f) * distance / letters);
+                width = height * art.width / Mathf.Max(1, art.height);
+            }
+
             float ridge = SkylineSlope(camPos, width * 0.5f);
+            if (view != null && !float.IsNaN(ridge))
+            {
+                height = Mathf.Min(height, Mathf.Max(0.05f, skyTop - ridge) * distance / letters);
+                width = height * art.width / Mathf.Max(1, art.height);
+            }
             float centreY = float.IsNaN(ridge)
                 ? SeaLevel + height * (0.5f - sink)
                 : camPos.y + ridge * distance - tuck * height + height * (LetterBottom - 0.5f);
@@ -231,9 +338,10 @@ namespace StarlitTides
 
             bool on = clock < Duration;
             if (quadRenderer.enabled != on) quadRenderer.enabled = on;
-            if (!on) { shown = 0f; return; }
+            if (!on) { shown = 0f; if (armOn) { armOn = false; ShowArm(false); } return; }
 
             float t = clock;
+            if (armOn) AnimateArm(t);
             float now = Time.unscaledTime;
 
             // Rise out of the sea line with a slight overshoot, bob gently, sink a little at the end.

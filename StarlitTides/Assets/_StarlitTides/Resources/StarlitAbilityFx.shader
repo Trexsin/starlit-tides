@@ -82,7 +82,7 @@ Shader "StarlitTides/AbilityFx"
                 float r = length(p);
                 int mode = (int)round(_Mode);
                 // One result, returned once: early returns trip a false "uninitialized" warning on DirectX.
-                float result = exp(-r * r * 5.0) + exp(-r * r * 40.0) * 0.8;   // DOT
+                float result = (exp(-r * r * 5.0) + exp(-r * r * 40.0) * 0.8) * smoothstep(1.0, 0.75, r);   // DOT (reaches zero at the quad's edge)
 
                 if (mode == 1)
                 {

@@ -134,9 +134,9 @@ namespace StarlitTides
             if (photoVolume != null) photoVolume.weight = 0f;
             foreach (Behaviour b in hideWhileActive) if (b != null) b.enabled = true;
 
-            // Back to how the game was: running, or still paused.
+            // Back to how the game was: running, or still frozen (paused, or picking a card).
             GameManager game = GameManager.Instance;
-            bool paused = game != null && game.State == GameState.Paused;
+            bool paused = game != null && (game.State == GameState.Paused || game.State == GameState.LevelUp);
             TimeEffects.ClearAll();
             Time.timeScale = paused ? 0f : 1f;
             if (StarlitInput.Instance != null) StarlitInput.Instance.gameplayEnabled = game != null && game.IsPlaying;

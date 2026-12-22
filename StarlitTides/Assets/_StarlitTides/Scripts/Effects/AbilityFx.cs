@@ -164,6 +164,7 @@ namespace StarlitTides
         /// <summary>The usual burst on a creature that gets stunned.</summary>
         public static void StunBurst(Vector3 pos)
         {
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayStun(pos);
             Color c = new Color(1.2f, 1.7f, 2.4f);
             Vector3 p = pos + Vector3.up * 0.9f;
             Flare(p, 2.2f, c, 0.22f);

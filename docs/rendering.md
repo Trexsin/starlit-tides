@@ -11,7 +11,7 @@ The ocean and sky need things Shader Graph handles poorly: an array of 32 distur
 **Vertex stage**
 
 1. The grid is sampled at `position + (0, 0, _TideOffset)`, so the wave pattern flows toward the camera.
-2. Four Gerstner waves displace each vertex. With `k = 2π / wavelength` and deep-water speed `c = √(g / k)`:
+2. Up to twelve Gerstner waves displace each vertex: four long swells and eight shorter wind waves spread around the wind direction, built by `OceanController`. With `k = 2π / wavelength` and deep-water speed `c = √(g / k)`:
    `f = k · (dir · p − c · t)`, `a = steepness / k`, `offset = (dir.x · a · cos f, a · sin f, dir.z · a · cos f)`.
    Points move in circles, which sharpens crests and flattens troughs.
 3. Tangent and binormal derivatives are summed alongside, giving exact normals without a texture.
@@ -19,13 +19,15 @@ The ocean and sky need things Shader Graph handles poorly: an array of 32 distur
 
 **Fragment stage**
 
-- **Ripples** from a scrolling procedural height field; its finite-difference slope tilts the normal.
+- **Waves again, per pixel:** the same sum gives exact normals at the crests, and its Jacobian shows where a crest folds over, which is where whitecaps break and glow.
+- **Ripples** from short capillary waves, each moving at its own speed and brushed rougher in drifting patches by gusts.
 - **Depth and refraction** from the camera depth and opaque textures, with a guard against refracting objects in front of the water.
 - **Absorption** (Beer-Lambert, `exp(−depth × absorption)`), red absorbed first: shallow water reads teal, deep water navy.
 - **Fresnel** (Schlick, F0 = 0.02) blends refraction with the reflection probe.
 - **Moonlight**: a Blinn-Phong glint and a glittering moon path; lantern reflections from URP's cluster light loop.
-- **Foam** on shores and crests, drawn as soft flowing contour lines.
-- **Bioluminescence**: ambient plankton patches, glowing crests, surf lines, twinkling sparkles, and a core-and-ring glow around each disturbance point (boat, obstacles, wake). Values are HDR so bloom picks them up.
+- **Foam** on breaking crests only. Objects get no foam line where they meet the water.
+- **Sea glitter**: tiny coloured glints fixed to the water, each twinkling on its own clock; the brightest flare into four-point stars.
+- **Bioluminescence**: ambient plankton patches, glowing crests, twinkling sparkles, and a glow around each disturbance point, a core with a soft halo and no ring (boat, obstacles, wake). Values are HDR so bloom picks them up.
 - **Stylized ramp**: `_StylizeAmount` blends between the physically based colour and a banded storybook ramp.
 
 ## Sky (`StarlitNightSky.shader`)
@@ -36,7 +38,7 @@ A procedural skybox driven only by view direction: a zenith-to-horizon gradient,
 
 ## Stylized surfaces (`StarlitStylized.shader`)
 
-Every solid prop uses one toon-style shader rather than URP Lit: soft banded diffuse, a moonlit rim, paint noise, a height gradient, and an accent mask in vertex colour red (moss, snow caps). An inverted-hull outline pass extrudes along smoothed normals stored in UV3, so flat-shaded meshes still get clean outlines. `StylizedMaterials` defines presets (Prop, Detail, Natural, Foliage, Distant, Glow) that toggle the outline and tune the look.
+Almost every solid prop uses one toon-style shader rather than URP Lit: soft banded diffuse, a moonlit rim, paint noise, a height gradient, and an accent mask in vertex colour red (moss, snow caps). An inverted-hull outline pass extrudes along smoothed normals stored in UV3, so flat-shaded meshes still get clean outlines. `StylizedMaterials` defines presets (Prop, Detail, Natural, Foliage, Distant, Glow) that toggle the outline and tune the look.
 
 ## Other shaders
 
@@ -45,11 +47,16 @@ Every solid prop uses one toon-style shader rather than URP Lit: soft banded dif
 | `StarlitAtmosphere` | full-screen pass before post: moon god rays (screen-space march) and height fog |
 | `StarlitLightBeam` | lighthouse beams: additive cone with view-angle and depth fades and drifting noise |
 | `StarlitSeaCreature` | fin, body-wave and glow animation driven by vertex-colour masks |
-| `StarlitJellyBell` | translucent moon-jelly bell with a contraction/relaxation pulse |
+| `StarlitJellyBell` | jellyfish: a two-layer translucent bell that rows like a real one (a quick contraction, a slow relaxation), with tentacles and arms that follow late |
 | `StarlitWhale`, `StarlitWaveCrest` | the glowing whale and its waves |
-| `StarlitWake` | foam ribbons of the boat's Kelvin wake (arms at arcsin(1/3) ≈ 19.47°) |
+| `StarlitWake` | the boat's wake: one soft sheet that opens into a short V at the Kelvin angle (arcsin(1/3) ≈ 19.47°), made of glitter with white lace only in the freshest water |
+| `StarlitCephalopod` | octopus skin: pigment cells, dark clouds of colour rolling along the arms, glowing suckers |
+| `StarlitBoatSkin`, `StarlitSkinGhost` | the paper boat's printed paper, and the rim-lit light shells of the skins' effects |
+| `StarlitDepthMask` | an invisible lid across the hull that keeps the sea out of the boat |
+| `StarlitFish` | schools of small glowing fish, drawn instanced, that swim in the vertex shader |
+| `StarlitHorizonTitle` | the zone's wordmark rising out of the horizon |
 | `StarlitVfx` | every particle effect, additive or premultiplied |
-| `StarlitSharpen` | contrast-adaptive sharpening after upscaling |
+| `StarlitSharpen` | contrast-adaptive sharpening after upscaling, plus the player's brightness, gamma, contrast and saturation |
 | `StarlitAbilityGlow` | light made by the boat's abilities: additive mix of a flat core, a fresnel rim (bubble shells), a bright seam where the shape cuts the water (depth difference against the scene depth texture) and a fade along V (the moonbeam column), and a thin-film rainbow on the rim (the bubble shield). Kept in `Resources/` because its materials are created in code |
 | `StarlitAbilityFx` | additive, texture-free effect shapes worked out from UVs: soft dot (particles, halos, pools of light on the water), ring (unused by abilities: an outlined ring on the water is kept for attack warnings), star flare, vertical beam (light pillars) and ribbon (trails, lines). Soft where it meets the water. Used by `AbilityFx`; in `Resources/` |
 
@@ -64,7 +71,10 @@ Measured on an M-series MacBook Air, High quality holds 60 fps at native resolut
 - **Quality tiers** (Low / Medium / High URP assets) plus a global `STARLIT_QUALITY_LOW` shader keyword that drops ripple octaves, outline passes and paint noise.
 - **3D resolution scaling** with AMD FSR 1; menus stay at native resolution.
 - **Dynamic resolution during play** (`DisplayManager`, the Adaptive resolution setting): the chosen 3D resolution is the ceiling; when more than 5% of frames arrive late over 1.5 s the 3D is drawn a step smaller (92 / 85 / 78 / 72%, never under 50% overall), and it steps back up after a calm spell when the GPU frame time says the bigger picture fits. A step up that fails at once doubles the wait before the next try. Nothing is saved; it protects 60 fps (30 when capped), never a 120 Hz target.
-- **Mobile:** phones run at an explicit 60 fps cap (they ignore vSync and default to 30), start on Medium with MSAA 2x (resolved on-chip) instead of SMAA.
+- **Phones** (`PhoneProfile`): 60 fps is the target on every phone.
+  - The chip and memory give a rough tier (High, Mid, Low). It only decides where the first launch's auto-detect starts: that then times the GPU and picks the quality and 3D resolution.
+  - High quality keeps the full effects, with MSAA 2x (resolved on-chip). Medium and Low trim what a small screen hides: a plain upscale without sharpening, SMAA instead of MSAA, hard shadows, a quarter-size bloom and a half-size refraction copy.
+  - The 3D picture normally keeps at least 540 rows. In heavy moments the dynamic resolution may go down to 40% of the screen (at least 430 rows), and one step lower for the session if the phone still misses 60 fps.
 - **Early-outs** in the expensive full-screen shaders: the sky skips work below the horizon (the ocean covers it), the ocean skips the wake loop outside its bounding box, and distant ripples are skipped.
 - **Reflection probe** rendered on demand and time-sliced across frames during play.
 - **Shader warm-up** while the menu is showing, to avoid first-use compile hitches on Metal.

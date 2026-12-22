@@ -44,7 +44,10 @@ namespace StarlitTides
 
         /// <summary>The most light the meter holds right now (1, plus any run bonus).</summary>
         public float MaxValue { get { return maxValue + RunModifiers.MaxLightAdd; } }
-        public float Value { get; private set; }
+        public float Value { get { return guarded.Value; } private set { guarded.Value = value; } }
+        GuardedFloat guarded;   // the boat's life: the first thing a memory editor would freeze
+        /// <summary>How bright the boat's own light burns right now: the eased light level with its low-light flicker and pickup flash (0 dark, 1 full, a little over 1 on a pickup).</summary>
+        public float Glow { get; private set; }
         public bool IsEmpty { get { return Value <= 0f; } }
         // A smoothed copy of Value, nice for UI bars.
         public float SmoothValue { get; private set; }
@@ -114,6 +117,7 @@ namespace StarlitTides
                 if (relit > 0f)
                 {
                     Value = Mathf.Min(relit, MaxValue);
+                    if (AudioManager.Instance != null) AudioManager.Instance.PlayRelight();
                     if (OnChanged != null) OnChanged(Value);
                     return;
                 }
@@ -143,6 +147,7 @@ namespace StarlitTides
             }
 
             float boost = 1f + pickupFlash * 0.6f;
+            Glow = Value > 0f ? strength * flicker * boost : 0f;
 
             if (boatLight != null)
             {

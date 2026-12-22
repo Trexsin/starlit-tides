@@ -7,6 +7,8 @@
 //   Orca Strait     C# minor, 60 bpm  glass harmonica, cello drone, celesta, distant taiko  (icy moonlit night)
 //   Storm Reach     D minor, 76 bpm   dark pad, tremolo strings, whale song, toms           (under the storm)
 //   Aurora Deep     F lydian, 64 bpm  choir, shimmer bells, celestial arps, brass swells    (majestic aurora)
+//   Kraken Hollow   Eb dorian, 56 bpm glass harmonica, bowed drone, music box, cello glides, frame drum (something vast below)
+//   Kraken Hollow   for now plays Aurora Deep's piece (its own comes with the zone's sound)
 // Each piece is two stems in perfect sync: the bed (calm, always playing) and the drive (rhythm and
 // motion, faded in by the AudioManager as the voyage heats up). Boss pieces are faster and minor, with
 // taiko, string ostinatos and brass: a core stem and a rage stem that joins as the fight goes on.
@@ -21,13 +23,17 @@ namespace StarlitTides
     public sealed class RenderedTrack
     {
         public float[] bed, drive, sting, sting2, ambience;   // interleaved stereo at Synth.Rate
+        /// <summary>The piece's tempo: its beat grid starts on the loop's first sample (stings land on it).</summary>
+        public float bpm;
     }
 
     public static class MusicComposer
     {
+        /// <summary>Zones with their own music (the voyage's zone count).</summary>
+        public const int ZoneCount = 7;
         /// <summary>Each zone's key (MIDI root) and whether it is minor: SFX are pitched to match.</summary>
-        public static readonly int[] ZoneKey = { 50, 52, 55, 49, 50, 53 };
-        public static readonly bool[] ZoneMinor = { false, false, false, true, true, false };
+        public static readonly int[] ZoneKey = { 50, 52, 55, 49, 50, 53, 51 };
+        public static readonly bool[] ZoneMinor = { false, false, false, true, true, false, true };
 
         static readonly int[] MajorPenta = { 0, 2, 4, 7, 9 }, MinorPenta = { 0, 3, 5, 7, 10 };
         static readonly int[] Maj = { 0, 4, 7 }, Min = { 0, 3, 7 }, MinAdd9 = { 0, 3, 7, 14 };
@@ -60,14 +66,15 @@ namespace StarlitTides
         public static RenderedTrack Zone(int zone)
         {
             RenderedTrack r;
-            switch (Math.Max(0, Math.Min(5, zone)))
+            switch (Math.Max(0, Math.Min(ZoneCount - 1, zone)))
             {
                 case 0: r = LanternBay(); break;
                 case 1: r = GlowReef(); break;
                 case 2: r = SunsetChannel(); break;
                 case 3: r = OrcaStrait(); break;
                 case 4: r = StormReach(); break;
-                default: r = AuroraDeep(); break;
+                case 5: r = AuroraDeep(); break;
+                default: r = KrakenHollow(); break;
             }
             r.ambience = SoundBank.ZoneAmbience(zone);
             return r;
@@ -75,7 +82,7 @@ namespace StarlitTides
 
         public static RenderedTrack Boss(int zone)
         {
-            return BossPiece(Math.Max(0, Math.Min(5, zone)));
+            return BossPiece(Math.Max(0, Math.Min(ZoneCount - 1, zone)));
         }
 
         // ================================================================== helpers
@@ -83,8 +90,13 @@ namespace StarlitTides
         static Mix NewMix(Score s, int seed, float room = 0.86f, float damp = 0.35f)
         {
             Mix m = new Mix(s.Seconds, 8f, true, seed);
-            m.Room = Math.Min(0.95f, room + 0.03f); m.Damp = damp + 0.15f;
-            m.Warmth = 5500f;
+            // Depth comes from contrast: the instruments stay clear and present (open tone, no 5.5 kHz
+            // blanket) and the hall sits behind them, darker and 45 ms late, so the ear hears a near
+            // and a far instead of one wash.
+            m.Room = Math.Min(0.91f, room + 0.02f); m.Damp = damp + 0.2f;
+            m.PreDelay = 0.045f;
+            m.VerbTone = 3600f;
+            m.Warmth = 9500f;
             m.EchoTime = s.Beat * 0.75f;   // dotted eighth
             return m;
         }
@@ -94,6 +106,8 @@ namespace StarlitTides
             RenderedTrack r = new RenderedTrack();
             r.bed = bed.Finish();
             r.drive = drive.Finish();
+            Synth.Air(r.bed, 0.8f, 1.6f, 1f, true);
+            Synth.Air(r.drive, 0.8f, 1.6f, 1f, true);
             float g = Synth.MasterGain(rms, 0.85f, r.bed, r.drive);
             Synth.Finalise(r.bed, g);
             Synth.Finalise(r.drive, g);
@@ -452,7 +466,7 @@ namespace StarlitTides
             PadStyle hum = Inst.WarmPad; hum.voices = 2; hum.attack = 0.5f; hum.release = 1.8f; hum.bright = 4f; hum.bloom = 0.2f;
 
             Mix bed = NewMix(s, 101, 0.88f);
-            bed.Warmth = 8500f;
+            bed.Warmth = 10500f;
             PadPart(bed, s, 59, 74, 0.085f, new Bus(1f, 0f, 0.55f), softPad);
             for (int bar = 0; bar < s.bars; bar++)
             {
@@ -489,14 +503,14 @@ namespace StarlitTides
 
             // Drive: a kalimba ripple on the off-beats, a soft heartbeat kick, brushes and a round bass.
             Mix drive = NewMix(s, 102, 0.85f);
-            drive.Warmth = 8000f;
+            drive.Warmth = 10000f;
             ArpPart(drive, s, new[] { -1, 0, -1, 2, -1, 1, -1, 3 }, 0.5f, 69, 86, 0.075f, new Bus(0.85f, 0f, 0.5f, 0.2f), Inst.Kalimba, 0.05f, null, 0.4f);
             PercPart(drive, s, new[] { "x.......x......." }, 0.17f, new Bus(0.8f, 0f, 0.2f), Inst.Kick);
             PercPart(drive, s, new[] { "....o.......o...", "....o.......o.o." }, 0.035f, new Bus(0.6f, 0.3f, 0.3f), Inst.Brush, 0.08f);
             for (int bar = 0; bar < s.bars; bar++)
                 Inst.Pad(drive, s.T(bar * 4), 4f * s.Beat - 0.05f, Fold(LanternBass[bar], 36f, 47.5f), 0.14f, new Bus(0.9f, 0f, 0.1f), Inst.SubBass);
 
-            RenderedTrack r = Pack(bed, drive, 0.12f);
+            RenderedTrack r = Pack(bed, drive, 0.12f); r.bpm = s.bpm;
             r.sting = ArrivalSting(s, 301, (m, t, n, v, b) => Inst.Celesta(m, t, n, v, b));
             return r;
         }
@@ -522,7 +536,7 @@ namespace StarlitTides
             PercPart(drive, s, new[] { "......x.......x." }, 0.05f, new Bus(0.6f, 0.3f, 0.3f), Inst.Brush);
             BassPart(drive, s, 40f, 0.28f, new Bus(0.9f, 0f, 0.1f), "R.....R...F.R...", Inst.PluckBass);
 
-            RenderedTrack r = Pack(bed, drive, 0.12f);
+            RenderedTrack r = Pack(bed, drive, 0.12f); r.bpm = s.bpm;
             r.sting = ArrivalSting(s, 311, Inst.Glass);
             return r;
         }
@@ -546,7 +560,7 @@ namespace StarlitTides
             BassPart(drive, s, 43f, 0.28f, new Bus(0.9f, 0f, 0.1f), "R..R..F.R..O.F..", Inst.PluckBass);
             ArpPart(drive, s, new[] { 0, 2, 1, 3, 2, 4, 3, 1 }, 0.5f, 62, 79, 0.14f, new Bus(0.85f, 0.1f, 0.4f, 0.2f), Inst.Harp);
 
-            RenderedTrack r = Pack(bed, drive, 0.12f);
+            RenderedTrack r = Pack(bed, drive, 0.12f); r.bpm = s.bpm;
             r.sting = ArrivalSting(s, 321, Inst.Harp);
             return r;
         }
@@ -569,7 +583,7 @@ namespace StarlitTides
             PercPart(drive, s, new[] { "x...............", "................" }, 0.28f, new Bus(0.8f, 0f, 0.75f), Inst.Taiko);
             PadPart(drive, s, 49, 63, 0.08f, new Bus(0.9f, 0f, 0.5f), Inst.StringsTrem);
 
-            RenderedTrack r = Pack(bed, drive, 0.115f);
+            RenderedTrack r = Pack(bed, drive, 0.115f); r.bpm = s.bpm;
             r.sting = ArrivalSting(s, 331, (m, t, n, v, b) => Inst.Celesta(m, t, n, v, b));
             return r;
         }
@@ -593,7 +607,7 @@ namespace StarlitTides
             HeldArpPart(drive, s, new[] { 0, 2, 4, 2, 0, 2, 3, 2 }, 0.5f, 50, 66, 0.14f, new Bus(0.85f, 0.1f, 0.4f), (m, t, d, n, v, b) => Inst.Pad(m, t, d, n, v, b, Inst.Spiccato), 0.6f);
 
 
-            RenderedTrack r = Pack(bed, drive, 0.12f);
+            RenderedTrack r = Pack(bed, drive, 0.12f); r.bpm = s.bpm;
             r.sting = ArrivalSting(s, 341, Inst.Glass);
             return r;
         }
@@ -617,9 +631,48 @@ namespace StarlitTides
             PercPart(drive, s, new[] { "x...............", "x.......x......." }, 0.22f, new Bus(0.8f, 0f, 0.25f), Inst.Kick);
             PadPart(drive, s, 53, 67, 0.07f, new Bus(0.9f, 0f, 0.6f), Inst.Brass);
 
-            RenderedTrack r = Pack(bed, drive, 0.115f);
+            RenderedTrack r = Pack(bed, drive, 0.115f); r.bpm = s.bpm;
             r.sting = ArrivalSting(s, 351, Inst.Glass);
             return r;
+        }
+
+        // The slowest, lowest piece: a bowed drone and a glass harmonica, a music-box motif that comes and
+        // goes, deep cello glides where other zones have whale song, and only a soft frame drum and brushes.
+        static RenderedTrack KrakenHollow()
+        {
+            Score s = new Score
+            {
+                key = 51, bpm = 56, penta = MinorPenta,
+                chords = new[] { C(0, M9), C(5, Add9), C(0, M11), C(10, Maj9), C(3, Maj7), C(5, Sus2), C(0, M9), C(10, Sus47) },
+            };
+            Mix bed = NewMix(s, 161, 0.94f, 0.3f);
+            PadPart(bed, s, 55, 72, 0.13f, new Bus(1f, 0f, 0.7f), Inst.Harmonica);
+            RootPart(bed, s, 31f, 0.22f, new Bus(0.9f, 0f, 0.35f), Inst.Drone);
+            MelodyPart(bed, s, 70, 84, 0.15f, new Bus(0.75f, 0.15f, 0.7f, 0.4f), (m, t, d, n, v, b) => Inst.MusicBox(m, t, n, v, b), "A..B.a..");
+            CelloGlides(bed, s, 3, 0.11f, new Bus(0.85f, 0f, 0.7f, 0.15f));
+            Sparkles(bed, s, 4, 78, 89, 0.04f, new Bus(0.55f, 0f, 0.85f, 0.35f));
+
+            Mix drive = NewMix(s, 162, 0.9f, 0.35f);
+            PercPart(drive, s, new[] { "x.......o.......", "x.....o...o....." }, 0.24f, new Bus(0.8f, -0.1f, 0.5f), Inst.FrameDrum);
+            PercPart(drive, s, new[] { "..o...o...o...o.", "..o...o...o.o.o." }, 0.05f, new Bus(0.6f, 0.25f, 0.4f), Inst.Brush);
+            BassPart(drive, s, 39f, 0.24f, new Bus(0.9f, 0f, 0.25f), "R.......F.......", Inst.PluckBass);
+            PadPart(drive, s, 46, 60, 0.07f, new Bus(0.9f, 0f, 0.5f), Inst.StringsLong);
+
+            RenderedTrack r = Pack(bed, drive, 0.11f); r.bpm = s.bpm;
+            r.sting = ArrivalSting(s, 361, (m, t, n, v, b) => Inst.MusicBox(m, t, n, v, b));
+            return r;
+        }
+
+        /// <summary>Slow bowed slides low in the key: the deep's voice in Kraken Hollow.</summary>
+        static void CelloGlides(Mix m, Score s, int count, float vel, Bus b)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                double t0 = s.Seconds * (i + 0.15f + m.Range(0f, 0.5f)) / count;
+                float root = Synth.Hz(s.key - 12 + s.penta[m.Rng.Next(s.penta.Length)]);
+                float[] hz = { root, root, root * 1.335f, root * 1.19f, root * 1.12f, root };
+                Inst.Glide(m, t0, m.Range(5f, 7f), hz, vel, b.With(1f, m.Range(-0.4f, 0.4f)), new[] { 1f, 0.6f, 0.42f, 0.25f, 0.15f, 0.08f }, 5f, 12f, 520f, 1.2f, 2.2f, 0.08f);
+            }
         }
 
         /// <summary>A zone's arrival: a harp sweep up its scale, a bell on the tonic, a chord swelling under.</summary>
@@ -634,14 +687,14 @@ namespace StarlitTides
             bell(m, 1.05, s.key + 24, 0.18f, new Bus(0.8f, 0.3f, 0.6f, 0.3f));
             foreach (float n in Voicing(s, s.chords[0], s.key + 7, s.key + 22, false))
                 Inst.Pad(m, 0.2, 2.2f, n, 0.12f, new Bus(1f, 0f, 0.6f), Inst.WarmPad);
-            return Synth.Peak(m.Finish(), 0.8f);
+            return Loudness.Clip(m.Finish());
         }
 
         // ================================================================== bosses
 
         static RenderedTrack BossPiece(int zone)
         {
-            float[] bpms = { 100f, 104f, 108f, 112f, 120f, 96f };
+            float[] bpms = { 100f, 104f, 108f, 112f, 120f, 96f, 92f };
             int key = ZoneKey[zone];
             Chord[] chords = zone == 5
                 ? new[] { C(0, MinAdd9), C(8, Maj), C(3, Maj), C(10, Maj), C(5, Min), C(8, Maj7), C(10, Maj), C(0, Add9) }
@@ -673,7 +726,10 @@ namespace StarlitTides
                 case 3: ArpPart(core, s, new[] { 0, 2, 4, 2 }, 0.5f, lo + 12, hi + 12, 0.2f, new Bus(0.85f, 0.1f, 0.45f, 0.2f), (m, t, n, v, b) => Inst.Celesta(m, t, n, v, b)); break;
                 case 5: ArpPart(core, s, new[] { 0, 1, 2, 3, 4, 3, 2, 1 }, 0.25f, lo + 12, hi + 12, 0.14f, new Bus(0.8f, 0f, 0.45f, 0.25f), Inst.Kalimba); break;
             }
-            if (zone >= 2)
+            if (zone == 6)   // strings coiling in 3+3+2
+                HeldArpPart(core, s, new[] { 0, 1, 2, 0, 1, 2, 3, 2 }, 0.5f, key - 3, key + 14, 0.22f, new Bus(0.85f, 0f, 0.3f),
+                            (m, t, d, n, v, b) => Inst.Pad(m, t, d, n, v, b, Inst.Spiccato), 0.5f);
+            else if (zone >= 2)
                 HeldArpPart(core, s, new[] { 0, 0, 1, 0, 2, 0, 1, 0 }, zone == 4 ? 0.25f : 0.5f, key - 3, key + 14, 0.2f, new Bus(0.85f, 0f, 0.3f),
                             (m, t, d, n, v, b) => Inst.Pad(m, t, d, n, v, b, Inst.Spiccato), 0.5f);
             BassPart(core, s, key - 24, 0.32f, new Bus(0.9f, 0f, 0.1f), "R.R.R.R.R.R.F.O.", Inst.PluckBass);
@@ -696,7 +752,7 @@ namespace StarlitTides
             else PadPart(rage, s, key + 12, key + 26, 0.07f, new Bus(0.85f, 0f, 0.5f), Inst.StringsLong);
             Risers(rage, s, 4, 2f, 0.12f, new Bus(0.7f, 0f, 0.5f));
 
-            RenderedTrack r = Pack(core, rage, 0.14f);
+            RenderedTrack r = Pack(core, rage, 0.14f); r.bpm = s.bpm;
             r.sting = BossIntroSting(s, seed + 3);
             r.sting2 = BossCalmedSting(s, seed + 4);
             return r;
@@ -714,7 +770,7 @@ namespace StarlitTides
             foreach (float n in Voicing(s, s.chords[0], s.key - 5, s.key + 12, false))
                 Inst.Pad(m, 1.2, 2.2f, n, 0.16f, new Bus(1f, 0f, 0.5f), Inst.Brass);
             Inst.Pad(m, 1.2, 2.4f, s.key - 24, 0.4f, new Bus(1f, 0f, 0.2f), Inst.SubBass);
-            return Synth.Peak(m.Finish(), 0.85f);
+            return Loudness.Clip(m.Finish());
         }
 
         static float[] BossCalmedSting(Score s, int seed)
@@ -731,7 +787,7 @@ namespace StarlitTides
             Inst.Glass(m, 1.05, s.key + 31, 0.28f, new Bus(0.9f, 0f, 0.7f, 0.3f));
             foreach (float n in Voicing(bright, bright.chords[0], s.key + 4, s.key + 19, false))
                 Inst.Choir(m, 0.3, 2.6f, n, 0.12f, new Bus(1f, 0f, 0.6f), 0, 0.6f, 2f);
-            return Synth.Peak(m.Finish(), 0.8f);
+            return Loudness.Clip(m.Finish());
         }
     }
 }

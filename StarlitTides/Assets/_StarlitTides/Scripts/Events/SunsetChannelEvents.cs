@@ -17,11 +17,14 @@ namespace StarlitTides
     public class RogueWave : SeaEvent
     {
         public override string Title { get { return "Rogue Wave"; } }
-        public override string Hint { get { return "A wall of water is coming. Steer for the lights, or dash through"; } }
+        public override string Hint { get { return "A wall of water is coming. Find the gap, or dash through"; } }
         public override Color Tint { get { return new Color(1f, 0.72f, 0.5f); } }
 
-        const float Surge = 6f;
-        static readonly Color GapLight = new Color(3f, 1.7f, 0.6f);
+        const float Surge = 11f;                 // how much faster than the tide the walls roll in (was 6)
+        const float HeaveTime = 1.4f;            // the swell builds before each wall (was 2.5 s)
+        const float WallGap = 3.2f;              // seconds between walls (was 4.5)
+        const float WallGlow = 0.4f;             // the walls' crest and sea glow, so the gap doesn't shine out from afar
+        static readonly Color GapLight = new Color(0.6f, 0.34f, 0.12f);  // faint gap markers (first 3, 1.7, 0.6, then 1.5, 0.85, 0.3)
 
         public override IEnumerator Run(SeaEventDirector d)
         {
@@ -38,7 +41,7 @@ namespace StarlitTides
             for (int wall = 0; wall < 3; wall++)
             {
                 // The sea heaves before each wall.
-                yield return Heave(2.5f, 0.55f);
+                yield return Heave(HeaveTime, 0.55f);
                 if (AudioManager.Instance != null)
                     AudioManager.Instance.PlayCue(AudioManager.SeaCue.WaveSweep, new Vector3(0f, 0f, SeaEventDirector.BoatZ + 60f), 1f);
 
@@ -50,14 +53,13 @@ namespace StarlitTides
                     float x = -lane * 0.5f + width * (i + 0.5f);
                     GameObject go = PoolManager.Spawn(whale.waveSegmentPrefab, new Vector3(x, 0f, z), Quaternion.identity);
                     WhaleWave w = go != null ? go.GetComponent<WhaleWave>() : null;
-                    if (w != null) { w.extraDrift = new Vector3(0f, 0f, -Surge); w.heightScale = 2.2f; }
+                    if (w != null) { w.extraDrift = new Vector3(0f, 0f, -Surge); w.heightScale = 2.2f; w.glow = WallGlow; }
                 }
-                // Two lights mark the gap and roll in with the wall.
                 float left = -lane * 0.5f + width * gap, right = left + width * 2f;
-                d.Glow(new Vector3(left, 1.6f, z), GapLight, 1.2f, 10f, new Vector3(0f, 0f, -Surge), 1.6f, 0.8f, PropShape.Crystal);
-                d.Glow(new Vector3(right, 1.6f, z), GapLight, 1.2f, 10f, new Vector3(0f, 0f, -Surge), 1.6f, 0.8f, PropShape.Crystal);
-                SeaEventDirector.Ripple(new Vector3((left + right) * 0.5f, 0f, z), 4f, 2.5f, 2f);
-                yield return SeaEventDirector.Wait(4.5f);
+                // Two faint lights mark the gap (no ripple: it lit the gap up from far off).
+                d.Glow(new Vector3(left, 0.7f, z), GapLight, 0.55f, 10f, new Vector3(0f, 0f, -Surge), 0.8f, 0.35f, PropShape.Crystal);
+                d.Glow(new Vector3(right, 0.7f, z), GapLight, 0.55f, 10f, new Vector3(0f, 0f, -Surge), 0.8f, 0.35f, PropShape.Crystal);
+                yield return SeaEventDirector.Wait(WallGap);
             }
             yield return Heave(3f, 0f);
             yield return SeaEventDirector.Wait(3f);

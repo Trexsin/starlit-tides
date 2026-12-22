@@ -69,6 +69,7 @@ namespace StarlitTides
                 go.AddComponent<RouteChoice>();
                 go.AddComponent<ObstacleCourse>();
                 go.AddComponent<ZoneTitleCard>();
+                go.AddComponent<KrakenForeshadow>();
             }
 
             if (FishSchools.Instance == null)
@@ -78,10 +79,14 @@ namespace StarlitTides
                 go.AddComponent<SeaStardust>();
             }
 
+            if (TouchControls.Instance == null && Application.isMobilePlatform)
+                new GameObject("Touch Controls").AddComponent<TouchControls>();
+
             if (HarbourView.Instance == null)
             {
                 GameObject go = new GameObject("Harbour");
                 go.AddComponent<HarbourView>();
+                go.AddComponent<VoyageGuide>();
             }
         }
     }

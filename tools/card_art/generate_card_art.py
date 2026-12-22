@@ -864,18 +864,87 @@ def siren_song(cv, c):
     cv.fin(A * 0.84, 0.68, 0.045, flip=True)
 
 
-def undertow(cv, c):
+def _lotus(cv, cx, cy, s, c, k=1.0, front=True):
+    """An open lotus lying on the water, seen low: the far petals, or the near ones (front)."""
+    for layer, (reach, lift, wide, tone) in enumerate(((1.0, 0.16, 0.2, c), (0.62, 0.34, 0.16, c * 0.6 + 0.4))):
+        n = 12 if layer == 0 else 9
+        order = sorted(range(n), key=lambda i: math.sin((i + 0.5 * layer) / n * math.tau))
+        for i in order:
+            a = (i + 0.5 * layer) / n * math.tau
+            if (math.sin(a) >= 0) != front or (front and layer == 1 and math.sin(a) > 0.5):
+                continue   # (the nearest inner petals would hide the boat)
+            dx, dy = math.cos(a), math.sin(a) * 0.34
+            left, right = [], []
+            for q in range(13):
+                t = q / 12
+                r = 0.2 + 0.8 * t
+                w = wide * math.sin(math.pi * t ** 0.7)
+                px, py = cx + dx * r * reach * s, cy + dy * r * reach * s - lift * t * t * s
+                sx, sy = -math.sin(a) * w * s, math.cos(a) * 0.34 * w * s
+                left.append((px - sx, py - sy))
+                right.append((px + sx, py + sy))
+            cv.poly(left + right[::-1], tone, soft=0.004, mode="add", k=(0.3, 0.14)[layer] * k)
+            rim = np.zeros_like(cv.x)   # one outline per petal, brighter toward the tip
+            for side in (left, right):
+                for q in range(12):
+                    d, _ = cv.seg_dist(*side[q], *side[q + 1])
+                    rim = np.maximum(rim, np.exp(-(d / 0.0025) ** 2) * (0.25 + 0.75 * q / 11))
+            cv.add(rim, tone, (0.6, 0.35)[layer] * k)
+            tip = left[-1]
+            cv.glow(tip[0], tip[1], 0.012 * s / 0.3, tone, 0.35 * k)
+
+
+def lotus_bloom(cv, c):
     A = cv.aspect
-    cv.scene(c)
-    cx, cy = A * 0.5, 0.74
-    for i in range(160):
-        t = i / 159
-        a = t * math.tau * 3.2
-        r = 0.02 + t * 0.26
-        cv.glow(cx + math.cos(a) * r, cy + math.sin(a) * r * 0.28, 0.008 + 0.01 * t, c, 0.5 * (1 - t * 0.6))
-    cv.glow(cx, cy, 0.06, c * 1.2, 1.0, squash=0.3)
-    cv.boat(A * 0.5, 0.52, 0.09, col(1.0, 0.85, 0.6))
-    cv.fin(A * 0.62, 0.76, 0.05, flip=True)
+    cv.scene(c, sea_glow=(A * 0.5, c * 0.7))
+    cx, cy = A * 0.5, 0.71
+    _lotus(cv, cx, cy, 0.36, c, front=False)
+    cv.boat(cx, cy - 0.05, 0.115, col(1.0, 0.85, 0.6), k_lantern=0.7)
+    _lotus(cv, cx, cy, 0.36, c, front=True)
+    cv.sparkle_field(cx, cy - 0.14, 0.24, 16, c * 0.7 + 0.3, 0.7)
+    cv.fin(A * 0.86, 0.7, 0.05, flip=True)
+
+
+def _burst(cv, cx, cy, s, c, inner, count, rng_k=1.0):
+    """A rock flying apart: dark faceted chunks thrown out of a warm light."""
+    cv.glow(cx, cy, s * 0.95, inner, 0.75)
+    for i in range(count):
+        a = -math.pi * (0.04 + 0.92 * (i + cv.rng.random() * 0.6) / count)
+        cv.line(cx, cy, cx + math.cos(a) * s * 1.25, cy + math.sin(a) * s * 1.05, 0.006, inner, 0.45, taper="out")
+    for i in range(count):
+        a = -math.pi * (0.02 + 0.96 * (i + 0.5) / count) + (cv.rng.random() - 0.5) * 0.2
+        d = s * (0.45 + 0.85 * cv.rng.random()) * rng_k
+        px, py, r = cx + math.cos(a) * d, cy + math.sin(a) * d * 0.9, s * (0.09 + 0.13 * cv.rng.random())
+        turn, n = cv.rng.random() * math.tau, 6
+        pts = [(px + math.cos(turn + j / n * math.tau) * r * (0.75 + 0.45 * cv.rng.random()),
+                py + math.sin(turn + j / n * math.tau) * r * (0.75 + 0.45 * cv.rng.random())) for j in range(n)]
+        cv.poly(pts, c * 0.13 + 0.015, soft=0.002)
+        cv.poly([(px, py), pts[0], pts[1], pts[2]], c * 0.32, soft=0.002)   # a lit facet
+        near = sorted(range(n), key=lambda j: (pts[j][0] - cx) ** 2 + (pts[j][1] - cy) ** 2)[:2]
+        cv.line(*pts[near[0]], *pts[near[1]], 0.003, inner, 0.9)            # rimmed by the light inside
+    cv.glow(cx, cy, s * 0.2, col(1, 1, 1), 0.9)
+
+
+def breakwater(cv, c):
+    A = cv.aspect
+    warm = col(1.0, 0.72, 0.36)
+    cv.scene(c, sea_glow=(A * 0.62, c * 0.8))
+    cx, cy = A * 0.64, 0.6
+    _burst(cv, cx, cy, 0.27, c, warm, 9)
+    for ox, oy in ((-0.17, 0.12), (0.03, 0.18), (0.22, 0.11)):   # the orbs it leaves
+        cv.glow(cx + ox, cy + oy, 0.05, warm, 0.8)
+        cv.glow(cx + ox, cy + oy, 0.016, col(1, 1, 1), 1.4)
+    cv.boat(A * 0.27, 0.74, 0.11, col(1.0, 0.85, 0.6))
+
+
+def icebreaker(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c))
+    cx, cy = A * 0.58, 0.56
+    _burst(cv, cx, cy, 0.32, c * 1.3, c * 0.8, 16)
+    cv.line(A * 0.04, 0.92, A * 0.36, 0.77, 0.02, c, 0.6, taper="in")   # the dash that did it
+    cv.boat(A * 0.42, 0.74, 0.13, col(1.0, 0.85, 0.6), tilt=-0.12)
+    cv.fin(A * 0.88, 0.72, 0.05, flip=True)
 
 
 def whale_song(cv, c):
@@ -1005,15 +1074,19 @@ def leviathan_lullaby(cv, c):
 def maelstrom(cv, c):
     A = cv.aspect
     cv.scene(c)
-    cx, cy = A * 0.5, 0.72
+    cx, cy = A * 0.5, 0.71
     for arm in range(3):
         for i in range(120):
             t = i / 119
-            a = t * math.tau * 2.2 + arm * math.tau / 3
-            r = 0.03 + t * 0.4
-            cv.glow(cx + math.cos(a) * r, cy + math.sin(a) * r * 0.26, 0.01 + 0.012 * t, c, 0.45 * (1 - t * 0.5))
-    cv.glow(cx, cy, 0.09, c * 1.3, 1.1, squash=0.3)
-    cv.boat(A * 0.5, 0.46, 0.08, col(1.0, 0.85, 0.6))
+            a = t * math.tau * 1.1 + arm * math.tau / 3
+            r = 0.24 + t * 0.34
+            cv.glow(cx + math.cos(a) * r, cy + math.sin(a) * r * 0.3, 0.009 + 0.012 * t, c, 0.42 * (1 - t * 0.5))
+    rose = col(1.0, 0.6, 0.82)
+    _lotus(cv, cx, cy, 0.29, rose, front=False)
+    cv.boat(cx, cy - 0.04, 0.095, col(1.0, 0.85, 0.6), k_lantern=0.7)
+    _lotus(cv, cx, cy, 0.29, rose, front=True)
+    cv.fin(A * 0.12, 0.72, 0.045)
+    cv.fin(A * 0.88, 0.68, 0.045, flip=True)
 
 
 def sky_whale(cv, c):
@@ -1062,7 +1135,7 @@ MOTIFS = {
     "firefly_lure": (firefly_lure, (0.85, 1.0, 0.45)),
     "paper_cranes": (paper_cranes, (1.0, 0.95, 0.85)),
     "siren_song": (siren_song, (0.8, 0.65, 1.0)),
-    "undertow": (undertow, (0.35, 0.85, 0.95)),
+    "lotus_bloom": (lotus_bloom, (1.0, 0.6, 0.82)),
     "whale_song": (whale_song, (0.55, 0.8, 1.0)),
     "night_eyes": (night_eyes, (0.7, 0.85, 1.0)),
     "lucky_current": (lucky_current, (0.45, 1.0, 0.75)),
@@ -1075,6 +1148,8 @@ MOTIFS = {
     "leviathan_lullaby": (leviathan_lullaby, (0.85, 0.7, 1.0)),
     "maelstrom": (maelstrom, (0.4, 0.9, 1.0)),
     "sky_whale": (sky_whale, (0.65, 0.85, 1.0)),
+    "breakwater": (breakwater, (0.55, 0.9, 0.95)),
+    "icebreaker": (icebreaker, (0.75, 0.95, 1.0)),
 }
 
 

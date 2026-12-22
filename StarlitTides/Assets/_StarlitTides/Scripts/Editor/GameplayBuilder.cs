@@ -873,12 +873,11 @@ namespace StarlitTides.EditorTools
 
             var look = new GameObject("Camera Look Target").transform;
             look.SetParent(anchorGo.transform, false);
-            look.localPosition = new Vector3(0f, 0.8f, 16f);
+            look.localPosition = new Vector3(0f, 0.5f, 14f);
 
-            // Low and close (player feedback): 6.5 m up, 12.5 m behind, ~11 deg pitch.
-            // Creatures and obstacles loom; the boat sits ~80% down the screen and the
-            // moon stays in the sky (~14% from the top).
-            Vector3 offset = new Vector3(0f, 6.5f, -12.5f);
+            // A raised chase view: 8 m up, 10.5 m behind, looking 14 m ahead (~17 deg down).
+            // CameraAspectFit sets these again on Awake (its Framing fields are the source of truth).
+            Vector3 offset = new Vector3(0f, 9.5f, -13f);
             var go = new GameObject("CM Gameplay Camera");
             go.transform.SetParent(root, false);
             go.transform.position = anchorGo.transform.position + offset;
@@ -888,10 +887,9 @@ namespace StarlitTides.EditorTools
             cm.Priority.Enabled = true;
             cm.Priority.Value = 10;
             var lens = LensSettings.Default;
-            lens.FieldOfView = 52f; lens.NearClipPlane = 0.3f; lens.FarClipPlane = 3000f;
+            lens.FieldOfView = 48f; lens.NearClipPlane = 0.3f; lens.FarClipPlane = 3000f;
             cm.Lens = lens;
             var fit = go.AddComponent<CameraAspectFit>();   // same horizontal view on 16:9, 16:10 and 21:9
-            fit.referenceVerticalFov = 52f;
 
             var follow = go.AddComponent<CinemachineFollow>();
             follow.FollowOffset = offset;
