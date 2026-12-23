@@ -33,5 +33,5 @@ jobs:
           cache: npm
           cache-dependency-path: leaderboard-api/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npm test
+      - run: node --test   # finds test/ by itself; "node --test test/" fails on Node 24
       - run: npm audit --audit-level=high
