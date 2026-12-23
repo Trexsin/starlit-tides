@@ -329,6 +329,7 @@ namespace StarlitTides
             ComboSystem.OnComboEnded += HandleComboEnded;
             AbilitySystem.OnAbilityFired += HandleAbility;
             AbilitySystem.OnAbilityReady += HandleAbilityReady;
+            AbilitySystem.OnAbilityDenied += HandleAbilityDenied;
             BoatController.OnHitBlocked += HandleBlocked;
             BoatController.OnBreakFree += HandleBreakFree;
             GameManager.OnStateChanged += HandleState;
@@ -368,6 +369,7 @@ namespace StarlitTides
             ComboSystem.OnComboEnded -= HandleComboEnded;
             AbilitySystem.OnAbilityFired -= HandleAbility;
             AbilitySystem.OnAbilityReady -= HandleAbilityReady;
+            AbilitySystem.OnAbilityDenied -= HandleAbilityDenied;
             BoatController.OnHitBlocked -= HandleBlocked;
             BoatController.OnBreakFree -= HandleBreakFree;
             GameManager.OnStateChanged -= HandleState;
@@ -1465,6 +1467,7 @@ namespace StarlitTides
         void HandleSetPieceFinished(bool clean) { if (clean) PlayOnBeat("activity_win", 1f, 0.6f, 0.75f, 2f); }
 
         void HandleAbilityReady(string id) { if (Ready("ability_ready", 1.5f)) Play("ability_ready", 1f, ChordPitch()); }
+        void HandleAbilityDenied(string id) { if (Ready("ability_denied", 0.25f)) Play("ui_deny", 0.7f, ChordPitch()); }
         void HandleBlocked(Obstacle o)
         {
             if (o != null && !o.isActiveAndEnabled) return;   // it burst: Breakwater has its own sound

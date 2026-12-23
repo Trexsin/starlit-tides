@@ -34,24 +34,29 @@ Every offer in a row without a Rare or better adds 6 to the Rare weight, and luc
 
 ### Abilities
 
-Abilities fire by themselves, so the controls stay steer-and-dash. Each waits until it's ready *and* a creature that still has an attack to make is in reach; one that is only passing doesn't set it off. They all work with light: a **stunned** creature stops its attack (even mid-strike), dims and drifts, and the first time drops 1-4 orbs worth half an orb each. A stun costs it one attempt. If it has any left it regroups and hunts again, and for 4 s it can't be stunned a second time. So light buys time, but dodging is what ends a hunt. Bosses can't be stunned (the Kraken's eye is the one exception).
+Abilities come in two kinds, and every ability card says which it is.
 
-There are 12 abilities, each with 5 ranks.
+- **Active** abilities wait for their key: Q, E, F, C, V (or 1-5), the gamepad's X, B, RB, LB, RT, or on a phone a button with the card's picture. Each held one keeps its key; a new one takes the first free key, or the key of the active ability it replaces. The key cap on the ability bar turns gold when casting now would catch a hunter. A press up to 0.35 s before it has recharged still counts; an earlier one only shakes the slot.
+- **Passive** abilities work by themselves. Those that fire wait until they're ready *and* a creature that still has an attack to make is in reach; one that is only passing doesn't set them off. On the bar they sit after the active ones, smaller and without a key.
 
-| Ability | Rarity | What it does | Rank 1 → rank 5 |
-|---|---|---|---|
-| Firefly Lure | Common | fireflies fetch an orb you would have missed, for half its light | every 7 → 4 s |
-| Wisp Orbit | Uncommon | wisps circle the boat at 2.8-3.2 m; one that touches a creature stuns it, dims and recharges | 2 → 3 wisps, faster, stun 0.7 → 1.1 s, recharge 20 → 16 s |
-| Starcall | Uncommon | a star falls on a creature that is about to attack and stuns everything around it | 3 → 4.8 m, stun 1.3 → 1.8 s, every 24 → 20 s, two stars at rank 5 |
-| Paper Cranes | Uncommon | folded cranes fly out, one to a hunter; a crane whose hunter is already stunned goes on to the next | 1 → 3 cranes, stun 0.6 → 0.9 s, every 20 → 16 s (sooner if it folded fewer) |
-| Lantern Flare | Rare | when hunters close in, the lantern flares two or three times, 1.4 s apart | 7.5 → 10 m, 2 → 3 flares, stun 1.1 → 1.6 s, every 28 → 20 s |
-| Bubble Shield | Rare | a bubble around the boat blocks the next hit that would cost light, then grows back | regrows in 40 → 24 s |
-| Siren Song | Rare | when hunters gather, a lullaby breaks off their attacks, and nothing within 18 m can start another while it lasts | lasts 5 → 7 s, every 28 → 20 s |
-| Lotus Bloom | Rare | when a creature closes in, a lotus opens round the boat: it stuns what swims into it and draws in orbs from 4.5 m | open 3 → 4.6 s, stun 1 → 1.6 s, every 28 → 22 s |
-| Breakwater | Rare | the next loose rock, log or wreck to hit the boat bursts into orbs and costs no light; islands, gates, arches, moving traps and Kraken arms stand | 2 → 4 orbs, every 30 → 18 s |
-| Moonbeam | Legendary | a column of moonlight drops ahead and sweeps across the lane, and back again from rank 3 | 2.2 → 3.5 m wide, stun 1.1 → 1.6 s, every 35 → 27 s |
-| Glow Trail | Legendary | a dash with a hunter within 26 m leaves a wall of glowing plankton that keeps level with the boat; creatures that swim into it are stunned | lasts 6 → 8 s, 2.8 → 3.6 m, stun 1.5 → 2.1 s, every 16 → 10 s |
-| Whale Song | Legendary | a whale surfaces and sings, stunning every creature around | 18 → 24 m, stun 2 → 2.8 s, every 36 → 28 s |
+They all work with light: a **stunned** creature stops its attack (even mid-strike), dims and drifts, and the first time drops 1-4 orbs worth half an orb each. A stun costs it one attempt. If it has any left it regroups and hunts again, and for 4 s it can't be stunned a second time. So light buys time, but dodging is what ends a hunt. Bosses can't be stunned (the Kraken's eye is the one exception).
+
+There are 12 abilities, each with 5 ranks. Rarity goes by how much an ability does and how much of the time it is any use. In bot runs an active one pressed carelessly catches about a third of what a well-timed one does, so for its rarity it does more or recharges sooner than a passive one.
+
+| Ability | Kind | Rarity | What it does | Rank 1 → rank 5 |
+|---|---|---|---|---|
+| Firefly Lure | passive | Common | fireflies fetch an orb you would have missed, for half its light | every 7 → 4 s |
+| Paper Cranes | passive | Common | folded cranes fly out, one to a hunter; a crane whose hunter is already stunned goes on to the next | 1 → 3 cranes, stun 0.6 → 0.9 s, every 20 → 16 s (sooner if it folded fewer) |
+| Wisp Orbit | passive | Uncommon | wisps circle the boat at 2.8-3.2 m; one that touches a creature stuns it, dims and recharges | 2 → 3 wisps, faster, stun 0.7 → 1.1 s, recharge 20 → 16 s |
+| Starcall | passive | Uncommon | a star falls on a creature that is about to attack and stuns everything around it | 3 → 4.8 m, stun 1.3 → 1.8 s, every 24 → 20 s, two stars at rank 5 |
+| Lantern Flare | active | Uncommon | the lantern flares two or three times, 1.4 s apart | 7.5 → 10 m, 2 → 3 flares, stun 1.1 → 1.6 s, every 28 → 20 s |
+| Moonbeam | active | Rare | a column of moonlight drops ahead, on the side with the most hunters, and sweeps across the lane, and back again from rank 3 | 2.2 → 3.5 m wide, stun 1.1 → 1.6 s, every 33 → 25 s |
+| Siren Song | active | Rare | a lullaby breaks off the hunters' attacks, and nothing within 18 m can start another while it lasts | lasts 5 → 7 s, every 25 → 19 s |
+| Lotus Bloom | active | Rare | a lotus opens round the boat: it stuns what swims into it and draws in orbs from 4.5 m | open 3 → 4.6 s, stun 1 → 1.6 s, every 25 → 19 s |
+| Breakwater | passive | Rare | the next loose rock, log or wreck to hit the boat bursts into orbs and costs no light; islands, gates, arches, moving traps and Kraken arms stand | 2 → 4 orbs, every 30 → 18 s |
+| Glow Trail | passive | Legendary | a dash with a hunter within 26 m leaves a wall of glowing plankton that keeps level with the boat; creatures that swim into it are stunned | lasts 6 → 8 s, 2.8 → 3.6 m, stun 1.5 → 2.1 s, every 16 → 10 s |
+| Bubble Shield | passive | Legendary | a bubble around the boat blocks the next hit that would cost light, then grows back | regrows in 40 → 24 s |
+| Whale Song | active | Legendary | a whale surfaces and sings, stunning every creature around and, for a few seconds after, any that come near | 18 → 24 m, stun 2 → 2.8 s, song lasts 3 → 5 s, every 30 → 24 s |
 
 ### Evolutions
 

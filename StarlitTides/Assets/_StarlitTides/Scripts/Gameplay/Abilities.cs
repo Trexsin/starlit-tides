@@ -5,13 +5,19 @@
 // level-up screen and the pause menu. At rank 5, with its partner blessing,
 // each can evolve (Evolved), which changes how it works:
 //
-// Rarities: Firefly Lure is Common, Wisp Orbit and Starcall Uncommon, Lantern
-// Flare and Bubble Shield Rare, Moonbeam and Glow Trail Legendary. Stunning abilities recharge
-// slowly on purpose (16-36 s at rank 1):
-// they are a safety net, dodging is the main defence. A stun costs a creature one attack
-// however long it lasts, so what makes an ability strong is how many hunters it catches a minute: each
-// rarity should stop clearly more than the one below. They wait for creatures that still have an
-// attack to make (Obstacle.IsHostile) and never fire at one that is only passing. The newer abilities live in Abilities.New.cs.
+// Rarities go by how much an ability does and how much of the time it is any use:
+//   Common     Firefly Lure, Paper Cranes              small, steady help
+//   Uncommon   Wisp Orbit, Starcall, Lantern Flare     catches a hunter or two close by
+//   Rare       Moonbeam, Siren Song, Lotus Bloom, Breakwater   changes a whole attack, if the moment is right
+//   Legendary  Glow Trail, Bubble Shield, Whale Song   strong whatever comes
+// An active one needs good timing (pressed carelessly it catches about a third as much), so for its
+// rarity it does more or recharges sooner than a passive one.
+//
+// Stunning abilities recharge slowly on purpose (16-30 s at rank 1): they are a safety net, dodging is
+// the main defence. A stun costs a creature one attack however long it lasts, so what makes an ability
+// strong is how many hunters it catches a minute. Passive ones wait for creatures that still have an
+// attack to make (Obstacle.IsHostile) and never fire at one that is only passing. The newer abilities
+// live in Abilities.New.cs.
 //
 //   Lantern Flare -> Supernova       three 18 m flares, 2.2 s stun, gives back 10% light
 //   Wisp Orbit    -> Constellation   six wisps joined by stunning threads of light
@@ -40,6 +46,32 @@ namespace StarlitTides
         protected float cooldown;   // full cooldown at this rank
 
         /// <summary>0 just fired, 1 ready.</summary>
+        const float PressMemory = 0.35f;
+        float pressedUntil = -1f;
+
+        /// <summary>When a press last came too early.</summary>
+        public float LastDenied { get; private set; } = -99f;
+
+        /// <summary>An active ability's key went down. A press just before it has recharged still counts;
+        /// an earlier one is refused (false).</summary>
+        public bool Press()
+        {
+            if (wait > PressMemory * Haste) { LastDenied = Time.time; return false; }
+            pressedUntil = Time.time + PressMemory + 0.1f;
+            return true;
+        }
+
+        /// <summary>True once, when the key was pressed and it has recharged.</summary>
+        protected bool Called()
+        {
+            if (wait > 0f || Time.time > pressedUntil) return false;
+            pressedUntil = -1f;
+            return true;
+        }
+
+        /// <summary>Active abilities: casting it now would catch a hunter. The ability bar lights up for it.</summary>
+        public virtual bool WouldCatch(Vector3 boat) { return false; }
+
         public virtual float Ready01 { get { return cooldown <= 0f ? 1f : Mathf.Clamp01(1f - wait / cooldown); } }
 
         public void SetRank(int rank)
@@ -47,7 +79,7 @@ namespace StarlitTides
             if (rank == Rank) return;
             int old = Rank;
             Rank = rank;
-            if (old == 0 && rank > 0) { wait = 0.8f; OnGained(); }
+            if (old == 0 && rank > 0) { wait = 0.8f; pressedUntil = -1f; OnGained(); }
             if (rank == 0) { Hide(); OnLost(); }
         }
 
@@ -62,14 +94,12 @@ namespace StarlitTides
         /// <summary>The value for the current rank.</summary>
         protected float R(params float[] perRank) { return perRank[Mathf.Clamp(Rank - 1, 0, perRank.Length - 1)]; }
 
-        /// <summary>A burst that catches everything in 'radius' waits for a crowd; once it has been ready for a
-        /// few seconds, one attacker is enough.</summary>
-        protected bool WorthFiring(Vector3 centre, float radius, int crowd)
+        /// <summary>A crowd of hunters within 'radius', or one that is attacking.</summary>
+        protected static bool HuntersWithin(Vector3 centre, float radius, int crowd)
         {
-            if (wait > 0f) return false;
             int attacking;
             int hostile = AbilitySystem.CountHostile(centre, radius, out attacking);
-            return hostile >= crowd || (attacking > 0 && wait < -3f);
+            return hostile >= crowd || attacking > 0;
         }
 
         protected static float EaseOut(float t) { t = Mathf.Clamp01(t); return 1f - (1f - t) * (1f - t); }
@@ -82,8 +112,8 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Lantern Flare
-    // When something comes close, the lantern flares: a bubble of light bursts
-    // out of the boat and stuns everything inside it.
+    // Active. The lantern flares: a bubble of light bursts out of the boat and stuns
+    // everything inside it.
     public class LanternFlare : Ability
     {
         public LanternFlare(AbilitySystem s) : base(s) { }
@@ -101,16 +131,18 @@ namespace StarlitTides
 
         float Radius { get { return Evolved ? 18f : R(7.5f, 8f, 8.5f, 9.25f, 10f); } }
 
+        public override bool WouldCatch(Vector3 b) { return HuntersWithin(b, Radius, 2); }
+
         public override void Tick(float dt, bool playing, BoatController boat)
         {
             cooldown = R(28f, 26f, 24f, 22f, 20f);
             Vector3 p = boat.transform.position;
             if (playing) wait -= dt * Haste;
-            if (playing && WorthFiring(p, Radius, 2))
+            if (playing && Called())
             {
                 wait = cooldown;
                 LastFired = Time.time;
-                pulsesLeft = Mathf.RoundToInt(R(2f, 2f, 2f, 3f, 3f));
+                pulsesLeft = Rank >= 5 ? 3 : 2;
                 pulseTimer = 0f;
                 fed = false;
             }
@@ -364,8 +396,8 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Moonbeam
-    // A column of moonlight drops onto the sea ahead and sweeps across the
-    // lane, stunning everything it passes over.
+    // Active. A column of moonlight drops onto the sea ahead, on the side with the
+    // most hunters, and sweeps across the lane, stunning everything it passes over.
     //
     // The look, in layers: a crescent moon hangs over the beam; a hot narrow
     // core of light falls from it inside a soft curtain of moonlight; thin
@@ -403,10 +435,10 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(35f, 33f, 31f, 29f, 27f);
+            cooldown = R(33f, 31f, 29f, 27f, 25f);
             Vector3 b = boat.transform.position;
             if (playing && sweepT < 0f) wait -= dt * Haste;
-            if (playing && sweepT < 0f && wait <= 0f && HuntersAhead(b)) Begin();
+            if (playing && sweepT < 0f && Called()) Begin(b);
             if (sweepT < 0f) return;
 
             if (playing) sweepT += dt / Duration;
@@ -513,11 +545,14 @@ namespace StarlitTides
             return dx * dx + dz * dz <= 1f;
         }
 
-        // Two creatures where the beam will pass, or one attacking once the beam has been ready a while.
-        bool HuntersAhead(Vector3 b)
+        public override bool WouldCatch(Vector3 b) { float side; return HuntersAhead(b, out side); }
+
+        // Two creatures where the beam will pass, or one attacking. 'side' is where most of them are (0 = nowhere).
+        static bool HuntersAhead(Vector3 b, out float side)
         {
             float half = PlayArea.ObstacleHalfWidth + 2f;
             int hostile = 0, attacking = 0;
+            side = 0f;
             foreach (DriftingObject thing in DriftingObject.Active)
             {
                 Obstacle o = thing as Obstacle;
@@ -525,9 +560,10 @@ namespace StarlitTides
                 Vector3 p = o.transform.position;
                 if (p.z < b.z || p.z > b.z + Ahead + Depth || Mathf.Abs(p.x) > half) continue;
                 hostile++;
+                side += Mathf.Sign(p.x) * (o.IsThreatening ? 3f : 1f);
                 if (o.IsThreatening) attacking++;
             }
-            return hostile >= 2 || (attacking > 0 && wait < -3f);
+            return hostile >= 2 || attacking > 0;
         }
 
         Material Mat(Color color, float core, float rim, float edge, float beam, float shimmer)
@@ -565,11 +601,13 @@ namespace StarlitTides
             return go.transform;
         }
 
-        void Begin()
+        void Begin(Vector3 b)
         {
             wait = cooldown;
             LastFired = Time.time;
-            dir = -dir;
+            float side;
+            HuntersAhead(b, out side);
+            dir = side != 0f ? -Mathf.Sign(side) : -dir;   // it lands on their side first
             passesLeft = Rank >= 3 ? 1 : 0;
             hit.Clear();
             sweepT = 0f;

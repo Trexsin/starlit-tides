@@ -653,7 +653,7 @@ namespace StarlitTides.EditorTools
             view.menuFpsToggle = MakeToggle("30 fps in menus (cooler)", t, -150, tx, tw, 28);
             view.adaptiveToggle = MakeToggle("Lower 3D resolution if the game slows", t, -205, tx, tw, 28);
             view.autoAccelToggle = MakeToggle("Auto-accelerate (back to slow down)", t, -260, tx, tw, 28);
-            Label("Hint", t, "Keyboard: WASD / arrows, Space dash, Esc pause, P photo mode\nGamepad supported",
+            Label("Hint", t, SettingsView.ControlsHint,
                   bodyFont, 20, Muted, TextAlignmentOptions.Center, c, new Vector2(L, -314), new Vector2(720, 52));
 
             // ---- GRAPHICS ----

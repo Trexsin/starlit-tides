@@ -3,11 +3,12 @@
 // The input actions are made in code, so there is no .inputactions file to set up.
 //   Move    = WASD, arrow keys, left stick, d-pad
 //   Dash    = Space, gamepad A / Cross
+//   Ability = Q E F C V (or 1-5), gamepad X, B, RB, LB, RT: one for each active ability held
 //   Pause   = Esc, gamepad Start
 //   Restart = R, gamepad Y / Triangle
 //   Photo   = P, gamepad Select (used later for Photo Mode)
 //   Skip    = Space, Enter or Esc, gamepad A or Start (skips the intro)
-// On phones TouchControls adds an on-screen stick, a dash tap and a pause button.
+// On phones TouchControls adds an on-screen stick, a dash tap, ability buttons and a pause button.
 // Other scripts just read StarlitInput.Instance.Move, .DashPressed and so on.
 
 using UnityEngine;
@@ -35,6 +36,15 @@ namespace StarlitTides
         InputAction photoAction;
         InputAction skipAction;
 
+        /// <summary>How many active abilities can have a key (every ability slot there can be).</summary>
+        public const int AbilityKeys = 5;
+        static readonly string[] abilityKeyNames = { "q", "e", "f", "c", "v" };
+        static readonly string[] abilityPadNames = { "buttonWest", "buttonEast", "rightShoulder", "leftShoulder", "rightTrigger" };
+        readonly InputAction[] abilityActions = new InputAction[AbilityKeys];
+
+        /// <summary>The player's last input came from a gamepad, so key hints name its buttons.</summary>
+        public static bool UsingGamepad { get; private set; }
+
         // Steering direction. x = left/right, y = forward/back. Length is at most 1.
         public Vector2 Move
         {
@@ -46,10 +56,50 @@ namespace StarlitTides
         }
 
         public bool DashPressed { get { return gameplayEnabled && (dashAction.WasPressedThisFrame() || TouchControls.DashFrame == Time.frameCount); } }
+        /// <summary>The key of the active ability in this place (0 = Q) went down.</summary>
+        public bool AbilityPressed(int key)
+        {
+            return gameplayEnabled && key >= 0 && key < AbilityKeys &&
+                   (abilityActions[key].WasPressedThisFrame() || TouchControls.AbilityFrame[key] == Time.frameCount);
+        }
         public bool PausePressed { get { return pauseAction.WasPressedThisFrame() || TouchControls.PauseFrame == Time.frameCount; } }
         public bool RestartPressed { get { return !TextFieldFocused && restartAction.WasPressedThisFrame(); } }
         public bool PhotoModePressed { get { return !TextFieldFocused && photoAction.WasPressedThisFrame(); } }
         public bool SkipPressed { get { return skipAction.WasPressedThisFrame() || TouchControls.TapFrame == Time.frameCount; } }
+
+        /// <summary>What is printed on an ability's key: "Q", or the gamepad's own name for its button. Empty on phones.</summary>
+        public static string AbilityKeyName(int key)
+        {
+            if (key < 0 || key >= AbilityKeys || Application.isMobilePlatform) return "";
+            if (UsingGamepad && Gamepad.current != null) return NameOf(Gamepad.current, abilityPadNames[key]);
+            return Keyboard.current != null ? NameOf(Keyboard.current, abilityKeyNames[key]) : abilityKeyNames[key].ToUpperInvariant();
+        }
+
+        public static string DashKeyName
+        {
+            get { return UsingGamepad && Gamepad.current != null ? NameOf(Gamepad.current, "buttonSouth") : "SPACE"; }
+        }
+
+        // The short name if there is one ("RB"), in this keyboard layout's own letters.
+        static string NameOf(InputDevice device, string control)
+        {
+            InputControl c = device.TryGetChildControl(control);
+            if (c == null) return "";
+            return (string.IsNullOrEmpty(c.shortDisplayName) ? c.displayName : c.shortDisplayName).ToUpperInvariant();
+        }
+
+        void Update()
+        {
+            NoteDevice(moveAction);
+            NoteDevice(dashAction);
+            foreach (InputAction a in abilityActions) NoteDevice(a);
+        }
+
+        static void NoteDevice(InputAction action)
+        {
+            InputControl c = action != null ? action.activeControl : null;
+            if (c != null) UsingGamepad = c.device is Gamepad;
+        }
 
         void Awake()
         {
@@ -78,6 +128,13 @@ namespace StarlitTides
             dashAction = new InputAction("Dash", InputActionType.Button, "<Keyboard>/space");
             dashAction.AddBinding("<Gamepad>/buttonSouth");
 
+            for (int i = 0; i < AbilityKeys; i++)
+            {
+                abilityActions[i] = new InputAction("Ability " + (i + 1), InputActionType.Button, "<Keyboard>/" + abilityKeyNames[i]);
+                abilityActions[i].AddBinding("<Keyboard>/" + (i + 1));
+                abilityActions[i].AddBinding("<Gamepad>/" + abilityPadNames[i]);
+            }
+
             pauseAction = new InputAction("Pause", InputActionType.Button, "<Keyboard>/escape");
             pauseAction.AddBinding("<Gamepad>/start");
 
@@ -99,6 +156,7 @@ namespace StarlitTides
             if (moveAction == null) return;   // Awake destroyed a duplicate
             moveAction.Enable();
             dashAction.Enable();
+            foreach (InputAction a in abilityActions) a.Enable();
             pauseAction.Enable();
             restartAction.Enable();
             photoAction.Enable();
@@ -110,6 +168,7 @@ namespace StarlitTides
             if (moveAction == null) return;
             moveAction.Disable();
             dashAction.Disable();
+            foreach (InputAction a in abilityActions) a.Disable();
             pauseAction.Disable();
             restartAction.Disable();
             photoAction.Disable();
@@ -122,6 +181,7 @@ namespace StarlitTides
             {
                 moveAction.Dispose();
                 dashAction.Dispose();
+                foreach (InputAction a in abilityActions) a.Dispose();
                 pauseAction.Dispose();
                 restartAction.Dispose();
                 photoAction.Dispose();

@@ -24,6 +24,7 @@ There are also Android and iPhone versions of the game (landscape, with touch co
 | Steer | WASD / arrow keys | Left stick / d-pad |
 | Speed up / slow down | W / S (up / down arrows) | Left stick |
 | Dash (left, right or forward) | Space | A / Cross |
+| Cast an active ability | Q, E, F, C, V (or 1 to 5) | X, B, RB, LB, RT / Square, Circle, R1, L1, R2 |
 | Pause / back | Esc | Start |
 | Retry after game over | R | Y / Triangle |
 | Photo mode | P | Select |
@@ -33,7 +34,7 @@ There are also Android and iPhone versions of the game (landscape, with touch co
 
 The dash makes you briefly untouchable but takes 3.5 seconds to recharge. Menus work with the mouse, keyboard or a gamepad. *Auto-accelerate* in Settings keeps the boat at full speed, so you only steer, brake and dash.
 
-On a phone, drag anywhere on the left half of the screen to steer (or switch to arrow buttons in Settings). On the right, tap DASH, or hold SLOW to ease off. Pause is at the top right. Auto-accelerate is on by default there.
+On a phone, drag anywhere on the left half of the screen to steer (or switch to arrow buttons in Settings). On the right, tap DASH, hold SLOW to ease off, or tap an active ability's picture to cast it. Pause is at the top right. Auto-accelerate is on by default there.
 
 ## The voyage
 
@@ -66,7 +67,7 @@ The animals are modelled on real ones, at roughly real size, and attack hit-and-
 **Gameplay**
 - Light meter, orbs, obstacles and a camera with impulse shake
 - Hit-and-run creature attacks based on real behaviour, each telegraphed and limited to 1-4 attempts, with attack tokens so a crowd stays readable
-- Orbs give XP: every level-up freezes the sea and offers three cards in five rarities: 12 light abilities (flares, orbiting wisps, paper cranes, a blooming lotus, a whale's song and more), 15 blessings, risky bargains, and an evolution for every maxed ability
+- Orbs give XP: every level-up freezes the sea and offers three cards in five rarities: 12 light abilities, 5 cast with a key and 7 that work by themselves (flares, orbiting wisps, paper cranes, a blooming lotus, a whale's song and more), 15 blessings, risky bargains, and an evolution for every maxed ability
 - An obstacle course that changes every run: rocks, reefs, ice and wrecks laid out as formations to read ahead, plus one themed set piece in each zone
 - Combos, a golden shooting star that triggers *Starburst*, near-miss slow motion, and weather that changes over a run
 - A glowing whale event, a living village with hidden orbs, and a photo mode with filters

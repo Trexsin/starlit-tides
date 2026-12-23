@@ -1,6 +1,7 @@
 // Cards: what a level-up can give you.
 //
-//   Ability   a light ability with up to 5 ranks, fired by itself (AbilitySystem)
+//   Ability   a light ability with up to 5 ranks (AbilitySystem). An active one waits
+//             for its key; a passive one works by itself. The card says which
 //   Blessing  a lasting upgrade with up to 3 ranks (each rank adds to it)
 //   Bargain   a strong upside with a real downside; one rank
 //   Gift      the fallback once everything else is maxed: a one-off refill
@@ -93,6 +94,8 @@ namespace StarlitTides
         public int maxRank = 3;
         /// <summary>Takes no blessing slot (Heart of the Sea).</summary>
         public bool noSlot;
+        /// <summary>Abilities: cast with a key. The others are passive and work by themselves.</summary>
+        public bool active;
         /// <summary>One or two letters drawn in the card's emblem.</summary>
         public string glyph;
         public Color color;
@@ -106,6 +109,9 @@ namespace StarlitTides
         public string requiresAbility;
         /// <summary>...and the blessing that must be held.</summary>
         public string requiresBlessing;
+
+        /// <summary>An active ability, or the evolution of one.</summary>
+        public bool IsActive { get { return kind == CardKind.Evolution ? Cards.Find(requiresAbility).active : active; } }
 
         public Color RarityColor { get { return Rarities.Color(rarity); } }
     }
@@ -148,38 +154,38 @@ namespace StarlitTides
             },
             new Card
             {
-                id = "paper_cranes", name = "Paper Cranes", kind = CardKind.Ability, rarity = Rarity.Uncommon, maxRank = 5, glyph = "PC", color = C(1f, 0.95f, 0.85f),
+                id = "paper_cranes", name = "Paper Cranes", kind = CardKind.Ability, rarity = Rarity.Common, maxRank = 5, glyph = "PC", color = C(1f, 0.95f, 0.85f),
                 describe = r => "Every " + Sec(At(r, 20f, 19f, 18f, 17f, 16f)) + " the boat folds " + new[] { "a paper crane", "a paper crane", "2 paper cranes", "2 paper cranes", "3 paper cranes" }[r - 1] + (r >= 3 ? ". Each picks its own hunter and stuns it for " : " that flies to the nearest hunter and stuns it for ") + Sec(At(r, 0.6f, 0.65f, 0.7f, 0.8f, 0.9f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "lantern_flare", name = "Lantern Flare", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "FL", color = C(1f, 0.75f, 0.35f),
-                describe = r => "When hunters close in, your lantern flares " + (r >= 4 ? "three times" : "twice") + ", stunning everything within " + At(r, 7.5f, 8f, 8.5f, 9.25f, 10f) + " m for " + Sec(At(r, 1.1f, 1.2f, 1.3f, 1.45f, 1.6f)) + ". Every " + Sec(At(r, 28f, 26f, 24f, 22f, 20f)) + ".",
+                id = "lantern_flare", name = "Lantern Flare", kind = CardKind.Ability, rarity = Rarity.Uncommon, active = true, maxRank = 5, glyph = "FL", color = C(1f, 0.75f, 0.35f),
+                describe = r => "Your lantern flares " + (r >= 5 ? "three times" : "twice") + ", stunning everything within " + At(r, 7.5f, 8f, 8.5f, 9.25f, 10f) + " m for " + Sec(At(r, 1.1f, 1.2f, 1.3f, 1.45f, 1.6f)) + ". Every " + Sec(At(r, 28f, 26f, 24f, 22f, 20f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "moonbeam", name = "Moonbeam", kind = CardKind.Ability, rarity = Rarity.Legendary, maxRank = 5, glyph = "MB", color = C(0.75f, 0.85f, 1f),
-                describe = r => "A column of moonlight sweeps the sea ahead" + (r >= 3 ? " and back again" : "") + ", stunning everything it crosses for " + Sec(At(r, 1.1f, 1.2f, 1.3f, 1.45f, 1.6f)) + ". Every " + Sec(At(r, 35f, 33f, 31f, 29f, 27f)) + ".",
+                id = "moonbeam", name = "Moonbeam", kind = CardKind.Ability, rarity = Rarity.Rare, active = true, maxRank = 5, glyph = "MB", color = C(0.75f, 0.85f, 1f),
+                describe = r => "A column of moonlight sweeps the sea ahead" + (r >= 3 ? " and back again" : "") + ", stunning everything it crosses for " + Sec(At(r, 1.1f, 1.2f, 1.3f, 1.45f, 1.6f)) + ". Every " + Sec(At(r, 33f, 31f, 29f, 27f, 25f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "bubble_shield", name = "Bubble Shield", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "BS", color = C(0.45f, 0.75f, 1f),
+                id = "bubble_shield", name = "Bubble Shield", kind = CardKind.Ability, rarity = Rarity.Legendary, maxRank = 5, glyph = "BS", color = C(0.45f, 0.75f, 1f),
                 describe = r => "A bubble blocks the next hit, then grows back in " + Sec(At(r, 40f, 36f, 32f, 28f, 24f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "siren_song", name = "Siren Song", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "SS", color = C(0.8f, 0.65f, 1f),
-                describe = r => "When hunters gather, a lullaby breaks off their attacks. For " + Sec(At(r, 5f, 5.5f, 6f, 6.5f, 7f)) + " nothing within 18 m can start another. Every " + Sec(At(r, 28f, 26f, 24f, 22f, 20f)) + ".",
+                id = "siren_song", name = "Siren Song", kind = CardKind.Ability, rarity = Rarity.Rare, active = true, maxRank = 5, glyph = "SS", color = C(0.8f, 0.65f, 1f),
+                describe = r => "A lullaby breaks off every attack around you. For " + Sec(At(r, 5f, 5.5f, 6f, 6.5f, 7f)) + " nothing within 18 m can start another. Every " + Sec(At(r, 25f, 23.5f, 22f, 20.5f, 19f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "lotus_bloom", name = "Lotus Bloom", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "LB", color = C(1f, 0.6f, 0.82f),
-                describe = r => "When a creature closes in, a lotus opens round the boat for " + Sec(At(r, 3f, 3.4f, 3.8f, 4.2f, 4.6f)) + ". It draws in orbs and stuns what swims in for " + Sec(At(r, 1f, 1.15f, 1.3f, 1.45f, 1.6f)) + ". Every " + Sec(At(r, 28f, 26.5f, 25f, 23.5f, 22f)) + ".",
+                id = "lotus_bloom", name = "Lotus Bloom", kind = CardKind.Ability, rarity = Rarity.Rare, active = true, maxRank = 5, glyph = "LB", color = C(1f, 0.6f, 0.82f),
+                describe = r => "A lotus opens round the boat for " + Sec(At(r, 3f, 3.4f, 3.8f, 4.2f, 4.6f)) + ". It draws in orbs and stuns what swims in for " + Sec(At(r, 1f, 1.15f, 1.3f, 1.45f, 1.6f)) + ". Every " + Sec(At(r, 25f, 23.5f, 22f, 20.5f, 19f)) + ".",
                 apply = r => { },
             },
             new Card
@@ -190,8 +196,8 @@ namespace StarlitTides
             },
             new Card
             {
-                id = "whale_song", name = "Whale Song", kind = CardKind.Ability, rarity = Rarity.Legendary, maxRank = 5, glyph = "WS", color = C(0.55f, 0.8f, 1f),
-                describe = r => "A spirit whale breaches beside you and stuns every creature within " + At(r, 18f, 19.5f, 21f, 22.5f, 24f) + " m for " + Sec(At(r, 2f, 2.2f, 2.4f, 2.6f, 2.8f)) + ". Every " + Sec(At(r, 36f, 34f, 32f, 30f, 28f)) + ".",
+                id = "whale_song", name = "Whale Song", kind = CardKind.Ability, rarity = Rarity.Legendary, active = true, maxRank = 5, glyph = "WS", color = C(0.55f, 0.8f, 1f),
+                describe = r => "A spirit whale breaches beside you and stuns every creature within " + At(r, 18f, 19.5f, 21f, 22.5f, 24f) + " m for " + Sec(At(r, 2f, 2.2f, 2.4f, 2.6f, 2.8f)) + ", and any that come near in the next " + Sec(At(r, 3f, 3.5f, 4f, 4.5f, 5f)) + ". Every " + Sec(At(r, 30f, 28.5f, 27f, 25.5f, 24f)) + ".",
                 apply = r => { },
             },
 
@@ -426,11 +432,23 @@ namespace StarlitTides
     {
         static readonly Dictionary<string, int> ranks = new Dictionary<string, int>();
         static readonly List<string> order = new List<string>();   // in the order they were first taken
+        static readonly Dictionary<string, int> keys = new Dictionary<string, int>();   // active abilities: which key casts each
         static int pity;   // offers in a row with nothing Rare or better
 
         public static event Action OnChanged;
 
         public static int Rank(Card card) { int r; return card != null && ranks.TryGetValue(card.id, out r) ? r : 0; }
+
+        /// <summary>The key (0 = the first) that casts an active ability, or the one it would get. An ability
+        /// keeps its key for as long as it is held; an evolution has its ability's. -1 for anything else.</summary>
+        public static int KeyOf(Card card)
+        {
+            if (card == null || !card.IsActive) return -1;
+            int key;
+            if (keys.TryGetValue(card.kind == CardKind.Evolution ? card.requiresAbility : card.id, out key)) return key;
+            for (key = 0; key < StarlitInput.AbilityKeys; key++) if (!keys.ContainsValue(key)) return key;
+            return -1;
+        }
 
         /// <summary>Held cards (blessings and bargains), in the order they were taken.</summary>
         public static IEnumerable<KeyValuePair<Card, int>> Held
@@ -482,6 +500,7 @@ namespace StarlitTides
         {
             ranks.Clear();
             order.Clear();
+            keys.Clear();
             pity = 0;
             if (OnChanged != null) OnChanged();
         }
@@ -494,6 +513,7 @@ namespace StarlitTides
                 int r = Rank(card);
                 if (r >= card.maxRank) return;
                 if (r == 0) order.Add(card.id);
+                if (r == 0 && card.active) keys[card.id] = KeyOf(card);
                 ranks[card.id] = r + 1;
                 Rebuild();
             }
@@ -508,6 +528,8 @@ namespace StarlitTides
             {
                 ranks.Remove(old.id);
                 order.Remove(old.id);
+                int key;
+                if (keys.TryGetValue(old.id, out key)) { keys.Remove(old.id); if (card.active) keys[card.id] = key; }   // the new one takes over its key
                 Card evolution = old.kind == CardKind.Ability ? Cards.EvolutionOf(old.id) : null;
                 if (evolution != null && ranks.ContainsKey(evolution.id)) { ranks.Remove(evolution.id); order.Remove(evolution.id); }
             }

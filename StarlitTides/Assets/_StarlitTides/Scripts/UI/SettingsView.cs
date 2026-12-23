@@ -146,11 +146,14 @@ namespace StarlitTides
             });
             Transform hint = transform.Find("Graphics Hint");
             if (hint != null) hint.GetComponent<TextMeshProUGUI>().text = PresetHint;
+            Transform controls = transform.Find("Hint");
+            if (controls != null) controls.GetComponent<TextMeshProUGUI>().text = ControlsHint;
             // The line under the options shrinks to fit instead of running out of the column.
             if (resolutionDetail != null) { resolutionDetail.enableAutoSizing = true; resolutionDetail.fontSizeMin = 13f; resolutionDetail.fontSizeMax = resolutionDetail.fontSize; }
             if (phone) PhoneLayout();
         }
 
+        public const string ControlsHint = "WASD / arrows steer, Space dash, Q E F C V abilities\nEsc pause, P photo mode. Gamepad supported";
         public const string PresetHint = "A preset sets every option here. Change one yourself and it becomes Custom.";
 
         Toggle CloneToggle(Toggle source, string text)

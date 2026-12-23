@@ -1,10 +1,11 @@
 // Abilities.New: the six abilities that do something other than a plain stun
-// around the boat. Like the others they fire by themselves, have 5 ranks
-// (Cards.cs describes them) and evolve at rank 5 with their partner blessing.
+// around the boat. Like the others they have 5 ranks (Cards.cs describes them)
+// and evolve at rank 5 with their partner blessing. Siren Song, Lotus Bloom and
+// Whale Song are active (cast with a key); the rest work by themselves.
 //
 //   Firefly Lure  (Common)     a firefly fetches an orb you would miss, for half its light
 //                 -> Firefly Crown     two at a time, twice as often, from further away, full light
-//   Paper Cranes  (Uncommon)   homing paper cranes, one to a hunter
+//   Paper Cranes  (Common)     homing paper cranes, one to a hunter
 //                 -> Thousand Cranes   twice as often, and a flock of five on every dash
 //   Siren Song    (Rare)       a lullaby: nothing in earshot starts an attack while it lasts
 //                 -> Leviathan Lullaby the sea falls asleep: a wide stun and a longer, wider lull
@@ -12,7 +13,7 @@
 //                 -> Maelstrom         twice as wide, open for longer
 //   Breakwater    (Rare)       a rock that hits the boat bursts into orbs instead
 //                 -> Icebreaker        twice as often, the chunks stun, and a dash smashes rocks for free
-//   Whale Song    (Legendary)  a spirit whale breaches beside you and stuns everything near
+//   Whale Song    (Legendary)  a spirit whale breaches beside you and stuns everything near, then what comes near
 //                 -> Sky Whale         sooner, and the whale swims into the sky and drops stars on the next attackers
 
 using System.Collections.Generic;
@@ -355,9 +356,9 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Siren Song
-    // When creatures gather to attack, a lullaby rolls out over the water in
-    // soft lilac rings. For as long as it's sung, nothing that hears it starts an attack. Every creature it reaches forgets to attack for a while
-    // (AttackDirector.Lull); one already striking is shaken out of it.
+    // Active. A lullaby rolls out over the water in soft lilac motes. For as long as it's
+    // sung, nothing that hears it starts an attack (AttackDirector.Lull); a creature
+    // already striking is shaken out of it.
     public class SirenSong : Ability
     {
         public SirenSong(AbilitySystem s) : base(s) { }
@@ -370,12 +371,14 @@ namespace StarlitTides
 
         float Radius { get { return Evolved ? 24f : 18f; } }
 
+        public override bool WouldCatch(Vector3 b) { return HuntersWithin(b, Radius, 2); }
+
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(28f, 26f, 24f, 22f, 20f);
+            cooldown = R(25f, 23.5f, 22f, 20.5f, 19f);
             if (playing) wait -= dt * Haste;
             Vector3 b = boat.transform.position;
-            if (playing && WorthFiring(b, Radius, 2)) Sing(b);
+            if (playing && Called()) Sing(b);
             if (songLeft > 0f && playing)
             {
                 songLeft -= dt;
@@ -431,7 +434,7 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Lotus Bloom
-    // When something closes in, a lotus of light opens round the boat and rides
+    // Active. A lotus of light opens round the boat and rides
     // along with it. For as long as it's open, whatever swims into the petals is
     // stunned (once per bloom) and loose orbs drift in to the lantern.
     // Maelstrom: a second, wider crown of petals spins round the first.
@@ -460,10 +463,10 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(28f, 26.5f, 25f, 23.5f, 22f);
+            cooldown = R(25f, 23.5f, 22f, 20.5f, 19f);
             Vector3 b = boat.transform.position;
             if (playing) wait -= dt * Haste;
-            if (playing && age < 0f && wait <= 0f && Closing(b)) Open(b);
+            if (playing && age < 0f && Called()) Open(b);
             if (age < 0f) return;
 
             if (playing)
@@ -485,8 +488,8 @@ namespace StarlitTides
             Place(b);
         }
 
-        // It waits until a creature is nearly on you: opened any earlier, it would fold before the attack lands.
-        bool Closing(Vector3 b)
+        // A creature is nearly on you: opened any earlier, it would fold before the attack lands.
+        public override bool WouldCatch(Vector3 b)
         {
             int attacking;
             if (AbilitySystem.CountHostile(b, 6f, out attacking) > 0) return true;
@@ -573,8 +576,8 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Whale Song
-    // A whale made of starlight rises beside the boat, breaches, and the wave of
-    // light from its song stuns every creature near. Sky Whale: it keeps rising
+    // Active. A whale made of starlight rises beside the boat, breaches, and the wave of
+    // light from its song stuns every creature near, and for a few seconds any that come near. Sky Whale: it keeps rising
     // into the sky, and for a while after its song a star falls from it on each
     // creature that comes back to attack (five in all).
     public class WhaleSong : Ability
@@ -583,8 +586,12 @@ namespace StarlitTides
         public override string Id { get { return "whale_song"; } }
 
         static readonly Color Spirit = new Color(0.9f, 1.5f, 2.6f);
-        const float Duration = 1.8f, StarSeconds = 15f;
+        const float Duration = 1.8f, SingAt = 0.25f, StarSeconds = 15f;   // it sings under half a second after the key
         float Radius { get { return R(18f, 19.5f, 21f, 22.5f, 24f); } }
+
+        public override bool WouldCatch(Vector3 b) { return HuntersWithin(b, Radius, 2); }
+
+        float StunFor { get { return R(2f, 2.2f, 2.4f, 2.6f, 2.8f); } }
         int starsLeft;
         float starsUntil, nextStar;
         GameObject whale;
@@ -592,15 +599,22 @@ namespace StarlitTides
         Light light;
         float t = -1f, side = 1f;
         bool sang, splashed;
+        float songLeft;   // the song still hangs over the water
+        readonly HashSet<Obstacle> sung = new HashSet<Obstacle>();
         readonly List<Obstacle> near = new List<Obstacle>();
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(36f, 34f, 32f, 30f, 28f) * (Evolved ? 0.75f : 1f);
+            cooldown = R(30f, 28.5f, 27f, 25.5f, 24f) * (Evolved ? 0.75f : 1f);
             Vector3 b = boat.transform.position;
             if (playing && t < 0f) wait -= dt * Haste;
             if (playing) DropStars(b);
-            if (playing && t < 0f && WorthFiring(b, Radius, 3)) Begin(b);
+            if (playing && songLeft > 0f)
+            {
+                songLeft -= dt;
+                AbilitySystem.StunAround(b, Radius, StunFor, sung);   // each creature once
+            }
+            if (playing && t < 0f && Called()) Begin(b);
             if (t < 0f) return;
             if (playing) t += dt / Duration;
             float k = Mathf.Clamp01(t);
@@ -618,7 +632,7 @@ namespace StarlitTides
             mat.SetFloat(AbilitySystem.FadeId, fade);
             light.intensity = 4f * fade;
 
-            if (!sang && k >= 0.42f)
+            if (!sang && k >= SingAt)
             {
                 sang = true;
                 Sing(b);
@@ -659,7 +673,9 @@ namespace StarlitTides
 
         void Sing(Vector3 b)
         {
-            AbilitySystem.StunAround(b, Radius, R(2f, 2.2f, 2.4f, 2.6f, 2.8f));
+            sung.Clear();
+            songLeft = R(3f, 3.5f, 4f, 4.5f, 5f);
+            AbilitySystem.StunAround(b, Radius, StunFor, sung);
             AbilitySystem.Ripple(b, 10f, 1.2f, 1.4f);
             Color c = Spirit;
             AbilityFx.Flare(whale.transform.position, 12f, c, 0.5f);
@@ -686,7 +702,7 @@ namespace StarlitTides
             nextStar = Time.time + 0.35f;
         }
 
-        protected override void OnLost() { starsLeft = 0; }
+        protected override void OnLost() { starsLeft = 0; songLeft = 0f; }
 
         public override void Hide()
         {

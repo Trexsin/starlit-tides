@@ -437,6 +437,7 @@ namespace StarlitTides
             {
                 new[] { "Steer", "W", "A", "S", "D", "or", "ARROWS" },
                 new[] { "Dash", "SPACE" },
+                new[] { "Active abilities", "Q", "E", "F", "C", "V" },
                 new[] { "Pause", "ESC" },
                 new[] { "Choose a card", "1", "2", "3", "or", "CLICK" },
                 new[] { "Photo mode", "P" },
@@ -447,6 +448,7 @@ namespace StarlitTides
             {
                 new[] { "Steer", "LEFT STICK", "or", "D-PAD" },
                 new[] { "Dash", "A" },
+                new[] { "Active abilities", "X", "B", "RB", "LB", "RT" },
                 new[] { "Pause", "START" },
                 new[] { "Choose a card", "D-PAD", "+", "A" },
                 new[] { "Photo mode", "SELECT" },
@@ -457,6 +459,7 @@ namespace StarlitTides
             {
                 new[] { "Steer", "DRAG ON THE LEFT" },
                 new[] { "Dash", "BIG BUTTON" },
+                new[] { "Active abilities", "PICTURE BUTTONS" },
                 new[] { "Slow down", "SMALL BUTTON" },
                 new[] { "Pause", "TOP RIGHT" },
                 new[] { "Choose a card", "TAP IT" },
@@ -471,7 +474,7 @@ namespace StarlitTides
             UiKit.Image("Back", note, UiKit.Rounded, UiKit.Alpha(Cyan, 0.05f), C, Vector2.zero, new Vector2(1240, 58), true, 2f);
             UiKit.Image("Edge", note, UiKit.OutlineThin, UiKit.Alpha(Cyan, 0.25f), C, Vector2.zero, new Vector2(1240, 58), true, 1.2f);
             UiKit.Image("Icon", note, UiKit.Sparkle, Cyan, C, new Vector2(-580, 0), new Vector2(26, 26));
-            UiKit.Text("Text", note, "Your abilities fire on their own. All you ever do is " + Kb("steer") + " and " + Kb("dash") + ".",
+            UiKit.Text("Text", note, Kb("ACTIVE") + " abilities wait for you to cast them. " + Kb("PASSIVE") + " ones work by themselves. Every ability card says which it is.",
                        false, 20, Ink, TextAlignmentOptions.Left, C, new Vector2(40, 0), new Vector2(1120, 50));
         }
 
@@ -484,8 +487,8 @@ namespace StarlitTides
             UiKit.Image("Rule", panel, UiKit.FadeSide, UiKit.Alpha(Gold, 0.2f), C, new Vector2(0, 170), new Vector2(660, 2));
             for (int r = 0; r < rows.Length; r++)
             {
-                float y = 128f - r * 50f;
-                if (r % 2 == 0) UiKit.Image("Stripe", panel, UiKit.RoundedSmall, new Color(1f, 1f, 1f, 0.025f), C, new Vector2(0, y), new Vector2(690, 46), true);
+                float y = 136f - r * 47f;
+                if (r % 2 == 0) UiKit.Image("Stripe", panel, UiKit.RoundedSmall, new Color(1f, 1f, 1f, 0.025f), C, new Vector2(0, y), new Vector2(690, 44), true);
                 UiKit.Text("Action", panel, rows[r][0], false, 20, Ink, TextAlignmentOptions.Left, C, new Vector2(-180, y), new Vector2(310, 40));
                 float x = 0f;
                 for (int i = 1; i < rows[r].Length; i++)
@@ -579,8 +582,8 @@ namespace StarlitTides
             }
 
             // Three example cards, one of each kind.
-            MiniCard(root, new Vector2(-620, 0), "lantern_flare", "ABILITY", "Lantern Flare", Rarity.Rare,
-                     "Fires by itself and stuns creatures close to the boat.");
+            MiniCard(root, new Vector2(-620, 0), "lantern_flare", "ABILITY", "Lantern Flare", Rarity.Uncommon,
+                     "Active: cast it with a key to stun creatures close to the boat.");
             MiniCard(root, new Vector2(-340, 0), "night_eyes", "BLESSING", "Night Eyes", Rarity.Common,
                      "A lasting boost. This one gives longer warnings.");
             MiniCard(root, new Vector2(-60, 0), "blood_moon", "BARGAIN", "Blood Moon", Rarity.Legendary,

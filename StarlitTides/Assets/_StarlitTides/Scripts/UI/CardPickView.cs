@@ -1,7 +1,8 @@
 // CardPickView: the level-up screen. Three cards, pick one.
 //
 // Each card is a small tarot-like plate: a painting of what it does at the
-// top (UiKit.CardArt), its kind on a badge, its rank as gems on the edge of
+// top (UiKit.CardArt), its kind on a badge (and, for an ability, a second one:
+// gold ACTIVE with the key that casts it, or a quiet PASSIVE), its rank as gems on the edge of
 // the picture, the name, an ornament, and what it does. The frame says how
 // rare (and how strong) the card is, in five ways at once, so it reads even
 // without colour:
@@ -59,7 +60,9 @@ namespace StarlitTides
 
         class Slot
         {
-            public RectTransform root, art, pipRow, badge;
+            public RectTransform root, art, pipRow, badge, use;
+            public Image useBack;
+            public TextMeshProUGUI useText;
             public CanvasGroup group;
             public Button button;
             public CardSlotView view;
@@ -452,6 +455,20 @@ namespace StarlitTides
             s.badge.sizeDelta = new Vector2(s.tag.GetPreferredValues(tag).x + 30f, 28f);
             s.badgeBack.color = new Color(0.02f, 0.03f, 0.08f, 0.78f);
 
+            // Active or passive (abilities and their evolutions).
+            bool castable = card.kind == CardKind.Ability || card.kind == CardKind.Evolution;
+            s.use.gameObject.SetActive(castable);
+            if (castable)
+            {
+                // A card that has to replace another gets its key when you choose which.
+                string key = card.IsActive && !isIncoming && RunCards.NeedsReplace(card, pickLevel) == null ? StarlitInput.AbilityKeyName(RunCards.KeyOf(card)) : "";
+                string use = !card.IsActive ? "PASSIVE" : key.Length > 0 ? "ACTIVE  [" + key + "]" : "ACTIVE";
+                s.useText.text = use;
+                s.useText.color = card.IsActive ? UiKit.Night : UiKit.Ink;
+                s.useBack.color = card.IsActive ? UiKit.Gold : new Color(0.02f, 0.03f, 0.08f, 0.78f);
+                s.use.sizeDelta = new Vector2(s.useText.GetPreferredValues(use).x + 26f, 28f);
+            }
+
             // Rank gems: lit for ranks held, the new one bright, the rest dark.
             bool showPips = card.kind == CardKind.Blessing || card.kind == CardKind.Ability;
             s.pipRow.gameObject.SetActive(showPips);
@@ -715,6 +732,18 @@ namespace StarlitTides
             s.tag = UiKit.Text("Tag", s.badge, "", false, 14, Color.white, TextAlignmentOptions.Center, centre, new Vector2(0, 0), new Vector2(200, 28), 4f);
             s.tag.fontStyle = FontStyles.Bold;
             Stretchy(s.tag.rectTransform);
+
+            // Active / passive, top-right of the picture.
+            s.use = Rect("Use", r, new Vector2(1f, 1f), Vector2.zero, new Vector2(100, 28));
+            s.use.pivot = new Vector2(1f, 1f);
+            s.use.anchoredPosition = new Vector2(-Inset - 12, -Inset - 12);
+            s.useBack = UiKit.Image("Back", s.use, UiKit.Pill, UiKit.Gold, centre, Vector2.zero, Vector2.zero, true, 1.15f);
+            Stretchy(s.useBack.rectTransform);
+            Image useEdge = UiKit.Image("Edge", s.use, UiKit.OutlineThin, new Color(1f, 1f, 1f, 0.18f), centre, Vector2.zero, Vector2.zero, true, 0.7f);
+            Stretchy(useEdge.rectTransform);
+            s.useText = UiKit.Text("Text", s.use, "", false, 14, Color.white, TextAlignmentOptions.Center, centre, Vector2.zero, new Vector2(200, 28), 3f);
+            s.useText.fontStyle = FontStyles.Bold;
+            Stretchy(s.useText.rectTransform);
 
             // Rank gems on the lower edge of the picture.
             s.pipRow = Rect("Ranks", r, top, new Vector2(0, -Inset - ArtH), new Vector2(120, 24));

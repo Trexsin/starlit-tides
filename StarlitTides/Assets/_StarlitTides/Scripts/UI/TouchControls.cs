@@ -9,7 +9,9 @@
 //                  auto-accelerate off it becomes a round stick (up / down = faster / slower).
 //                  Or ARROW BUTTONS (Settings): left / right, anywhere on the half counts as
 //                  the nearer one.
-//   Right half     DASH: the big button (with its recharge ring); any other tap on this half
+//   Right half     Active abilities: a button each above DASH, with the card's picture and its
+//                  recharge; it turns gold when casting now would catch a hunter.
+//                  DASH: the big button (with its recharge ring); any other tap on this half
 //                  dashes too. SLOW: hold the smaller button beside it to ease off. With arrow
 //                  buttons and auto-accelerate off, a FAST button sits above it.
 //   Top right      pause.
@@ -40,6 +42,8 @@ namespace StarlitTides
         public static Vector2 Move;
         /// <summary>Time.frameCount of the last dash tap / pause tap / any tap.</summary>
         public static int DashFrame = -1, PauseFrame = -1, TapFrame = -1;
+        /// <summary>The same for each active ability's button (RunCards.KeyOf).</summary>
+        public static readonly int[] AbilityFrame = { -1, -1, -1, -1, -1 };
 
         // Canvas units (1080 tall): on an iPhone 16 Pro Max one unit is about 0.4 pt.
         const float Range = 120f;          // thumb travel for a full turn
@@ -55,13 +59,22 @@ namespace StarlitTides
             public Image disc, ring;
             public bool held;
             public float glow;
+            public Card card;        // ability buttons
+            public RawImage art;
+            public Image sweep;
         }
+
+        // Ability buttons, from the bottom-right corner: over DASH and the inner buttons.
+        static readonly Vector2[] AbilityAt = { new Vector2(-150f, 430f), new Vector2(-318f, 430f), new Vector2(-486f, 475f), new Vector2(-150f, 598f), new Vector2(-318f, 598f) };
+        const float AbilitySize = 130f;
 
         Canvas canvas;
         CanvasGroup group;
         RectTransform canvasRect, steer, steerKnob, pauseButton;
         Image steerTrack, steerRound, knobDisc, dashSweep;
         Pad dash, slow, fast, left, right;
+        readonly Pad[] abilities = new Pad[StarlitInput.AbilityKeys];
+        bool cardsDirty = true;
         TextMeshProUGUI[] hintLabels;
         float hintTime;
         bool pendingPause, arrows, throttle, hints;
@@ -76,11 +89,19 @@ namespace StarlitTides
             Instance = this;
         }
 
-        void OnEnable() { EnhancedTouchSupport.Enable(); }
+        void OnEnable()
+        {
+            EnhancedTouchSupport.Enable();
+            RunCards.OnChanged += MarkDirty;
+            cardsDirty = true;
+        }
+
+        void MarkDirty() { cardsDirty = true; }
 
         void OnDisable()
         {
             EnhancedTouchSupport.Disable();
+            RunCards.OnChanged -= MarkDirty;
             Release();
         }
 
@@ -120,6 +141,7 @@ namespace StarlitTides
             if (steerTrack.gameObject.activeSelf == throttle) steerTrack.gameObject.SetActive(!throttle);
             if (steerRound.gameObject.activeSelf != throttle) steerRound.gameObject.SetActive(throttle);
 
+            if (cardsDirty) RefreshAbilities();
             ReadTouches();
             Animate();
         }
@@ -127,6 +149,7 @@ namespace StarlitTides
         void ReadTouches()
         {
             left.held = right.held = slow.held = fast.held = dash.held = false;
+            foreach (Pad p in abilities) p.held = false;
             bool steering = false;
             Vector2 steerMove = Vector2.zero;
             float divide = (left.rect.localPosition.x + right.rect.localPosition.x) * 0.5f;
@@ -157,6 +180,13 @@ namespace StarlitTides
                 if (t.ended) continue;
                 if (Near(slow, p)) { slow.held = true; continue; }
                 if (arrows && throttle && Near(fast, p)) { fast.held = true; continue; }
+                int cast = System.Array.FindIndex(abilities, a => Near(a, p));
+                if (cast >= 0)
+                {
+                    abilities[cast].held = true;
+                    if (t.began) { AbilityFrame[cast] = Time.frameCount; Haptics.Play(Haptics.Kind.Light); }
+                    continue;
+                }
                 if (Near(dash, p)) dash.held = true;
                 if (t.began) { DashFrame = Time.frameCount; dashFlash = 1f; }
             }
@@ -214,6 +244,21 @@ namespace StarlitTides
                 Light(p, p.glow, false);
             }
 
+            AbilitySystem system = AbilitySystem.Instance;
+            foreach (Pad p in abilities)
+            {
+                if (p.card == null || system == null) continue;
+                float left01 = 1f - system.Cooldown01(p.card.id);
+                bool charged = left01 <= 0.001f;
+                p.glow = Mathf.MoveTowards(p.glow, p.held ? 1f : 0f, dt * 12f);
+                Light(p, p.glow, charged && system.WouldCatch(p.card.id));
+                p.sweep.fillAmount = left01;
+                p.art.color = charged ? Color.white : new Color(0.6f, 0.65f, 0.78f);
+                float early = 1f - system.SinceDenied(p.card.id) / 0.3f;
+                if (early > 0f) p.rect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.unscaledTime * 70f) * 8f * early);
+                else p.rect.localRotation = Quaternion.identity;
+            }
+
             // Dash: a recharge sweep, a pulse the moment it is ready, a flash when used.
             BoatController boat = BoatController.Instance;
             float charge = boat != null ? boat.DashCooldown01 : 1f;
@@ -235,6 +280,21 @@ namespace StarlitTides
                 float h = 0.8f * Mathf.Clamp01((14f - hintTime) / 2f);
                 foreach (TextMeshProUGUI t in hintLabels) t.alpha = h;
             }
+        }
+
+        // One button for each active ability held, in the place of its key.
+        void RefreshAbilities()
+        {
+            cardsDirty = false;
+            foreach (Pad p in abilities) p.card = null;
+            foreach (Card c in RunCards.HeldIn(CardKind.Ability))
+            {
+                int key = RunCards.KeyOf(c);
+                if (key < 0) continue;
+                abilities[key].card = c;
+                abilities[key].art.texture = UiKit.CardArt(c);
+            }
+            foreach (Pad p in abilities) p.rect.gameObject.SetActive(p.card != null);
         }
 
         static void Light(Pad p, float glow, bool gold)
@@ -321,6 +381,22 @@ namespace StarlitTides
             Chevron(slow.rect, new Vector2(0f, -9f), 30f, -90f, UiKit.Alpha(UiKit.Ink, 0.85f));
             fast = MakePad("Fast", bottomRight, new Vector2(-445f, 300f), 150f);
             Chevron(fast.rect, Vector2.zero, 30f, 90f, UiKit.Alpha(UiKit.Ink, 0.85f));
+
+            for (int i = 0; i < abilities.Length; i++)
+            {
+                Pad p = abilities[i] = MakePad("Ability " + (i + 1), bottomRight, AbilityAt[i], AbilitySize);
+                float inner = AbilitySize - 10f;
+                RectTransform mask = UiKit.Mask("Picture", p.rect, UiKit.Circle, mid, Vector2.zero, new Vector2(inner, inner));
+                p.art = UiKit.Raw("Art", mask, null, mid, Vector2.zero, new Vector2(inner, inner));
+                p.art.uvRect = UiKit.IconCrop;
+                p.sweep = UiKit.Image("Recharge", mask, UiKit.Circle, new Color(0.01f, 0.015f, 0.05f, 0.72f), mid, Vector2.zero, new Vector2(inner, inner));
+                p.sweep.type = Image.Type.Filled;
+                p.sweep.fillMethod = Image.FillMethod.Radial360;
+                p.sweep.fillOrigin = (int)Image.Origin360.Top;
+                p.sweep.fillClockwise = false;
+                p.ring.transform.SetAsLastSibling();
+                p.rect.gameObject.SetActive(false);
+            }
 
             // Labels for the first few runs.
             int runs = PlayerPrefs.GetInt("ST_TouchHintRuns", 0);

@@ -1,21 +1,26 @@
 // AbilitySystem: runs the boat's abilities.
 //
-// Abilities are cards (Cards.cs) with up to 5 ranks. They fire by themselves,
-// so the controls stay "steer and dash": each one waits until it's ready and
-// there is something worth hitting, then fires. All of them work with light:
+// Abilities are cards (Cards.cs) with up to 5 ranks. The active ones are the big
+// moments, where when you use them matters: they wait for their key (StarlitInput,
+// RunCards.KeyOf). The passive ones work by themselves: they are always on, guard
+// you when you're hit, or fire when there is something worth hitting. All work with light:
 // they stun creatures (Obstacle.Stun), which stops an attack mid-strike and
 // leaves orbs (light and XP) behind. A stun costs a hunter one attempt; one
 // with attempts left recovers, stays wary of light for a few seconds and comes
 // back, so abilities buy breathing room and dodging still ends a hunt.
 // Cooldowns are long on purpose: they are a safety net, not a shield.
 //
+//   Active
 //   Lantern Flare  a burst of light from the boat stuns everything close by
-//   Wisp Orbit     little wisps of light circle the boat and stun what they touch
 //   Moonbeam       a column of moonlight sweeps across the sea ahead of you
+//   Siren Song, Lotus Bloom, Whale Song (Abilities.New.cs)
+//   Passive
+//   Wisp Orbit     little wisps of light circle the boat and stun what they touch
 //   Starcall       a falling star strikes the nearest hunting creature
 //   Glow Trail     dashing leaves glowing plankton that stuns whatever follows
 //   Bubble Shield  a bubble around the boat that blocks one hit, then regrows
 //   Breakwater     a rock that hits the boat bursts into orbs instead
+//   Firefly Lure, Paper Cranes (Abilities.New.cs)
 //
 // The light itself is drawn with StarlitTides/AbilityGlow (Resources), on
 // spheres and an open cylinder generated here; the flashes, shockwaves,
@@ -38,6 +43,8 @@ namespace StarlitTides
         public static float OrbPull;
         /// <summary>A held ability finished recharging (its card id).</summary>
         public static event System.Action<string> OnAbilityReady;
+        /// <summary>An active ability's key was pressed before it had recharged (its card id).</summary>
+        public static event System.Action<string> OnAbilityDenied;
         readonly Dictionary<Ability, float> lastReady = new Dictionary<Ability, float>();
 
         readonly List<Ability> abilities = new List<Ability>();
@@ -122,6 +129,7 @@ namespace StarlitTides
             bool live = game != null && (game.State == GameState.Playing || game.State == GameState.LevelUp || game.State == GameState.Paused);
             bool playing = game != null && game.State == GameState.Playing;
             BoatController boat = BoatController.Instance;
+            if (playing && boat != null) ReadKeys();
             foreach (Ability a in abilities)
             {
                 if (a.Rank <= 0 || !live || boat == null) { a.Hide(); continue; }
@@ -145,6 +153,17 @@ namespace StarlitTides
                 if (!lastReady.TryGetValue(a, out before)) before = ready;
                 if (playing && ready >= 0.999f && before < 0.95f && Time.time - a.LastFired > 2f && OnAbilityReady != null) OnAbilityReady(a.Id);
                 lastReady[a] = ready;
+            }
+        }
+
+        void ReadKeys()
+        {
+            StarlitInput input = StarlitInput.Instance;
+            if (input == null) return;
+            foreach (Ability a in abilities)
+            {
+                if (a.Rank <= 0 || !input.AbilityPressed(RunCards.KeyOf(Cards.Find(a.Id)))) continue;
+                if (!a.Press() && OnAbilityDenied != null) OnAbilityDenied(a.Id);
             }
         }
 
@@ -224,6 +243,15 @@ namespace StarlitTides
 
         public float Cooldown01(string id) { Ability a; return byId.TryGetValue(id, out a) ? a.Ready01 : 1f; }
         public float SinceFired(string id) { Ability a; return byId.TryGetValue(id, out a) ? Time.time - a.LastFired : 99f; }
+
+        public float SinceDenied(string id) { Ability a; return byId.TryGetValue(id, out a) ? Time.time - a.LastDenied : 99f; }
+        /// <summary>Casting this active ability now would catch a hunter.</summary>
+        public bool WouldCatch(string id)
+        {
+            Ability a;
+            BoatController boat = BoatController.Instance;
+            return boat != null && byId.TryGetValue(id, out a) && a.WouldCatch(boat.transform.position);
+        }
 
         // ------------------------------------------------------------------ helpers for abilities
 
