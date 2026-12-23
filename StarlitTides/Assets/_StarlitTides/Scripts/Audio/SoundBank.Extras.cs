@@ -117,7 +117,7 @@ namespace StarlitTides
                 Inst.Modal(m, 0, 69, 0.5f, new Bus(0.8f, 0f, 0.3f), BellR, BellA, new[] { 0.6f, 0.3f, 0.15f, 0.07f }, 1f);
                 Inst.Drum(m, 0, 0.5f, new Bus(0.8f, 0f, 0.05f), 60f, 50f, 0.02f, 0.12f, 800f, 0.01f, 0.1f, 0.4f);
                 NoiseShape(m, 0.05, 0.45f, 4500f, 7000f, 0.7f, 0, 0.08f, 0.14f, 0.12f, new Bus(0.6f, 0f, 0.4f), -0.6f, 0.6f);
-            }, 0.9f, 0.45f));
+            }, 0.9f, 0.45f, true));
 
             add("combo_tick", Shot(0.05f, 0.08f, ++seed, m =>     // the combo is about to lapse: a dry clock tick
                 Inst.Wood(m, 0, 1500f, 0.6f, new Bus(0.75f, 0f, 0.05f)), 0.5f, 0.15f));
@@ -128,7 +128,7 @@ namespace StarlitTides
                 Inst.Modal(m, 0, 81, 0.45f, new Bus(0.8f, 0.15f, 0.3f), BellR, BellA, new[] { 0.35f, 0.15f, 0.08f, 0.04f }, 3f);
                 Inst.Modal(m, 0.08, 76, 0.5f, new Bus(0.8f, -0.15f, 0.3f), BellR, BellA, new[] { 0.45f, 0.18f, 0.08f, 0.04f }, 3f);
                 NoiseShape(m, 0, 0.35f, 2200f, 900f, 0.7f, 1, 0.08f, 0.12f, 0.2f, new Bus(0.6f, 0f, 0.2f));
-            }, 0.7f, 0.45f));
+            }, 0.7f, 0.45f, true));
 
             add("log_goal", Shot(0.6f, 0.45f, ++seed, m =>        // a Captain's Log goal reached: a quill stroke, then "ding-ding"
             {
@@ -136,7 +136,7 @@ namespace StarlitTides
                 NoiseShape(m, 0, 0.12f, 3500f, 5500f, 1.2f, 0, 0.02f, 0.04f, 0.25f, new Bus(0.6f, 0f, 0.05f), -0.3f, 0.3f);
                 Inst.Modal(m, 0.1, 88, 0.45f, new Bus(0.8f, -0.15f, 0.3f), BellR, BellA, new[] { 0.4f, 0.2f, 0.1f, 0.05f }, 1f);
                 Inst.Modal(m, 0.2, 93, 0.5f, new Bus(0.8f, 0.15f, 0.3f), BellR, BellA, new[] { 0.5f, 0.22f, 0.1f, 0.05f }, 1f);
-            }, 0.8f, 0.45f));
+            }, 0.8f, 0.45f, true));
 
             add("encounter_clear", Shot(0.6f, 0.4f, ++seed, m =>  // the danger has passed: a breath out and a low, open fifth
             {

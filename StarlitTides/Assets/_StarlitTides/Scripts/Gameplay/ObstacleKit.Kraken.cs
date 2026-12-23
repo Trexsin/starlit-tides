@@ -189,6 +189,7 @@ namespace StarlitTides
         static GameObject BuildArgonaut()
         {
             CourseObstacle ob = Begin("Argonaut", 0.9f, 0f, -0.15f, 1f, 0.08f, true, 0.15f);
+            ob.stands = true;
             // turned three-quarters on to the boat, so its ribbed keel shows as well as its face
             Transform body = Child(ob.visual, "Body").transform;
             body.localRotation = Quaternion.Euler(0f, -40f, 0f);
@@ -291,6 +292,7 @@ namespace StarlitTides
         static GameObject BuildArmTip()
         {
             CourseObstacle ob = Begin("Arm Tip", 0.8f, 0f, -0.4f, 0.2f, 0.02f, false, 0.25f);
+            ob.stands = true;
             TentacleRig rig = KrakenArm(ob.visual, "Arm", new Vector3(0f, -1.3f, 0f), Vector3.up, Vector3.back,
                                         4.6f, 0.4f, 22, 9, 0.45f, 300, ArmPose(0.25f, 6.5f, 0.35f, 0.2f));
             ArmPiece piece = Arms(ob, ArmPiece.Role.Sway, rig);
@@ -323,6 +325,7 @@ namespace StarlitTides
         static GameObject BuildArm()
         {
             CourseObstacle ob = Begin("Arm", 0.8f, 0f, -0.45f, 0.2f, 0.02f, false, 0.25f);
+            ob.stands = true;
             ob.fallLength = FallLength(Piece.Arm);
             ob.aimsAtBoat = true;
             TentacleRig rig = KrakenArm(ob.visual, "Arm", new Vector3(0f, -1f, 0f), Vector3.up, Vector3.right,
@@ -340,6 +343,7 @@ namespace StarlitTides
         static GameObject BuildSweepArm()
         {
             CourseObstacle ob = Begin("Sweep Arm", 3.2f, 3.2f, -0.25f, 0.25f, 0.02f, false, 0.2f);
+            ob.stands = true;
             Mesh knot = Cached("ArmKnot", () => ProcMesh.Rock(7333, 0.75f, 0.3f, new Vector3(1.2f, 0.5f, 1.1f), 2));
             MeshRenderer kr = Part(ob.visual, "Knot", knot, ArmKnotSkin);
             kr.transform.localPosition = Vector3.up * 0.2f;
@@ -361,6 +365,7 @@ namespace StarlitTides
         static GameObject BuildGraspArms()
         {
             CourseObstacle ob = Begin("Grasp Arms", 3.4f, 3.4f, -0.35f, 0.2f, 0.02f, false, 0.2f);
+            ob.stands = true;
             Mesh rock = Cached("GraspRock", () => ProcMesh.Rock(7351, 0.8f, 0.4f, new Vector3(1f, 1.1f, 1f), 2));
             var rigs = new TentacleRig[2];
             for (int i = 0; i < 2; i++)
@@ -388,6 +393,7 @@ namespace StarlitTides
         static GameObject BuildArmArch()
         {
             CourseObstacle ob = Begin("Arm Arch", 4.4f, 4.4f, -0.45f, 0.15f, 0.015f, false, 0.25f);
+            ob.stands = true;
             Mesh rock = Cached("GraspRock", () => ProcMesh.Rock(7351, 0.8f, 0.4f, new Vector3(1f, 1.1f, 1f), 2));
             var rigs = new TentacleRig[2];
             for (int i = 0; i < 2; i++)

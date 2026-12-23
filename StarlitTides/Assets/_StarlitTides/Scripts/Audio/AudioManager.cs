@@ -24,10 +24,15 @@
 //    scheduled onto the music's own beat grid, so they land in time with it instead of across it.
 //  - Bigger moments duck the music and ambience a few dB (fast attack, gentle release), so they are
 //    heard without being loud. A hit muffles the music for a moment instead of shouting over it.
+//  - Effects follow the harmony, not just the key: tonal ones move to the chord sounding right now
+//    (ChordPitch), read from the piece that is playing, so a boss in D minor gets D minor effects.
+//  - Rewards (the combo family, a perfect chain) share one voice and land on the music's next sixteenth:
+//    one jingle answers a catch, never three at once. Each orb lets the one before it fade.
+//  - A crowded moment is shared out (Crowding): what joins a pile of sounds comes in a little softer.
 //  - Orbs and sea sounds are panned by where they are; one-shots get a few cents of drift and several
 //    takes, so nothing repeats like a sample.
-//  - The MasterBus on the listener glues the whole mix (2:1 soft-knee compression above -14 dBFS) and
-//    holds every peak under -1 dBFS.
+//  - The MasterBus on the listener only catches what is left over (gentle compression of the loudest
+//    moments, peaks held under -1 dBFS), so effects do not push the music down.
 //
 // Everything is synthesised on background threads (SoundBank, MusicComposer): the shared sounds at
 // startup, each zone's and boss's music just before it is needed, and old pieces are unloaded.
@@ -54,6 +59,7 @@ namespace StarlitTides
                              RingFlash, Jet, Ink, ArmRise, Slam, EyeOpen }
 
         // Semitones from A down (or up) to each zone's major key (minor zones use their relative major).
+        // Only used before any music plays: after that the piece itself says its key (Track.keyShift).
         static readonly int[] KeyShift = { -7, -5, -2, -5, -4, -4, -3 };
         static int LastZone { get { return MusicComposer.ZoneCount - 1; } }
 
@@ -66,9 +72,53 @@ namespace StarlitTides
             public bool active;
             public double startDsp;   // when the loop's first sample played (beat 0)
             public float bpm;
+            public Track track;
         }
 
-        class Track { public AudioClip bed, drive, sting, sting2, amb; public float bpm; }
+        class Track
+        {
+            public AudioClip bed, drive, sting, sting2, amb;
+            public float bpm, chordSeconds;
+            public int keyShift;
+            public int[] chordShift;
+        }
+
+        /// <summary>A set of sources that each play one sound at a time.</summary>
+        class Pool
+        {
+            public readonly AudioSource[] sources;
+            readonly float[] start, end, power;
+            public Pool(int size) { sources = new AudioSource[size]; start = new float[size]; end = new float[size]; power = new float[size]; }
+
+            /// <summary>The index of a source that is free, or of the one finishing soonest.</summary>
+            public int Free()
+            {
+                float now = Time.unscaledTime;
+                int best = 0;
+                for (int i = 0; i < end.Length; i++)
+                {
+                    if (end[i] <= now) return i;
+                    if (end[i] < end[best]) best = i;
+                }
+                return best;
+            }
+
+            public void Book(int i, float volume, float delay, float seconds)
+            {
+                start[i] = Time.unscaledTime + delay;
+                end[i] = start[i] + seconds;
+                power[i] = volume * volume;
+            }
+
+            /// <summary>Roughly how much sound the pool is making (they all die away over their length).</summary>
+            public float Power()
+            {
+                float now = Time.unscaledTime, sum = 0f;
+                for (int i = 0; i < end.Length; i++)
+                    if (end[i] > now) sum += power[i] * Mathf.Exp(-5f * Mathf.Max(0f, now - start[i]) / Mathf.Max(0.05f, end[i] - start[i]));
+                return sum;
+            }
+        }
 
         /// <summary>Menu and harbour sounds.</summary>
         public enum Ui { Click, Hover, Back, Open, Close, Tab, Page, ToggleOn, ToggleOff, Buy, Deny, Claim, Refund, Equip }
@@ -89,8 +139,7 @@ namespace StarlitTides
         int zoneAmbLive;
         string zoneAmbKey;
 
-        AudioSource[] sfx, sea;
-        float[] sfxBusy, seaBusy, stingBusy;   // when each pooled source's current sound ends
+        readonly Pool sfx = new Pool(24), sea = new Pool(16), stings = new Pool(8);   // stings: sounds scheduled onto the beat
         AudioLowPassFilter[] seaFilters;
         static Dictionary<string, AudioClip[]> fx;
         static Task<Dictionary<string, List<float[]>>> fxTask;
@@ -113,7 +162,14 @@ namespace StarlitTides
         float warnSeen = -10f, nextEvict;
 
         // ---- mixing
-        readonly AudioSource[] stings = new AudioSource[8];   // sounds scheduled onto the beat
+        struct Fade { public AudioSource source; public float to, rate; }
+        readonly List<Fade> fades = new List<Fade>();          // sounds making way for the next one
+        AudioSource lastOrb;
+        AudioClip lastOrbClip, rewardClip;                     // (a pooled source may have moved on to another sound)
+        // the one reward voice: what it is playing, how much it matters, when it starts
+        AudioSource rewardSource;
+        int rewardRank;
+        double rewardAt = -9.0;
         float fxDuck = 1f, duckDepth = 1f, duckUntil;          // music/ambience dip under big moments
         float hitMuffle;                                       // the music muffled for a moment after a hit
         float nextBusCheck;
@@ -173,18 +229,15 @@ namespace StarlitTides
             // Each pooled source plays one sound at a time (Play, not PlayOneShot): a new sound never
             // re-pitches or re-pans one that is still ringing on the same source, which is what made long
             // sounds warble and jump when the pool wrapped round.
-            sfx = new AudioSource[24];
-            for (int i = 0; i < sfx.Length; i++) { sfx[i] = MakeSource("SFX " + i, false); sfx[i].priority = 96; }
-            sea = new AudioSource[16];
-            seaFilters = new AudioLowPassFilter[sea.Length];
-            for (int i = 0; i < sea.Length; i++)
+            for (int i = 0; i < sfx.sources.Length; i++) { sfx.sources[i] = MakeSource("SFX " + i, false); sfx.sources[i].priority = 96; }
+            seaFilters = new AudioLowPassFilter[sea.sources.Length];
+            for (int i = 0; i < sea.sources.Length; i++)
             {
-                sea[i] = MakeSource("Sea " + i, false); sea[i].priority = 160;
-                seaFilters[i] = sea[i].gameObject.AddComponent<AudioLowPassFilter>();   // distance: the far away loses its top
+                sea.sources[i] = MakeSource("Sea " + i, false); sea.sources[i].priority = 160;
+                seaFilters[i] = sea.sources[i].gameObject.AddComponent<AudioLowPassFilter>();   // distance: the far away loses its top
                 seaFilters[i].cutoffFrequency = 22000f;
             }
-            sfxBusy = new float[sfx.Length]; seaBusy = new float[sea.Length]; stingBusy = new float[stings.Length];
-            for (int i = 0; i < stings.Length; i++) { stings[i] = MakeSource("On The Beat " + i, false); stings[i].priority = 48; }
+            for (int i = 0; i < stings.sources.Length; i++) { stings.sources[i] = MakeSource("On The Beat " + i, false); stings.sources[i].priority = 48; }
             lastPearls = Pearls.Total;
 
             // Pure maths only, so it runs off the main thread (no hitch at startup). Once per launch: after a
@@ -421,6 +474,7 @@ namespace StarlitTides
             job = MakeClip(key + " sting 2", r.sting2, c => t.sting2 = c);
             while (job.MoveNext()) yield return job.Current;
             t.bpm = r.bpm;
+            t.keyShift = r.keyShift; t.chordShift = r.chordShift; t.chordSeconds = r.chordSeconds;
             rendering.Remove(key);
             tracks[key] = t;
             converting = false;
@@ -511,12 +565,14 @@ namespace StarlitTides
                 d.level = Mathf.MoveTowards(d.level, isLive ? 1f : 0f, dt / (isLive ? d.fadeIn : 2.5f));
                 if (isLive) d.drivel = Mathf.MoveTowards(d.drivel, driveTarget, dt * (bossOn ? 0.4f : 0.22f));
                 if (!isLive && d.level <= 0f) { d.bed.Stop(); d.drive.Stop(); d.active = false; continue; }
-                float v = musicVolume * d.level * duck * fxDuck;
+                // Squared: two pieces in different keys pass each other low instead of both at half volume.
+                float v = musicVolume * d.level * d.level * duck * fxDuck;
                 d.bed.volume = v * 0.77f;   // bed averages about -28 dB at the default slider
                 d.drive.volume = v * d.drivel;
                 d.lpBed.cutoffFrequency = d.lpDrive.cutoffFrequency = musicCut;
             }
 
+            UpdateFades(dt);
             UpdateAmbience(dt, game, state, zone);
             UpdateCues(state);
 
@@ -550,6 +606,7 @@ namespace StarlitTides
             double start = AudioSettings.dspTime + 0.08;   // both stems on the same sample
             d.startDsp = start;
             d.bpm = t.bpm;
+            d.track = t;
             if (t.bed != null) d.bed.PlayScheduled(start);
             if (t.drive != null) d.drive.PlayScheduled(start);
             live = next;
@@ -653,8 +710,8 @@ namespace StarlitTides
             if (b != lastBoss) { lastBoss = b; lastBossPhase = b != null ? bd.Phase : -1; lastBossRage = b != null ? bd.Rage : 0; }
             else if (b != null)
             {
-                if (bd.Rage > lastBossRage) { PlayOnBeat("boss_rage", 1f, KeyPitch(), 0.4f, 0.75f, 2f); }
-                else if (bd.Phase > lastBossPhase && bd.Phase > 0) PlayOnBeat("boss_phase", 1f, KeyPitch(), 0.4f, 0.8f, 1.6f);
+                if (bd.Rage > lastBossRage) { PlayOnBeat("boss_rage", 1f, 0.4f, 0.75f, 2f, false); }
+                else if (bd.Phase > lastBossPhase && bd.Phase > 0) PlayOnBeat("boss_phase", 1f, 0.4f, 0.8f, 1.6f, false);
                 lastBossPhase = bd.Phase; lastBossRage = bd.Rage;
             }
 
@@ -673,7 +730,7 @@ namespace StarlitTides
             if (score != null)
             {
                 int km = Mathf.FloorToInt(score.Distance / 1000f);
-                if (km > lastKm && km > 0) Play("milestone", 1f, KeyPitch(), 0.35f);
+                if (km > lastKm && km > 0) Play("milestone", 1f, ChordPitch(), 0.35f);
                 lastKm = Mathf.Max(lastKm, km);
             }
 
@@ -786,34 +843,65 @@ namespace StarlitTides
             return Mathf.Min(1f, Mathf.Pow(10f, (db - Loudness.ClipRef) / 20f) / 0.8f);
         }
 
-        /// <summary>The index of a source that is free (or the one finishing soonest), booked for 'seconds'.</summary>
-        static int Free(float[] busy, float seconds)
+        // Everything sounding together shares one budget, about one big moment's worth (-20 dB). While there is
+        // room a sound plays at its table level; joining a pile-up it comes in softer (at most 4.5 dB), so five
+        // things at once are one busy moment instead of five full-volume sounds stacked on the music.
+        float Crowding(float volume)
         {
-            float now = Time.unscaledTime;
-            int best = 0;
-            for (int i = 0; i < busy.Length; i++)
-            {
-                if (busy[i] <= now) { best = i; break; }
-                if (busy[i] < busy[best]) best = i;
-            }
-            busy[best] = now + seconds;
-            return best;
+            if (volume <= 0f) return 1f;
+            float budget = Mathf.Pow(10f, (-20f - Loudness.ClipRef) / 10f) * (sfxVolume / 0.8f) * (sfxVolume / 0.8f);
+            float room = budget - sfx.Power() - sea.Power() - stings.Power();
+            return Mathf.Clamp(Mathf.Sqrt(Mathf.Max(0f, room) / (volume * volume)), 0.6f, 1f);
+        }
+
+        // What must always be heard: being hurt, held or warned.
+        static bool Vital(string name)
+        {
+            return name == "hit_rock" || name == "hit_creature" || name == "shield_block" || name == "warn" || name == "grab" || name == "low_light";
         }
 
         /// <summary>Plays a clip on a free source of a pool, at its own pitch, pan and volume.</summary>
-        static int Fire(AudioSource[] pool, float[] busy, AudioClip clip, float volume, float pitch, float pan)
+        int Fire(Pool pool, AudioClip clip, float volume, float pitch, float pan, bool vital = false)
         {
-            if (clip == null || pool == null) return -1;
+            if (clip == null) return -1;
             pitch = Mathf.Max(0.1f, pitch);
-            int index = Free(busy, clip.length / pitch + 0.05f);
-            AudioSource source = pool[index];
+            volume = Mathf.Clamp01(volume);
+            if (!vital) volume *= Crowding(volume);
+            int index = pool.Free();
+            pool.Book(index, volume, 0f, clip.length / pitch + 0.05f);
+            AudioSource source = pool.sources[index];
+            DropFade(source);
             source.Stop();
             source.clip = clip;
             source.pitch = pitch;
             source.panStereo = pan;
-            source.volume = Mathf.Clamp01(volume);
+            source.volume = volume;
             source.Play();
             return index;
+        }
+
+        void DropFade(AudioSource source)
+        {
+            for (int i = fades.Count - 1; i >= 0; i--) if (fades[i].source == source) fades.RemoveAt(i);
+        }
+
+        /// <summary>Eases a sound that is still ringing down to 'share' of its volume, making way for the next one.</summary>
+        void FadeTo(AudioSource source, float share, float seconds)
+        {
+            if (source == null || !source.isPlaying) return;
+            DropFade(source);
+            float to = source.volume * share;
+            fades.Add(new Fade { source = source, to = to, rate = (source.volume - to) / Mathf.Max(0.01f, seconds) });
+        }
+
+        void UpdateFades(float dt)
+        {
+            for (int i = fades.Count - 1; i >= 0; i--)
+            {
+                Fade f = fades[i];
+                f.source.volume = Mathf.MoveTowards(f.source.volume, f.to, f.rate * dt);
+                if (f.source.volume <= f.to + 0.0001f || !f.source.isPlaying) fades.RemoveAt(i);
+            }
         }
 
         // ---- distance
@@ -843,7 +931,7 @@ namespace StarlitTides
         /// <summary>Plays on the sea pool with the placement's distance filter.</summary>
         void FireSea(AudioClip clip, float volume, float pitch, Placement p)
         {
-            int i = Fire(sea, seaBusy, clip, volume, pitch, p.pan);
+            int i = Fire(sea, clip, volume, pitch, p.pan);
             if (i >= 0 && seaFilters != null) seaFilters[i].cutoffFrequency = p.cutoff;
         }
 
@@ -879,17 +967,17 @@ namespace StarlitTides
             if (fx == null || !fx.TryGetValue(name, out clips) || clips.Length == 0) return;
             AudioClip clip = clips[Random.Range(0, clips.Length)];
             if (clip == null) return;
-            Fire(sfx, sfxBusy, clip, Level(name) * volume * sfxVolume, pitch * Mathf.Pow(2f, Random.Range(-4f, 4f) / 1200f), pan);
+            Fire(sfx, clip, Level(name) * volume * sfxVolume, pitch * Mathf.Pow(2f, Random.Range(-4f, 4f) / 1200f), pan, Vital(name));
         }
 
         /// <summary>Plays one particular take of a sound (the orb ladder's rungs), at its mix-table level.</summary>
-        public void PlayTake(string name, int take, float volume, float pitch = 1f, float pan = 0f)
+        public AudioSource PlayTake(string name, int take, float volume, float pitch = 1f, float pan = 0f)
         {
             AudioClip[] clips;
-            if (fx == null || !fx.TryGetValue(name, out clips) || clips.Length == 0) return;
+            if (fx == null || !fx.TryGetValue(name, out clips) || clips.Length == 0) return null;
             AudioClip clip = clips[Mathf.Clamp(take, 0, clips.Length - 1)];
-            if (clip == null) return;
-            Fire(sfx, sfxBusy, clip, Level(name) * volume * sfxVolume, pitch, pan);
+            if (clip == null) return null;
+            return sfx.sources[Fire(sfx, clip, Level(name) * volume * sfxVolume, pitch, pan)];
         }
 
         /// <summary>A menu sound: always the same take at the same pitch (in the zone's key).</summary>
@@ -915,7 +1003,7 @@ namespace StarlitTides
             }
             AudioClip[] clips;
             if (fx == null || !fx.TryGetValue(name, out clips) || clips.Length == 0 || clips[0] == null) return;
-            Fire(sfx, sfxBusy, clips[0], Level(name) * vol * sfxVolume, KeyPitch(), 0f);
+            Fire(sfx, clips[0], Level(name) * vol * sfxVolume, KeyPitch(), 0f, true);
         }
 
         /// <summary>A sound at a place in the world: panned by where it is, quieter far away, rate-limited.</summary>
@@ -924,7 +1012,7 @@ namespace StarlitTides
             if (!Ready(name, gap)) return;
             Vector3 listener = BoatController.Instance != null ? BoatController.Instance.transform.position : at;
             Vector3 offset = at - listener; offset.y = 0f;
-            Play(name, volume * Mathf.Max(0.32f, 1f / (1f + offset.magnitude / 40f)), tonal ? KeyPitch() : Random.Range(0.95f, 1.05f), Mathf.Clamp(offset.x / 30f, -0.5f, 0.5f));
+            Play(name, volume * Mathf.Max(0.32f, 1f / (1f + offset.magnitude / 40f)), tonal ? ChordPitch() : Random.Range(0.95f, 1.05f), Mathf.Clamp(offset.x / 30f, -0.5f, 0.5f));
         }
 
         /// <summary>Dips the music (and half as much the ambience) to 'gain' for 'seconds'.</summary>
@@ -941,44 +1029,80 @@ namespace StarlitTides
         double NextBeat(float maxWait)
         {
             double now = AudioSettings.dspTime + 0.02;
-            if (live < 0) return now;
-            Deck d = decks[live];
-            if (!d.active || d.bpm <= 0f || now < d.startDsp || d.level < 0.3f) return now;
-            double beat = 60.0 / d.bpm;
             for (int div = 1; div <= 2; div *= 2)
             {
-                double grid = beat / div;
-                double next = d.startDsp + System.Math.Ceiling((now - d.startDsp) / grid) * grid;
+                double next = NextStep(now, div);
                 if (next - now <= maxWait) return next;
             }
             return now;
         }
 
-        /// <summary>Plays a sound on the music's next beat, ducking the music under it.</summary>
-        public void PlayOnBeat(string name, float volume, float pitch, float maxWait, float duckTo = 0.8f, float duckFor = 1.2f)
+        /// <summary>The first grid point at or after 'from' (div 1 = beats, 4 = sixteenths); 'from' itself with no music.</summary>
+        double NextStep(double from, int div)
+        {
+            if (live < 0) return from;
+            Deck d = decks[live];
+            if (!d.active || d.bpm <= 0f || from < d.startDsp || d.level < 0.3f) return from;
+            double grid = 60.0 / d.bpm / div;
+            return d.startDsp + System.Math.Ceiling((from - d.startDsp) / grid) * grid;
+        }
+
+        /// <summary>Plays a sound on the music's next beat, in the chord sounding then, ducking the music under it.</summary>
+        public void PlayOnBeat(string name, float volume, float maxWait, float duckTo = 0.8f, float duckFor = 1.2f, bool chord = true)
         {
             AudioClip[] clips;
             if (fx == null || !fx.TryGetValue(name, out clips) || clips.Length == 0) return;
-            PlayClipOnBeat(clips[Random.Range(0, clips.Length)], Level(name) * volume, pitch, maxWait, duckTo, duckFor);
+            double at = NextBeat(maxWait);
+            Schedule(clips[Random.Range(0, clips.Length)], Level(name) * volume, chord ? ChordPitch(at) : KeyPitch(), at);
+            Duck(duckTo, (float)(at - AudioSettings.dspTime) + duckFor);
         }
 
-        void PlayClipOnBeat(AudioClip clip, float volume, float pitch, float maxWait, float duckTo, float duckFor)
+        AudioSource Schedule(AudioClip clip, float volume, float pitch, double at)
         {
-            if (clip == null) return;
-            double at = NextBeat(maxWait);
-            AudioSource source = stings[Free(stingBusy, (float)(at - AudioSettings.dspTime) + clip.length / Mathf.Max(0.1f, pitch))];
+            if (clip == null) return null;
+            volume = Mathf.Clamp01(volume * sfxVolume);
+            volume *= Crowding(volume);
+            int i = stings.Free();
+            stings.Book(i, volume, (float)(at - AudioSettings.dspTime), clip.length / Mathf.Max(0.1f, pitch) + 0.05f);
+            AudioSource source = stings.sources[i];
+            DropFade(source);
             source.Stop();
             source.clip = clip;
             source.pitch = pitch;
-            source.volume = volume * sfxVolume;
+            source.volume = volume;
             source.PlayScheduled(at);
-            Duck(duckTo, (float)(at - AudioSettings.dspTime) + duckFor);
+            return source;
+        }
+
+        /// <summary>
+        /// The reward jingles (the combo family, a perfect chain) share one voice. The orb itself rings on the
+        /// catch; the jingle answers it on the music's next sixteenth. When one catch earns several, only the
+        /// one with the highest rank plays; a later one makes the last fade as it takes over.
+        /// </summary>
+        void PlayReward(string name, int rank)
+        {
+            AudioClip[] clips;
+            if (fx == null || !fx.TryGetValue(name, out clips) || clips.Length == 0) return;
+            double now = AudioSettings.dspTime;
+            bool mine = rewardSource != null && rewardAt > now - 0.45;   // still waiting, or only just begun
+            if (mine && rank <= rewardRank) return;
+            if (rewardSource != null && rewardSource.clip == rewardClip)
+            {
+                if (rewardAt > now) rewardSource.Stop();
+                else if (rewardAt > now - 3.0) FadeTo(rewardSource, 0.25f, 0.12f);
+            }
+            double at = NextStep(now + 0.045, 4);
+            rewardSource = Schedule(clips[0], Level(name), ChordPitch(at), at);
+            rewardClip = clips[0];
+            rewardRank = rank;
+            rewardAt = at;
+            Duck(rank >= 3 ? 0.75f : 0.85f, (float)(at - now) + 0.35f);
         }
 
         public void PlaySfx(AudioClip clip, float volume, float pitch = 1f)
         {
             if (clip == null) return;
-            Fire(sfx, sfxBusy, clip, volume * sfxVolume, pitch, 0f);
+            Fire(sfx, clip, volume * sfxVolume, pitch, 0f, true);
         }
 
         bool Ready(string name, float gap)
@@ -989,31 +1113,49 @@ namespace StarlitTides
             return true;
         }
 
-        /// <summary>Pitch that moves a sound rendered in A into the current zone's key (plus 'semitones').</summary>
         /// <summary>
-        /// The orb chimes are rendered in F#; this moves them into the zone's key by the shortest way
-        /// (at most a few semitones), so they stay high and bright in every zone. (KeyPitch would drop
-        /// them a fifth in Lantern Bay, which is in D.)
+        /// Semitones from A to the key of the piece that is playing. Asked of the music, not of the zone: a
+        /// boss piece is minor in every zone, and a new zone's piece may still be on its way in.
         /// </summary>
-        float OrbPitch()
+        int KeyNow()
         {
+            if (live >= 0 && decks[live].track != null) return decks[live].track.keyShift;
             int zone = 0;
             GameManager game = GameManager.Instance;
             if (VoyageDirector.Instance != null && game != null && game.State != GameState.Menu && game.State != GameState.Intro)
                 zone = Mathf.Clamp(VoyageDirector.Instance.ZoneIndex, 0, LastZone);
-            int shift = KeyShift[zone] - SoundBank.OrbKeyFromA;
+            return KeyShift[zone];
+        }
+
+        /// <summary>
+        /// The orb chimes are rendered in F#; this moves them into the key by the shortest way
+        /// (at most a few semitones), so they stay high and bright in every zone. (KeyPitch would drop
+        /// them a fifth in Lantern Bay, which is in D.) They keep to the key, not the chord: the ladder has
+        /// to climb.
+        /// </summary>
+        float OrbPitch()
+        {
+            int shift = KeyNow() - SoundBank.OrbKeyFromA;
             shift = ((shift % 12) + 12) % 12;
             if (shift > 5) shift -= 12;
             return Mathf.Pow(2f, shift / 12f);
         }
 
-        public float KeyPitch(int semitones = 0)
+        /// <summary>Pitch that moves a sound rendered in A into the music's key (plus 'semitones'): signals, menus and
+        /// sounds that climb a scale of their own, which must sound the same whatever the chord.</summary>
+        public float KeyPitch(int semitones = 0) { return Mathf.Pow(2f, (KeyNow() + semitones) / 12f); }
+
+        /// <summary>Pitch that moves a sound rendered in A onto the chord the music is playing now.</summary>
+        public float ChordPitch() { return ChordPitch(AudioSettings.dspTime); }
+
+        /// <summary>The same, for the chord at a dsp time (a sound scheduled ahead).</summary>
+        float ChordPitch(double at)
         {
-            int zone = 0;
-            GameManager game = GameManager.Instance;
-            if (VoyageDirector.Instance != null && game != null && game.State != GameState.Menu && game.State != GameState.Intro)
-                zone = Mathf.Clamp(VoyageDirector.Instance.ZoneIndex, 0, LastZone);
-            return Mathf.Pow(2f, (KeyShift[zone] + semitones) / 12f);
+            Deck d = live >= 0 ? decks[live] : null;
+            Track t = d != null ? d.track : null;
+            if (t == null || t.chordShift == null || t.chordShift.Length == 0 || t.chordSeconds <= 0f || at < d.startDsp) return KeyPitch();
+            int slot = (int)((long)((at - d.startDsp) / t.chordSeconds + 0.02) % t.chordShift.Length);   // (a hair before the change counts as after it)
+            return Mathf.Pow(2f, t.chordShift[slot] / 12f);
         }
 
         /// <summary>
@@ -1171,18 +1313,18 @@ namespace StarlitTides
         // Menu buttons call this.
         public void PlayClick() { Play("click", 1f, Random.Range(0.97f, 1.03f)); }
 
-        public void PlayLevelUp(int level) { Play("level_up", 1f, KeyPitch()); }
+        public void PlayLevelUp(int level) { Play("level_up", 1f, ChordPitch()); }
 
         /// <summary>The cards fan out; a Legendary or Mythic among them rings a bell.</summary>
         public void PlayCardsOpen(Rarity best, bool special)
         {
-            Play("cards_open", 1f, KeyPitch());
+            Play("cards_open", 1f, ChordPitch());
             if (special) return;
-            if (best == Rarity.Mythic) Play("reveal_mythic", 1f, KeyPitch());
-            else if (best >= Rarity.Legendary) Play("reveal_legendary", 1f, KeyPitch());
+            if (best == Rarity.Mythic) Play("reveal_mythic", 1f, ChordPitch());
+            else if (best >= Rarity.Legendary) Play("reveal_legendary", 1f, ChordPitch());
         }
 
-        public void PlayCardPicked() { Play("card_pick", 1f, KeyPitch()); }
+        public void PlayCardPicked() { Play("card_pick", 1f, ChordPitch()); }
 
         void PlaySting(string key, bool second, string fallback, float volume)
         {
@@ -1190,7 +1332,7 @@ namespace StarlitTides
             AudioClip clip = tracks.TryGetValue(key, out t) ? (second ? t.sting2 : t.sting) : null;
             string level = key.StartsWith("boss") ? (second ? "boss_calmed" : "boss_intro") : "zone_sting";
             if (clip != null) { PlaySfx(clip, Level(level) * volume); Duck(0.75f, 2f); }
-            else if (fallback != null) PlayOnBeat(fallback, volume, KeyPitch(), 0.6f, 0.75f, 2f);
+            else if (fallback != null) PlayOnBeat(fallback, volume, 0.6f, 0.75f, 2f);
         }
 
         // ================================================================== events
@@ -1206,14 +1348,16 @@ namespace StarlitTides
             float pan = 0f;
             if (orb != null && BoatController.Instance != null)
                 pan = Mathf.Clamp((orb.transform.position.x - BoatController.Instance.transform.position.x) / 6f, -0.3f, 0.3f);
-            PlayTake(orb != null && orb.IsDare ? "dare_orb" : "orb", take, 1f, OrbPitch(), pan);
+            if (lastOrb != null && lastOrb.clip == lastOrbClip) FadeTo(lastOrb, 0.4f, 0.25f);   // the glass before it steps back, or neighbouring notes ring on as a cluster
+            lastOrb = PlayTake(orb != null && orb.IsDare ? "dare_orb" : "orb", take, 1f, OrbPitch(), pan);
+            lastOrbClip = lastOrb != null ? lastOrb.clip : null;
         }
 
         /// <summary>Every orb of a chain caught (OrbSpawner).</summary>
-        public void PlayPerfectChain() { PlayOnBeat("perfect_chain", 1f, KeyPitch(), 0.25f, 0.85f, 1f); }
+        public void PlayPerfectChain() { PlayReward("perfect_chain", 2); }
 
         /// <summary>Second Wind relights the lantern (LightMeter).</summary>
-        public void PlayRelight() { Play("relight", 1f, KeyPitch()); Duck(0.7f, 2f); }
+        public void PlayRelight() { Play("relight", 1f, ChordPitch()); Duck(0.7f, 2f); }
 
         /// <summary>A creature lulled by an ability (AbilityFx.StunBurst).</summary>
         public void PlayStun(Vector3 at) { PlayAt("stun", at, 1f, 0.35f); }
@@ -1223,9 +1367,9 @@ namespace StarlitTides
         {
             ComboSystem cs = ComboSystem.Instance;
             bool maxed = cs != null && multiplier >= cs.maxMultiplier - 0.001f;
-            if (maxed && lastMultiplier < cs.maxMultiplier - 0.001f) { Play("combo_max", 1f, KeyPitch()); Duck(0.8f, 0.6f); }
-            else if (combo > 0 && combo % 10 == 0) Play("combo", 1f, KeyPitch());   // on the catch, not the beat: it answers the orb
-            else if (multiplier > lastMultiplier + 0.01f && combo > 0) Play("combo_step", 1f, KeyPitch());
+            if (maxed && lastMultiplier < cs.maxMultiplier - 0.001f) PlayReward("combo_max", 4);
+            else if (combo > 0 && combo % 10 == 0) PlayReward("combo", 3);
+            else if (multiplier > lastMultiplier + 0.01f && combo > 0) PlayReward("combo_step", 1);
             lastMultiplier = multiplier;
             if (combo <= 0) orbRung = -1;
             comboLeftSeen = 1f;
@@ -1234,7 +1378,7 @@ namespace StarlitTides
         void HandleComboEnded(int lost)
         {
             orbRung = -1;
-            if (lost >= 5) Play("combo_end", 1f, KeyPitch());
+            if (lost >= 5) Play("combo_end", 1f, ChordPitch());
         }
 
         /// <summary>A boss calmed a little (BossDirector.AddCalm); the last push plays the calmed sting instead.</summary>
@@ -1254,14 +1398,14 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             if (game == null || !game.IsPlaying) return;
             int n = VoyageLog.Claimable;
-            if (lastClaimable >= 0 && n > lastClaimable) PlayOnBeat("log_goal", 1f, KeyPitch(), 0.25f, 0.9f, 0.8f);
+            if (lastClaimable >= 0 && n > lastClaimable) PlayOnBeat("log_goal", 1f, 0.25f, 0.9f, 0.8f);
             lastClaimable = n;
         }
 
         void HandleEncounterEnded(EncounterKind kind)
         {
             GameManager game = GameManager.Instance;
-            if (game != null && game.IsPlaying && Ready("encounter_clear", 4f)) Play("encounter_clear", 1f, KeyPitch());
+            if (game != null && game.IsPlaying && Ready("encounter_clear", 4f)) Play("encounter_clear", 1f, ChordPitch());
         }
 
         void HandleDash() { Play("dash", 1f, Random.Range(0.95f, 1.05f)); }
@@ -1274,9 +1418,9 @@ namespace StarlitTides
             Duck(0.7f, 0.25f);
         }
 
-        void HandleNearMiss(int points) { if (Ready("near_miss", 0.25f)) Play("near_miss", 1f, KeyPitch()); }
-        void HandleStarburst() { Play("starburst", 1f, KeyPitch()); Duck(0.75f, 1.6f); }
-        void HandleStarburstEnded() { Play("starburst_end", 1f, KeyPitch()); }
+        void HandleNearMiss(int points) { if (Ready("near_miss", 0.25f)) Play("near_miss", 1f, ChordPitch()); }
+        void HandleStarburst() { Play("starburst", 1f, ChordPitch()); Duck(0.75f, 1.6f); }
+        void HandleStarburstEnded() { Play("starburst_end", 1f, ChordPitch()); }
         void HandleWhaleWarning() { Play("whale_warning", 1f); Duck(0.8f, 2.5f); }
         void HandleWhale() { Play("whale_breach", 1f); Play("whale_song", 1f, Random.Range(0.92f, 1.02f)); }
         void HandleSplash() { Play("whale_splashdown", 1f); }
@@ -1285,15 +1429,15 @@ namespace StarlitTides
             bossMusicAt = -1f;
             lastMultiplier = 1f; lastBoss = null; nextLowLight = 0f;
             orbRung = -1; comboLeftSeen = 1f; lastKm = 0; lastClaimable = VoyageLog.Claimable;
-            Play("set_sail", 1f, KeyPitch());
+            Play("set_sail", 1f, ChordPitch());
             Duck(0.8f, 1.5f);
         }
 
-        void HandleGameOver() { Play("game_over", 1f, KeyPitch()); Duck(0.7f, 3f); }
+        void HandleGameOver() { Play("game_over", 1f, ChordPitch()); Duck(0.7f, 3f); }
 
         void HandleRunRecorded(bool best)
         {
-            if (best) StartCoroutine(After(2.4f, () => PlayOnBeat("new_best", 1f, KeyPitch(), 0.9f, 0.7f, 3f)));
+            if (best) StartCoroutine(After(2.4f, () => PlayOnBeat("new_best", 1f, 0.9f, 0.7f, 3f)));
         }
 
         void HandleZone(VoyageDirector.Zone zone, int voyage)
@@ -1313,16 +1457,20 @@ namespace StarlitTides
 
         void HandleBossCalmed(Boss b) { PlaySting("boss" + bossZone, true, "activity_win", 1f); }
 
-        void HandleActivityStarted(Activity a) { PlayOnBeat("activity_start", 1f, KeyPitch(), 0.6f); }
-        void HandleActivityEnded(Activity a, bool won) { PlayOnBeat(won ? "activity_win" : "activity_fail", won ? 0.5f : 0.38f, KeyPitch(), 0.6f, 0.75f, 2f); }
-        void HandleSeaEvent(SeaEvent e) { PlayOnBeat("event_start", 1f, KeyPitch(), 0.6f, 0.8f, 2f); }
-        void HandleSeaEventEnded(SeaEvent e) { if (GameManager.Instance != null && GameManager.Instance.IsPlaying) PlayOnBeat("event_end", 1f, KeyPitch(), 0.6f, 0.9f, 1.2f); }
-        void HandleSetPiece(string title) { PlayOnBeat("setpiece_start", 1f, KeyPitch(), 0.6f, 0.75f, 2.5f); }
-        void HandleSetPieceFinished(bool clean) { if (clean) PlayOnBeat("activity_win", 1f, KeyPitch(), 0.6f, 0.75f, 2f); }
+        void HandleActivityStarted(Activity a) { PlayOnBeat("activity_start", 1f, 0.6f); }
+        void HandleActivityEnded(Activity a, bool won) { PlayOnBeat(won ? "activity_win" : "activity_fail", won ? 0.5f : 0.38f, 0.6f, 0.75f, 2f); }
+        void HandleSeaEvent(SeaEvent e) { PlayOnBeat("event_start", 1f, 0.6f, 0.8f, 2f); }
+        void HandleSeaEventEnded(SeaEvent e) { if (GameManager.Instance != null && GameManager.Instance.IsPlaying) PlayOnBeat("event_end", 1f, 0.6f, 0.9f, 1.2f); }
+        void HandleSetPiece(string title) { PlayOnBeat("setpiece_start", 1f, 0.6f, 0.75f, 2.5f); }
+        void HandleSetPieceFinished(bool clean) { if (clean) PlayOnBeat("activity_win", 1f, 0.6f, 0.75f, 2f); }
 
-        void HandleAbilityReady(string id) { if (Ready("ability_ready", 1.5f)) Play("ability_ready", 1f, KeyPitch()); }
-        void HandleBlocked(Obstacle o) { Play("shield_block", 1f, KeyPitch()); }
-        void HandleBreakFree() { Play("break_free", 1f, KeyPitch()); }
+        void HandleAbilityReady(string id) { if (Ready("ability_ready", 1.5f)) Play("ability_ready", 1f, ChordPitch()); }
+        void HandleBlocked(Obstacle o)
+        {
+            if (o != null && !o.isActiveAndEnabled) return;   // it burst: Breakwater has its own sound
+            Play("shield_block", 1f, ChordPitch());
+        }
+        void HandleBreakFree() { Play("break_free", 1f, ChordPitch()); }
 
         void HandleState(GameState state)
         {
@@ -1336,7 +1484,7 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             if (game == null || !game.IsPlaying) return;
             if (w == Weather.Storm) Play("weather_storm", 1f, 1f);
-            else if (Storm() > 0.2f) PlayOnBeat("weather_clear", 1f, KeyPitch(), 0.9f, 1f, 0f);
+            else if (Storm() > 0.2f) PlayOnBeat("weather_clear", 1f, 0.9f, 1f, 0f);
         }
 
         // Pearls found at sea (bosses, activities, distance at game over): a little cascade. In the
@@ -1346,7 +1494,7 @@ namespace StarlitTides
             int now = Pearls.Total;
             GameManager game = GameManager.Instance;
             bool atSea = game != null && game.State != GameState.Menu && game.State != GameState.Intro;
-            if (now > lastPearls && lastPearls >= 0 && atSea && Ready("pearls", 0.4f)) Play("ui_claim", 1f, KeyPitch());
+            if (now > lastPearls && lastPearls >= 0 && atSea && Ready("pearls", 0.4f)) Play("ui_claim", 1f, ChordPitch());
             lastPearls = now;
         }
 
@@ -1354,17 +1502,17 @@ namespace StarlitTides
         {
             switch (id)
             {
-                case "lantern_flare": Play("flare", 1f, KeyPitch()); break;
-                case "wisp_orbit": if (Ready("wisp", 0.3f)) Play("wisp", 1f, KeyPitch()); break;
-                case "moonbeam": Play("moonbeam", 1f, KeyPitch()); break;
-                case "starcall": Play("starcall", 1f, KeyPitch()); break;
-                case "glow_trail": Play("glow_trail", 1f, KeyPitch()); break;
-                case "bubble_shield": Play("bubble_shield", 1f, KeyPitch()); break;
-                case "firefly_lure": Play("firefly", 1f, KeyPitch()); break;
-                case "paper_cranes": Play("cranes", 1f, KeyPitch()); break;
-                case "siren_song": Play("siren", 1f, KeyPitch()); break;
-                case "lotus_bloom": Play("lotus", 1f, KeyPitch()); break;
-                case "breakwater": Play("breakwater", 1f, KeyPitch()); break;
+                case "lantern_flare": Play("flare", 1f, ChordPitch()); break;
+                case "wisp_orbit": if (Ready("wisp", 0.3f)) Play("wisp", 1f, ChordPitch()); break;
+                case "moonbeam": Play("moonbeam", 1f, ChordPitch()); break;
+                case "starcall": Play("starcall", 1f, ChordPitch()); break;
+                case "glow_trail": Play("glow_trail", 1f, ChordPitch()); break;
+                case "bubble_shield": Play("bubble_shield", 1f, ChordPitch()); break;
+                case "firefly_lure": Play("firefly", 1f, ChordPitch()); break;
+                case "paper_cranes": Play("cranes", 1f, ChordPitch()); break;
+                case "siren_song": Play("siren", 1f, ChordPitch()); break;
+                case "lotus_bloom": Play("lotus", 1f, ChordPitch()); break;
+                case "breakwater": Play("breakwater", 1f, ChordPitch()); break;
                 case "whale_song": Play("whale_song", 1f); Play("undertow", 0.5f); break;
             }
         }

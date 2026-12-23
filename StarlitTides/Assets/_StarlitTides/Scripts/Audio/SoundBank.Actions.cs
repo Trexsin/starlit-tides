@@ -174,7 +174,7 @@ namespace StarlitTides
                 NoiseShape(m, 0, 0.24f, 900f, 2600f, 0.9f, 0, 0.03f, 0.06f, 0.5f, new Bus(0.75f, 0f, 0.1f), -0.5f, 0.5f);
                 Inst.Modal(m, 0, 76, 0.55f, new Bus(0.8f, 0f, 0.2f), BarR, BarA, BarT, 0.8f);
                 Inst.Modal(m, 0, 64, 0.2f, new Bus(0.7f, 0f, 0.1f), new[] { 1f }, new[] { 1f }, new[] { 0.06f }, 1.5f);
-            }, 0.9f, 0.35f));
+            }, 0.9f, 0.35f, true));
 
             // ================================================================ light
 
@@ -186,7 +186,7 @@ namespace StarlitTides
                 Inst.Modal(m, 0.2, 93, 0.5f, new Bus(0.8f, 0f, 0.35f), BellR, BellA, new[] { 0.5f, 0.25f, 0.12f, 0.06f }, 1f);
                 Inst.Modal(m, 0.2, 81, 0.3f, new Bus(0.8f, 0f, 0.3f), BellR, BellA, new[] { 0.45f, 0.2f, 0.1f, 0.05f }, 1f);
                 NoiseShape(m, 0.15, 0.3f, 3000f, 8000f, 0.7f, 0, 0.05f, 0.08f, 0.18f, new Bus(0.6f, 0f, 0.3f), -0.5f, 0.5f);
-            }, 0.75f, 0.45f));
+            }, 0.75f, 0.45f, true));
 
             add("combo_step", Shot(0.3f, 0.3f, ++seed, m =>        // the multiplier steps up: a grace-note flick up a major triad and a soft thump under it
             {
@@ -194,7 +194,7 @@ namespace StarlitTides
                 int[] n = { 81, 85, 88 };
                 for (int i = 0; i < n.Length; i++) Inst.Modal(m, i * 0.03, n[i], 0.32f + 0.1f * i, new Bus(0.75f, -0.25f + 0.25f * i, 0.2f), BarR, BarA, BarT, 0.8f);
                 Inst.Drum(m, 0, 0.4f, new Bus(0.8f, 0f, 0.03f), 95f, 70f, 0.015f, 0.06f, 1800f, 0.008f, 0.15f, 0.25f);
-            }, 0.6f, 0.35f));
+            }, 0.6f, 0.35f, true));
 
             add("low_light", Shot(2.2f, 2.4f, ++seed, m =>         // the lantern is low: a far-off buoy bell and a breath of low tone (a reminder, not an alarm)
             {
@@ -218,7 +218,7 @@ namespace StarlitTides
                 m.Warmth = 12000f;
                 Inst.Modal(m, 0, 88, 0.45f, new Bus(0.8f, 0f, 0.25f), BarR, BarA, BarT, 1f);
                 NoiseShape(m, 0, 0.18f, 4000f, 6500f, 0.8f, 0, 0.05f, 0.05f, 0.12f, new Bus(0.6f, 0.2f, 0.2f));
-            }, 0.5f, 0.35f));
+            }, 0.5f, 0.35f, true));
 
             add("stun", Shot(1.2f, 1.6f, ++seed, m =>              // a creature lulled: a soft low bell that bends down, a little glimmer
             {
@@ -231,8 +231,8 @@ namespace StarlitTides
             add("boss_phase", Shot(2.6f, 3f, ++seed, m =>          // a boss gathers itself: one deep drum, a bell, a drone
             {
                 Inst.Taiko(m, 0, 0.5f, new Bus(0.85f, 0f, 0.45f));
-                Inst.TempleBell(m, 0.02, 45, 0.34f, new Bus(0.85f, 0f, 0.6f));
-                foreach (int c in new[] { 45, 52 }) Inst.Pad(m, 0.05, 1.6f, c, 0.1f, new Bus(1f, 0f, 0.5f), Inst.Drone);
+                Inst.TempleBell(m, 0.02, 42, 0.34f, new Bus(0.85f, 0f, 0.6f));
+                foreach (int c in new[] { 42, 49 }) Inst.Pad(m, 0.05, 1.6f, c, 0.1f, new Bus(1f, 0f, 0.5f), Inst.Drone);
             }, 0.8f));
 
             add("boss_rage", Shot(2.8f, 3f, ++seed, m =>           // enraged: two drums and a dark, low swell
@@ -240,7 +240,7 @@ namespace StarlitTides
                 Inst.Riser(m, 0, 0.5f, 0.2f, new Bus(0.75f, 0f, 0.4f));
                 Inst.Taiko(m, 0.5, 0.6f, new Bus(0.85f, 0f, 0.45f));
                 Inst.Taiko(m, 0.78, 0.45f, new Bus(0.85f, 0f, 0.45f));
-                foreach (int c in new[] { 45, 48, 52 }) Inst.Pad(m, 0.5, 2f, c, 0.1f, new Bus(1f, 0f, 0.5f), Inst.DarkPad);
+                foreach (int c in new[] { 42, 45, 49 }) Inst.Pad(m, 0.5, 2f, c, 0.1f, new Bus(1f, 0f, 0.5f), Inst.DarkPad);
             }, 0.85f));
 
             // ================================================================ sea and weather

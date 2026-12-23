@@ -25,6 +25,11 @@ namespace StarlitTides
         public float[] bed, drive, sting, sting2, ambience;   // interleaved stereo at Synth.Rate
         /// <summary>The piece's tempo: its beat grid starts on the loop's first sample (stings land on it).</summary>
         public float bpm;
+        /// <summary>Semitones that move an effect rendered in A into the piece's key (its relative major if minor).</summary>
+        public int keyShift;
+        /// <summary>The same, chord by chord: an effect's A major chord lands on the I, IV or V that fits what is sounding.</summary>
+        public int[] chordShift;
+        public float chordSeconds;
     }
 
     public static class MusicComposer
@@ -112,6 +117,46 @@ namespace StarlitTides
             Synth.Finalise(r.bed, g);
             Synth.Finalise(r.drive, g);
             return r;
+        }
+
+        /// <summary>
+        /// Writes down the piece's tempo, key and harmony for the AudioManager. Every tonal effect is an A major
+        /// chord or a run over one, so over each chord it is moved to the key's I, IV or V, whichever shares
+        /// the most notes with the chord and rubs a semitone against the fewest. All three stay in the key.
+        /// (Boss pieces are minor whatever their zone is: their effects take the relative major of that.)
+        /// </summary>
+        static void Stamp(RenderedTrack r, Score s)
+        {
+            int tonic = s.penta == MinorPenta ? s.key + 3 : s.key;
+            r.bpm = s.bpm;
+            r.keyShift = Shift(tonic);
+            r.chordSeconds = s.ChordBeats * s.Beat;
+            r.chordShift = new int[s.Slots];
+            int[] roots = { 0, 7, 5 };
+            for (int i = 0; i < r.chordShift.Length; i++)
+            {
+                Chord c = s.Slot(i);
+                int best = 0, bestScore = int.MinValue;
+                foreach (int root in roots)
+                {
+                    int score = 0;
+                    foreach (int iv in Maj)
+                    {
+                        int note = tonic + root + iv;
+                        if (InChord(s, c, note)) score += 2;
+                        else if (InChord(s, c, note + 1) || InChord(s, c, note - 1)) score -= 1;
+                    }
+                    if (score > bestScore) { bestScore = score; best = root; }
+                }
+                r.chordShift[i] = Shift(tonic + best);
+            }
+        }
+
+        /// <summary>Semitones from A to a note, kept within -7..4 so effects stay in their own register.</summary>
+        static int Shift(int midi)
+        {
+            int d = Pc(midi - 69);
+            return d > 4 ? d - 12 : d;
         }
 
         static float Fold(float midi, float lo, float hi)
@@ -510,7 +555,7 @@ namespace StarlitTides
             for (int bar = 0; bar < s.bars; bar++)
                 Inst.Pad(drive, s.T(bar * 4), 4f * s.Beat - 0.05f, Fold(LanternBass[bar], 36f, 47.5f), 0.14f, new Bus(0.9f, 0f, 0.1f), Inst.SubBass);
 
-            RenderedTrack r = Pack(bed, drive, 0.12f); r.bpm = s.bpm;
+            RenderedTrack r = Pack(bed, drive, 0.12f); Stamp(r, s);
             r.sting = ArrivalSting(s, 301, (m, t, n, v, b) => Inst.Celesta(m, t, n, v, b));
             return r;
         }
@@ -536,7 +581,7 @@ namespace StarlitTides
             PercPart(drive, s, new[] { "......x.......x." }, 0.05f, new Bus(0.6f, 0.3f, 0.3f), Inst.Brush);
             BassPart(drive, s, 40f, 0.28f, new Bus(0.9f, 0f, 0.1f), "R.....R...F.R...", Inst.PluckBass);
 
-            RenderedTrack r = Pack(bed, drive, 0.12f); r.bpm = s.bpm;
+            RenderedTrack r = Pack(bed, drive, 0.12f); Stamp(r, s);
             r.sting = ArrivalSting(s, 311, Inst.Glass);
             return r;
         }
@@ -560,7 +605,7 @@ namespace StarlitTides
             BassPart(drive, s, 43f, 0.28f, new Bus(0.9f, 0f, 0.1f), "R..R..F.R..O.F..", Inst.PluckBass);
             ArpPart(drive, s, new[] { 0, 2, 1, 3, 2, 4, 3, 1 }, 0.5f, 62, 79, 0.14f, new Bus(0.85f, 0.1f, 0.4f, 0.2f), Inst.Harp);
 
-            RenderedTrack r = Pack(bed, drive, 0.12f); r.bpm = s.bpm;
+            RenderedTrack r = Pack(bed, drive, 0.12f); Stamp(r, s);
             r.sting = ArrivalSting(s, 321, Inst.Harp);
             return r;
         }
@@ -583,7 +628,7 @@ namespace StarlitTides
             PercPart(drive, s, new[] { "x...............", "................" }, 0.28f, new Bus(0.8f, 0f, 0.75f), Inst.Taiko);
             PadPart(drive, s, 49, 63, 0.08f, new Bus(0.9f, 0f, 0.5f), Inst.StringsTrem);
 
-            RenderedTrack r = Pack(bed, drive, 0.115f); r.bpm = s.bpm;
+            RenderedTrack r = Pack(bed, drive, 0.115f); Stamp(r, s);
             r.sting = ArrivalSting(s, 331, (m, t, n, v, b) => Inst.Celesta(m, t, n, v, b));
             return r;
         }
@@ -607,7 +652,7 @@ namespace StarlitTides
             HeldArpPart(drive, s, new[] { 0, 2, 4, 2, 0, 2, 3, 2 }, 0.5f, 50, 66, 0.14f, new Bus(0.85f, 0.1f, 0.4f), (m, t, d, n, v, b) => Inst.Pad(m, t, d, n, v, b, Inst.Spiccato), 0.6f);
 
 
-            RenderedTrack r = Pack(bed, drive, 0.12f); r.bpm = s.bpm;
+            RenderedTrack r = Pack(bed, drive, 0.12f); Stamp(r, s);
             r.sting = ArrivalSting(s, 341, Inst.Glass);
             return r;
         }
@@ -631,7 +676,7 @@ namespace StarlitTides
             PercPart(drive, s, new[] { "x...............", "x.......x......." }, 0.22f, new Bus(0.8f, 0f, 0.25f), Inst.Kick);
             PadPart(drive, s, 53, 67, 0.07f, new Bus(0.9f, 0f, 0.6f), Inst.Brass);
 
-            RenderedTrack r = Pack(bed, drive, 0.115f); r.bpm = s.bpm;
+            RenderedTrack r = Pack(bed, drive, 0.115f); Stamp(r, s);
             r.sting = ArrivalSting(s, 351, Inst.Glass);
             return r;
         }
@@ -658,7 +703,7 @@ namespace StarlitTides
             BassPart(drive, s, 39f, 0.24f, new Bus(0.9f, 0f, 0.25f), "R.......F.......", Inst.PluckBass);
             PadPart(drive, s, 46, 60, 0.07f, new Bus(0.9f, 0f, 0.5f), Inst.StringsLong);
 
-            RenderedTrack r = Pack(bed, drive, 0.11f); r.bpm = s.bpm;
+            RenderedTrack r = Pack(bed, drive, 0.11f); Stamp(r, s);
             r.sting = ArrivalSting(s, 361, (m, t, n, v, b) => Inst.MusicBox(m, t, n, v, b));
             return r;
         }
@@ -752,7 +797,7 @@ namespace StarlitTides
             else PadPart(rage, s, key + 12, key + 26, 0.07f, new Bus(0.85f, 0f, 0.5f), Inst.StringsLong);
             Risers(rage, s, 4, 2f, 0.12f, new Bus(0.7f, 0f, 0.5f));
 
-            RenderedTrack r = Pack(core, rage, 0.14f); r.bpm = s.bpm;
+            RenderedTrack r = Pack(core, rage, 0.14f); Stamp(r, s);
             r.sting = BossIntroSting(s, seed + 3);
             r.sting2 = BossCalmedSting(s, seed + 4);
             return r;

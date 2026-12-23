@@ -10,7 +10,7 @@
 //                 -> Leviathan Lullaby the sea falls asleep: a wide stun and a longer, wider lull
 //   Lotus Bloom   (Rare)       a lotus opens round the boat, stuns what swims in and draws in orbs
 //                 -> Maelstrom         twice as wide, open for longer
-//   Breakwater    (Rare)       a rock about to hit the boat bursts into orbs
+//   Breakwater    (Rare)       a rock that hits the boat bursts into orbs instead
 //                 -> Icebreaker        twice as often, the chunks stun, and a dash smashes rocks for free
 //   Whale Song    (Legendary)  a spirit whale breaches beside you and stuns everything near
 //                 -> Sky Whale         sooner, and the whale swims into the sky and drops stars on the next attackers
@@ -697,10 +697,10 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Breakwater
-    // The one ability for rocks. A loose rock, log or piece of wreckage that is about to
-    // hit the boat bursts into chunks, and light comes out of it as orbs. It goes by where
-    // the boat and the rock are both heading, so a rock you are already steering clear of
-    // is left alone. Islands, gates and Kraken arms stand (Obstacle.Breakable).
+    // The one ability for rocks. A loose rock, log or piece of wreckage that runs into the
+    // boat bursts into chunks instead of hurting it, and light comes out of it as orbs. It
+    // waits for the touch itself: guessing even a quarter of a second ahead mostly spent it
+    // on rocks that would have slid past. Islands, gates and Kraken arms stand (Obstacle.Breakable).
     // Icebreaker: twice as often, the chunks stun creatures, and a dash into a rock breaks
     // it without using the ability up.
     public class Breakwater : Ability
@@ -710,8 +710,8 @@ namespace StarlitTides
 
         static readonly Color Foam = new Color(1.2f, 2f, 2.3f);
         static readonly Color Amber = new Color(2.4f, 1.6f, 0.7f);
-        const float Lead = 0.24f;        // seconds before the hit
-        const float BoatRadius = 0.75f, StunRadius = 7f;
+        const float RamLead = 0.12f, RamRadius = 0.75f;   // Icebreaker: how soon and how wide a dash smashes
+        const float StunRadius = 7f;
         const int Chunks = 12;
 
         class Chunk
@@ -723,7 +723,6 @@ namespace StarlitTides
         }
 
         readonly List<Chunk> chunks = new List<Chunk>();
-        readonly List<Collider> shapes = new List<Collider>();
         int nextChunk;
 
         public override void Tick(float dt, bool playing, BoatController boat)
@@ -733,17 +732,13 @@ namespace StarlitTides
             wait -= dt * Haste;
             MoveChunks(dt);
 
-            bool ram = Evolved && boat.IsDashing;
-            if (!ram && (wait > 0f || boat.IsInvulnerable)) return;
-            Obstacle rock = AboutToHit(boat);
+            Obstacle rock = Evolved && boat.IsDashing ? InDashPath(boat) : null;   // (a dash is untouchable: no hit to wait for)
             if (rock == null) return;
-            if (!ram) wait = cooldown;
             Burst(rock);
             rock.MarkBlocked();
             rock.Despawn();
         }
 
-        /// <summary>A rock that reached the boat anyway (from the side, say): burst it and take no damage.</summary>
         public override bool TryBlock(Obstacle rock)
         {
             if (wait > 0f || !rock.Breakable) return false;
@@ -753,7 +748,7 @@ namespace StarlitTides
             return true;
         }
 
-        Obstacle AboutToHit(BoatController boat)
+        static Obstacle InDashPath(BoatController boat)
         {
             Vector3 b = boat.transform.position;
             Vector3 heading = boat.Velocity + boat.ExternalVelocity + Vector3.forward * AbilityHelp.Tide;   // over the water
@@ -765,16 +760,15 @@ namespace StarlitTides
                 if (Mathf.Abs(d.x) > 9f || d.z < -6f || d.z > 14f || !o.Breakable) continue;
                 Vector3 closing = heading - o.extraDrift;
                 closing.y = 0f;
-                o.GetComponentsInChildren(false, shapes);
-                foreach (Collider c in shapes)
+                foreach (Collider c in o.GetComponentsInChildren<Collider>())
                 {
                     if (!c.enabled) continue;
-                    for (float t = 0f; t <= Lead + 0.01f; t += Lead / 4f)
+                    for (float t = 0f; t <= RamLead + 0.01f; t += RamLead / 2f)
                     {
                         Vector3 at = b + closing * t;
                         Vector3 gap = c.ClosestPoint(at) - at;
                         gap.y *= 0.5f;   // the boat has some height
-                        if (gap.sqrMagnitude < BoatRadius * BoatRadius) return o;
+                        if (gap.sqrMagnitude < RamRadius * RamRadius) return o;
                     }
                 }
             }
@@ -797,7 +791,8 @@ namespace StarlitTides
             for (int i = 0; i < Chunks; i++) Throw(p, size, i, skin != null ? skin.sharedMaterial : null);
             if (VfxLibrary.Instance != null && VfxLibrary.Instance.splash != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, p);
             AbilitySystem.Ripple(p, 2.5f + size, 1.8f, 0.9f);
-            AbilityFx.Flare(p + Vector3.up * 0.7f, 2.5f + size, Amber * 0.6f, 0.25f);
+            AbilityFx.Flare(p + Vector3.up * 0.7f, 5f + size, Amber, 0.4f);
+            AbilityFx.Glow(p + Vector3.up * 0.4f, 3f + size, Amber * 0.6f, 0.7f);
             AbilityFx.Sparks(p + Vector3.up * 0.5f, Evolved ? 46 : 28, Foam, Evolved ? 11f : 7f, 0.6f, 0.2f);
             AbilityFx.Motes(p, 10, Amber * 0.5f, size, 1.5f, 0.3f);
             if (HitFeedback.Instance != null) HitFeedback.Instance.Rumble(0.15f);
@@ -834,7 +829,7 @@ namespace StarlitTides
             c.t.rotation = Random.rotation;
             c.velocity = outward * Random.Range(2.5f, 6f) + Vector3.up * Random.Range(4f, 8f) + Vector3.forward * 2f;
             c.spin = Random.insideUnitSphere * 420f;
-            c.size = size * Random.Range(0.16f, 0.34f);
+            c.size = size * Random.Range(0.28f, 0.6f);
             c.age = 0f;
             c.t.gameObject.SetActive(true);
         }

@@ -904,6 +904,7 @@ namespace StarlitTides
         static GameObject BuildIslet(Piece p)
         {
             CourseObstacle ob = Begin(p.ToString(), 3.0f, 0f, -0.55f, 0.15f, 0.015f, false, 0.25f);
+            ob.stands = true;
             int seed = 5000 + (int)p * 17;
             Mesh main = Cached("IsletMain" + p, () => ProcMesh.Rock(seed, 2.2f, 0.42f, new Vector3(1.35f, 0.75f, 1.12f), 3));
             Mesh side = Cached("IsletSide" + p, () => ProcMesh.Rock(seed + 3, 0.95f, 0.4f, new Vector3(1.2f, 0.85f, 1.1f), 2));
@@ -1181,6 +1182,7 @@ namespace StarlitTides
         static GameObject BuildRuneGate()
         {
             CourseObstacle ob = Begin("Rune Gate", 3.4f, 3.4f, -0.35f, 0.2f, 0.02f, false, 0.2f);
+            ob.stands = true;
             Mesh obelisk = Cached("Obelisks", () =>
             {
                 var mb = new MeshBuilder(1) { SmoothGroup = 0 };
@@ -1227,6 +1229,7 @@ namespace StarlitTides
         static GameObject BuildArch()
         {
             CourseObstacle ob = Begin("Arch", 4.4f, 4.4f, -0.45f, 0.15f, 0.015f, false, 0.25f);
+            ob.stands = true;
             for (int s = -1; s <= 1; s += 2)
             {
                 MeshRenderer col = Part(ob.visual, "Column", ColumnMesh(5f), TempleStone);

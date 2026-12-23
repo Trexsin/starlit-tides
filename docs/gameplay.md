@@ -36,7 +36,7 @@ Every offer in a row without a Rare or better adds 6 to the Rare weight, and luc
 
 Abilities fire by themselves, so the controls stay steer-and-dash. Each waits until it's ready *and* a creature that still has an attack to make is in reach; one that is only passing doesn't set it off. They all work with light: a **stunned** creature stops its attack (even mid-strike), dims and drifts, and the first time drops 1-4 orbs worth half an orb each. A stun costs it one attempt. If it has any left it regroups and hunts again, and for 4 s it can't be stunned a second time. So light buys time, but dodging is what ends a hunt. Bosses can't be stunned (the Kraken's eye is the one exception).
 
-There are 11 abilities, each with 5 ranks.
+There are 12 abilities, each with 5 ranks.
 
 | Ability | Rarity | What it does | Rank 1 → rank 5 |
 |---|---|---|---|
@@ -48,6 +48,7 @@ There are 11 abilities, each with 5 ranks.
 | Bubble Shield | Rare | a bubble around the boat blocks the next hit that would cost light, then grows back | regrows in 40 → 24 s |
 | Siren Song | Rare | when hunters gather, a lullaby breaks off their attacks, and nothing within 18 m can start another while it lasts | lasts 5 → 7 s, every 28 → 20 s |
 | Lotus Bloom | Rare | when a creature closes in, a lotus opens round the boat: it stuns what swims into it and draws in orbs from 4.5 m | open 3 → 4.6 s, stun 1 → 1.6 s, every 28 → 22 s |
+| Breakwater | Rare | the next loose rock, log or wreck to hit the boat bursts into orbs and costs no light; islands, gates, arches, moving traps and Kraken arms stand | 2 → 4 orbs, every 30 → 18 s |
 | Moonbeam | Legendary | a column of moonlight drops ahead and sweeps across the lane, and back again from rank 3 | 2.2 → 3.5 m wide, stun 1.1 → 1.6 s, every 35 → 27 s |
 | Glow Trail | Legendary | a dash with a hunter within 26 m leaves a wall of glowing plankton that keeps level with the boat; creatures that swim into it are stunned | lasts 6 → 8 s, 2.8 → 3.6 m, stun 1.5 → 2.1 s, every 16 → 10 s |
 | Whale Song | Legendary | a whale surfaces and sings, stunning every creature around | 18 → 24 m, stun 2 → 2.8 s, every 36 → 28 s |
@@ -66,6 +67,7 @@ An ability at rank 5, while you hold its partner blessing, can evolve. The evolu
 | Nautilus Shell | Bubble Shield + Thick Paper | two charges; every blocked hit bursts into a flare |
 | Leviathan Lullaby | Siren Song + Night Eyes | 24 m, a 2 s stun, and the song lasts 9 s |
 | Maelstrom | Lotus Bloom + Close Call | the lotus opens twice as wide, for 6 s, and draws in orbs from 9 m |
+| Icebreaker | Breakwater + Thick Paper | twice as often, the chunks stun creatures within 7 m, and a dash into a rock always smashes it |
 | Full Moon | Moonbeam + Bright Wake | two 30% wider beams sweep in from both sides, cross, and sweep back |
 | Comet Tail | Glow Trail + Tidewalker | the boat always leaves plankton behind it; dash trails are 20% wider and last 9 s |
 | Sky Whale | Whale Song + Echo Lantern | 25% more often, and for 15 s after the song a star falls on each of the next five attackers |

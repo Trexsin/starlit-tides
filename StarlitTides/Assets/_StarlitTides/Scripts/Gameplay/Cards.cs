@@ -185,7 +185,7 @@ namespace StarlitTides
             new Card
             {
                 id = "breakwater", name = "Breakwater", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "BW", color = C(0.55f, 0.9f, 0.95f),
-                describe = r => "A loose rock or wreck about to hit your boat bursts into " + At(r, 2f, 2f, 3f, 3f, 4f) + " orbs instead. Every " + Sec(At(r, 30f, 27f, 24f, 21f, 18f)) + ".",
+                describe = r => "The next loose rock or wreck to hit your boat bursts into " + At(r, 2f, 2f, 3f, 3f, 4f) + " orbs and does no harm. Every " + Sec(At(r, 30f, 27f, 24f, 21f, 18f)) + ".",
                 apply = r => { },
             },
             new Card

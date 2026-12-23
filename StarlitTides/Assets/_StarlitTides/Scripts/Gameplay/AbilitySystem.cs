@@ -15,7 +15,7 @@
 //   Starcall       a falling star strikes the nearest hunting creature
 //   Glow Trail     dashing leaves glowing plankton that stuns whatever follows
 //   Bubble Shield  a bubble around the boat that blocks one hit, then regrows
-//   Breakwater     a rock about to hit the boat bursts into orbs
+//   Breakwater     a rock that hits the boat bursts into orbs instead
 //
 // The light itself is drawn with StarlitTides/AbilityGlow (Resources), on
 // spheres and an open cylinder generated here; the flashes, shockwaves,

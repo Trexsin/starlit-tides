@@ -37,6 +37,9 @@ namespace StarlitTides
         [Tooltip("Each copy is drawn this much bigger or smaller (0.1 = +-10%).")]
         public float sizeJitter;
 
+        [Tooltip("Breakwater can't burst it (an island, a gate, an arch, a Kraken arm).")]
+        public bool stands;
+
         [Header("Topple")]
         public Collider standCollider;
         public Collider fallenCollider;
@@ -71,14 +74,13 @@ namespace StarlitTides
         Vector3[] glowScale;
         float nextBubble;
 
-        // Islands, gates, traps and Kraken arms stand; everything loose can be burst.
+        // Islands, gates, arches, moving traps and Kraken arms stand; everything loose can be burst.
         public override bool Breakable
         {
             get
             {
                 bool loose = Motion == CourseMotion.None || Motion == CourseMotion.Slide || (Motion == CourseMotion.Rise && Armed);
-                bool island = halfLength <= 0f && radius >= 3f;
-                return loose && !island && halfLength < 4.2f && beam == null && lightDamage > 0f && GetComponentInChildren<ArmPiece>() == null;
+                return loose && !stands && lightDamage > 0f;
             }
         }
 

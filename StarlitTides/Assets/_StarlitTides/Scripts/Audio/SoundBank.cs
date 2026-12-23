@@ -71,12 +71,12 @@ namespace StarlitTides
                 for (int i = 0; i < n.Length; i++) Inst.Modal(m, i * 0.032, n[i], 0.5f + 0.1f * i, new Bus(0.8f, -0.4f + i * 0.2f, 0.22f), BarR, BarA, BarT, 0.8f);
                 Inst.Modal(m, 0.17, 105, 0.18f, new Bus(0.6f, 0.3f, 0.3f), new[] { 1f }, new[] { 1f }, new[] { 0.09f }, 1f);
                 NoiseShape(m, 0, 0.2f, 2500f, 7000f, 0.7f, 0, 0.12f, 0.05f, 0.25f, new Bus(0.6f, 0f, 0.15f), -0.4f, 0.4f);
-            }, 0.9f, 0.4f));
+            }, 0.9f, 0.4f, true));
             add("combo_end", Shot(0.3f, 0.3f, ++seed, m =>        // the chain breaks: two soft bars stepping down (a shrug, not a buzzer)
             {
                 Inst.Modal(m, 0, 76, 0.5f, new Bus(0.8f, 0.1f, 0.2f), BarR, BarA, new[] { 0.16f, 0.06f, 0.03f, 0.015f }, 1.5f);
                 Inst.Modal(m, 0.09, 69, 0.45f, new Bus(0.8f, -0.1f, 0.2f), BarR, BarA, new[] { 0.2f, 0.07f, 0.03f, 0.015f }, 1.5f);
-            }, 0.6f, 0.35f));
+            }, 0.6f, 0.35f, true));
             add("starburst", Shot(2.6f, 3f, ++seed, m =>
             {
                 m.EchoTime = 0.25f;
@@ -122,7 +122,7 @@ namespace StarlitTides
                 NoiseShape(m, 0, 0.26f, 700f, 3200f, 1.1f, 0, 0.04f, 0.07f, 0.5f, new Bus(0.75f, 0f, 0.1f), -0.6f, 0.6f);
                 Inst.Modal(m, 0.08, 85, 0.4f, new Bus(0.75f, -0.2f, 0.2f), BarR, BarA, BarT, 0.8f);
                 Inst.Modal(m, 0.12, 88, 0.42f, new Bus(0.75f, 0.2f, 0.2f), BarR, BarA, BarT, 0.8f);
-            }, 0.9f, 0.35f));
+            }, 0.9f, 0.35f, true));
             add("warn", Shot(0.4f, 0.6f, ++seed, m =>
             {
                 Bus b = new Bus(0.8f, 0f, 0.25f);
@@ -290,9 +290,9 @@ namespace StarlitTides
             }));
             add("activity_fail", Shot(1.6f, 2.5f, ++seed, m =>
             {
-                Inst.Glass(m, 0, 76, 0.4f, new Bus(0.8f, 0.1f, 0.5f));
-                Inst.Glass(m, 0.28, 72, 0.4f, new Bus(0.8f, -0.1f, 0.5f));
-                foreach (int c in new[] { 57, 60, 64 }) Inst.Pad(m, 0.2, 1.2f, c, 0.12f, new Bus(1f, 0f, 0.5f), Inst.WarmPad);
+                Inst.Glass(m, 0, 73, 0.4f, new Bus(0.8f, 0.1f, 0.5f));
+                Inst.Glass(m, 0.28, 69, 0.4f, new Bus(0.8f, -0.1f, 0.5f));
+                foreach (int c in new[] { 54, 57, 61 }) Inst.Pad(m, 0.2, 1.2f, c, 0.12f, new Bus(1f, 0f, 0.5f), Inst.WarmPad);
             }, 0.7f));
             add("event_start", Shot(2.4f, 3f, ++seed, m =>
             {
@@ -571,16 +571,22 @@ namespace StarlitTides
         // the tail is capped at half the body (0.2 to 1 s), the room is small, and everything after
         // the first fifth of the tail fades out on a curve instead of ringing on. The tone is left open
         // (no 6 kHz blanket) so the attack of each sound is heard first: that is what makes it read.
-        static float[] Shot(float seconds, float tail, int seed, Action<Mix> draw, float peak = 0.9f, float room = 0.5f)
+        // 'hall': the chimes of the combo family. They play along with the music, so they ring in the same hall
+        // as its instruments (MusicComposer.NewMix: same pre-delay, tone and size) instead of a small dry room
+        // of their own, which made them sit on top of it like a separate recording.
+        const float HallTail = 1.5f;
+        static float[] Shot(float seconds, float tail, int seed, Action<Mix> draw, float peak = 0.9f, float room = 0.5f, bool hall = false)
         {
-            tail = Math.Min(tail, Math.Min(1f, Math.Max(0.2f, seconds * 0.5f)));
+            tail = hall ? HallTail : Math.Min(tail, Math.Min(1f, Math.Max(0.2f, seconds * 0.5f)));
             Mix m = new Mix(seconds, tail, false, seed);
             m.Room = Math.Min(room, 0.7f) * 0.6f;
             m.Damp = 0.6f;
             m.PreDelay = 0.012f;
             m.Warmth = 10500f;
             m.EchoFeedback = 0.22f;
+            if (hall) { m.Room = 0.84f; m.Damp = 0.55f; m.PreDelay = 0.045f; m.VerbTone = 3600f; m.Wet = 1.7f; }
             draw(m);
+            if (hall) m.Warmth = Math.Min(m.Warmth, 9500f);   // no brighter than the instruments
             float[] o = m.Finish();
             int fadeFrom = m.Length + (int)(tail * 0.2f * Rate), end = m.Frames;
             for (int i = fadeFrom; i < end; i++)

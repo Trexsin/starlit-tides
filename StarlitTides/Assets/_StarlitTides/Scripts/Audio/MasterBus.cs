@@ -2,9 +2,11 @@
 //
 // 1. A warm tilt: a soft shelf ~3 dB down above ~6 kHz, so no tap, splash or chime is ever glassy or
 //    sharp on headphones.
-// 2. A gentle "glue" compressor: 2.5:1 above -18 dBFS with an 8 dB soft knee, a 25 ms attack and a slow
-//    400 ms release. Stacked sounds (a chord of orbs over a splash over the music) lean into each other
-//    instead of jumping out, and nothing in the game ever gets suddenly loud.
+// 2. A gentle compressor for the loudest moments only: 2:1 above -11 dBFS with an 8 dB soft knee, a 25 ms
+//    attack and a 250 ms release. It works on the finished mix, so whatever it turns down for an effect it
+//    turns down in the music too: set any lower, every chime and splash made the music sag and swell back.
+//    (The AudioManager keeps stacked effects in check before they get here.) It listens above ~120 Hz, so
+//    a drum or a whale's thump does not pull everything else down with it.
 // 3. A peak limiter at -1 dBFS (the usual true-peak ceiling for games) that eases back over 150 ms.
 // 4. A soft saturator as the very last safety, so even a freak pile-up rounds off instead of crackling.
 // Quiet passages pass through untouched (no makeup gain, no pumping).
@@ -18,13 +20,13 @@ namespace StarlitTides
     [DisallowMultipleComponent]
     public class MasterBus : MonoBehaviour
     {
-        const float ThresholdDb = -18f, Ratio = 2.5f, KneeDb = 8f, Ceiling = 0.89f;   // 0.89 = -1 dBFS
+        const float ThresholdDb = -11f, Ratio = 2f, KneeDb = 8f, Ceiling = 0.89f;   // 0.89 = -1 dBFS
         const float ShelfCut = 0.3f;   // the share of the top end taken away (about -3 dB)
 
         float sampleRate = 48000f;
         float env, limGain = 1f;
-        float atk, rel, limRel, shelfA;
-        readonly float[] shelfLp = new float[8];
+        float atk, rel, limRel, shelfA, bassA;
+        readonly float[] shelfLp = new float[8], bassLp = new float[8];
 
         /// <summary>Puts the bus on the scene's AudioListener (once). Safe to call every few seconds.</summary>
         public static void Ensure()
@@ -45,8 +47,9 @@ namespace StarlitTides
         {
             sampleRate = Mathf.Max(8000, rate);
             atk = Mathf.Exp(-1f / (0.025f * sampleRate));
-            rel = Mathf.Exp(-1f / (0.4f * sampleRate));
+            rel = Mathf.Exp(-1f / (0.25f * sampleRate));
             shelfA = 1f - Mathf.Exp(-2f * Mathf.PI * 6000f / sampleRate);
+            bassA = 1f - Mathf.Exp(-2f * Mathf.PI * 120f / sampleRate);
             limRel = Mathf.Exp(-1f / (0.15f * sampleRate));
         }
 
@@ -64,7 +67,7 @@ namespace StarlitTides
             if (channels <= 0) return;
             for (int i = 0; i + channels <= data.Length; i += channels)
             {
-                float peak = 0f;
+                float peak = 0f, heard = 0f;
                 for (int c = 0; c < channels; c++)
                 {
                     float x = data[i + c];
@@ -73,15 +76,18 @@ namespace StarlitTides
                         shelfLp[c] += shelfA * (x - shelfLp[c]);
                         x -= ShelfCut * (x - shelfLp[c]);
                         data[i + c] = x;
+                        bassLp[c] += bassA * (x - bassLp[c]);
+                        float h = x - bassLp[c]; if (h < 0f) h = -h;
+                        if (h > heard) heard = h;
                     }
                     float a = x; if (a < 0f) a = -a;
                     if (a > peak) peak = a;
                 }
 
                 // Glue: a smoothed level, then the knee curve.
-                env = peak > env ? atk * env + (1f - atk) * peak : rel * env + (1f - rel) * peak;
+                env = heard > env ? atk * env + (1f - atk) * heard : rel * env + (1f - rel) * heard;
                 float g = 1f;
-                if (env > 0.05f)   // below -26 dBFS nothing can be over the knee: skip the maths
+                if (env > 0.17f)   // below -15 dBFS nothing can be over the knee: skip the maths
                     g = Mathf.Pow(10f, GainDb(20f * Mathf.Log10(env)) / 20f);
 
                 // Limiter: clamp at once, let go slowly.

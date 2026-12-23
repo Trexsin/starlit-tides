@@ -33,7 +33,7 @@ namespace StarlitTides
 
         public static event Action OnDash;
         public static event Action<Obstacle> OnHit;
-        /// <summary>Asked before a hit lands; return true to block it (the Bubble Shield).</summary>
+        /// <summary>Asked before a hit lands; return true to block it (Bubble Shield, Breakwater).</summary>
         public static Func<Obstacle, bool> BlockHit;
         /// <summary>A hit was blocked (the Bubble Shield took it).</summary>
         public static event Action<Obstacle> OnHitBlocked;
@@ -524,6 +524,7 @@ namespace StarlitTides
                 obstacle.MarkBlocked();
                 invulnerableUntil = Time.time + 0.6f;
                 if (OnHitBlocked != null) OnHitBlocked(obstacle);
+                if (!obstacle.isActiveAndEnabled) return;   // it burst (Breakwater): nothing left to bounce off
                 Vector3 off = transform.position - obstacle.transform.position;
                 off.y = 0f;
                 velocity = off.normalized * 5f;
