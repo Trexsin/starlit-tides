@@ -4,7 +4,7 @@
 // Creates:
 //   - TextMeshPro font assets from Cinzel (titles) and Quicksand (HUD, text)
 //   - the HUD (circular light meter, score, combo, Starburst timer, pop-ups)
-//   - Main Menu, How to Play, Settings, Pause and Game Over screens + fades
+//   - Main Menu, Voyage Guide, Settings, Pause and Game Over screens + fades
 //   - the menu camera that orbits the bay, with depth of field
 //   - Low / Medium / High quality levels (three URP assets) and the SettingsManager
 // It also switches off the temporary DebugHUD.
@@ -539,7 +539,7 @@ namespace StarlitTides.EditorTools
             fill.fillOrigin = (int)Image.Origin360.Top;
             fill.fillClockwise = false;
             hud.meterFill = fill;
-            hud.meterText = Label("Percent", meter, "100%", bodyFont, 46, TextColor, TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, 6), new Vector2(160, 60));
+            hud.meterText = Label("Percent", meter, "100", bodyFont, 46, TextColor, TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, 6), new Vector2(160, 60));
             Label("Caption", meter, "LIGHT", titleFont, 18, Muted, TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, -34), new Vector2(160, 30)).characterSpacing = 8f;
             // What a collision cost (HudView flashes it in and fades it out).
             hud.damageText = Label("Damage", meter, "", titleFont, 30, new Color(1f, 0.45f, 0.42f), TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0, -122), new Vector2(320, 44));
@@ -611,7 +611,7 @@ namespace StarlitTides.EditorTools
 
             Vector2 size = new Vector2(420, 70);
             ui.menuFirst = MakeButton("PLAY", t, left, new Vector2(150, 30), size, ui.Play, 40);
-            MakeButton("HOW TO PLAY", t, left, new Vector2(150, -60), size, ui.OpenHowToPlay);
+            MakeButton(VoyageGuide.Title, t, left, new Vector2(150, -60), size, ui.OpenHowToPlay);
             MakeButton("SETTINGS", t, left, new Vector2(150, -150), size, ui.OpenSettings);
             MakeButton("QUIT", t, left, new Vector2(150, -240), size, ui.Quit);
 
@@ -622,35 +622,8 @@ namespace StarlitTides.EditorTools
 
         static CanvasGroup BuildHowToPlay(Transform canvas)
         {
-            CanvasGroup screen = Screen("How To Play", canvas);
-            Transform t = screen.transform;
-            Dim(t, 0.4f);
-            Panel("Panel", t, new Vector2(1280, 820));
-            Vector2 c = new Vector2(0.5f, 0.5f);
-            Label("Title", t, "HOW TO PLAY", titleFont, 60, Gold, TextAlignmentOptions.Center, c, new Vector2(0, 330), new Vector2(1000, 80)).fontSharedMaterial = titleGlow;
-
-            Label("Controls", t,
-                "<color=#FFD27A>CONTROLS</color>\n" +
-                "WASD / Arrows / left stick    steer\n" +
-                "Space / A    dash (brief invincibility)\n" +
-                "Esc / Start    pause\n" +
-                "P / Select    photo mode\n\n" +
-                "<color=#FFD27A>THE GOAL</color>\n" +
-                "Your paper boat's light slowly fades. Collect the glowing plankton orbs to keep it alive. Sail out through six zones, from Lantern Bay to the Aurora Deep: each one is faster, and has its own sea life. When the light runs out, the tide goes dark.",
-                bodyFont, 28, TextColor, TextAlignmentOptions.TopLeft, c, new Vector2(-300, -10), new Vector2(560, 560));
-
-            Label("Features", t,
-                "<color=#FFD27A>READ THE SEA</color>\n" +
-                "• <color=#7FE8FF>Jellyfish blooms</color> drift with the current: follow the gap\n" +
-                "• <color=#7FE8FF>Turtles</color> only block you when they surface to breathe\n" +
-                "• <color=#7FE8FF>Dolphins</color> are harmless mid-leap, solid between leaps\n" +
-                "• <color=#7FE8FF>Orcas</color>: fins along the edge, then the pod charges across\n" +
-                "• A <color=#7FE8FF>ring of bubbles</color>? A humpback is about to lunge up: get out!\n" +
-                "• Orb <color=#FFD27A>combos</color>, near misses and the <color=#FFD27A>golden star</color> score big",
-                bodyFont, 28, TextColor, TextAlignmentOptions.TopLeft, c, new Vector2(320, -10), new Vector2(600, 560));
-
-            ui.howToPlayFirst = MakeButton("BACK", t, c, new Vector2(0, -350), new Vector2(320, 64), ui.BackToMenu);
-            return screen;
+            // An empty screen: VoyageGuide (added at runtime) builds its pages here.
+            return Screen("Voyage Guide", canvas);
         }
 
         static CanvasGroup BuildSettings(Transform canvas)
@@ -679,8 +652,9 @@ namespace StarlitTides.EditorTools
             view.batterySaverToggle = MakeToggle("Battery saver when unplugged (30 fps)", t, -95, tx, tw, 28);
             view.menuFpsToggle = MakeToggle("30 fps in menus (cooler)", t, -150, tx, tw, 28);
             view.adaptiveToggle = MakeToggle("Lower 3D resolution if the game slows", t, -205, tx, tw, 28);
-            Label("Hint", t, "Keyboard: WASD / arrows, Space dash, Esc pause, P photo mode\nGamepad supported",
-                  bodyFont, 20, Muted, TextAlignmentOptions.Center, c, new Vector2(L, -290), new Vector2(720, 60));
+            view.autoAccelToggle = MakeToggle("Auto-accelerate (back to slow down)", t, -260, tx, tw, 28);
+            Label("Hint", t, SettingsView.ControlsHint,
+                  bodyFont, 20, Muted, TextAlignmentOptions.Center, c, new Vector2(L, -314), new Vector2(720, 52));
 
             // ---- GRAPHICS ----
             Label("Graphics Header", t, "GRAPHICS", titleFont, 26, Cyan, TextAlignmentOptions.Center, c, new Vector2(R, 335), new Vector2(700, 40));
@@ -698,7 +672,7 @@ namespace StarlitTides.EditorTools
             view.frameRateDropdown = SettingsRow("Frame rate", t, R, -155);
             view.resolutionDetail = Label("Resolution Detail", t, "", bodyFont, 19, Muted, TextAlignmentOptions.Center, c, new Vector2(R, -205), new Vector2(760, 30));
             view.autoDetectButton = MakeButton("AUTO-DETECT BEST SETTINGS", t, c, new Vector2(R, -268), new Vector2(520, 54), null, 24);
-            Label("Graphics Hint", t, "Lower settings run cooler and save battery. The preset resets shadows and reflections.",
+            Label("Graphics Hint", t, SettingsView.PresetHint,
                   bodyFont, 18, Muted, TextAlignmentOptions.Center, c, new Vector2(R, -322), new Vector2(760, 30));
 
             // Changes wait for APPLY; BACK drops anything not applied (SettingsView).
@@ -1014,7 +988,10 @@ namespace StarlitTides.EditorTools
         static void SetIfExists(SerializedProperty parent, string name, int value)
         {
             SerializedProperty p = parent.FindPropertyRelative(name);
-            if (p != null) p.intValue = value;
+            if (p == null) return;
+            // (An on/off setting ignores intValue: realtimeReflectionProbes stayed off for a long time that way.)
+            if (p.propertyType == SerializedPropertyType.Boolean) p.boolValue = value != 0;
+            else p.intValue = value;
         }
 
         static void SetFloatIfExists(SerializedProperty parent, string name, float value)

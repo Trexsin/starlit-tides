@@ -131,10 +131,9 @@ namespace StarlitTides
         void HandleZone(VoyageDirector.Zone zone, int voyage)
         {
             if (zoneTitle == null) return;
-            VoyageDirector director = VoyageDirector.Instance;
-            int number = director != null ? director.ZoneIndex + 1 : 1;
-            zoneTitle.text = (voyage > 1 ? "VOYAGE " + voyage + "  \u2022  " : "") + "ZONE " + number + "\n<size=135%>" + zone.name.ToUpper() + "</size>";
-            if (zoneSubtitle != null) zoneSubtitle.text = zone.subtitle;
+            if (ZoneTitleCard.Instance != null && ZoneTitleCard.Instance.CanShow(zone)) return;   // the horizon title does it
+            zoneTitle.text = zone.name.ToUpper();   // the zone's name only, no number or subtitle
+            if (zoneSubtitle != null) zoneSubtitle.text = "";
             bannerStart = Time.unscaledTime;
         }
 
@@ -212,7 +211,7 @@ namespace StarlitTides
             if (percent != meterPercent)
             {
                 meterPercent = percent;
-                meterText.text = percent + "<size=60%>%</size>";
+                meterText.text = percent.ToString();
             }
 
             // The glow behind the ring breathes; faster and stronger when the light is low.
@@ -276,11 +275,14 @@ namespace StarlitTides
             float alpha = age < 0.15f ? age / 0.15f : 1f - Mathf.Clamp01((age - 1.4f) / 0.5f);
             popupText.alpha = Mathf.Clamp01(alpha) * centre;
             popupText.transform.localScale = Vector3.one * (1f + Mathf.Max(0f, 0.15f - age) * 2f);
-            popupText.rectTransform.anchoredPosition = new Vector2(0f, 196f + Mathf.Clamp01(age / 1.9f) * 14f);
+            // (On a phone the zone title stands right where the pop-ups do: they move below it meanwhile.)
+            float below = Application.isMobilePlatform ? 150f * ZoneTitleCard.Alpha : 0f;
+            popupText.rectTransform.anchoredPosition = new Vector2(0f, 196f - below + Mathf.Clamp01(age / 1.9f) * 14f);
             if (popupBacking != null)
             {
                 Color pb = popupBacking.color; pb.a = popupText.alpha * 0.55f;
                 popupBacking.color = pb;
+                popupBacking.rectTransform.anchoredPosition = new Vector2(0f, 196f - below);
             }
 
             // Zone banner: fades in, holds, fades out.

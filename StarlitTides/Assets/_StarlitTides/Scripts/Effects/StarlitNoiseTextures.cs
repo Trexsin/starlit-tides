@@ -43,7 +43,10 @@ namespace StarlitTides
 
         static Texture2D MakeLattice()
         {
-            var tex = new Texture2D(LatticeSize, LatticeSize, TextureFormat.R16, false, true)
+            // OpenGL ES doesn't promise 16-bit whole-number textures (an extension adds them); every
+            // phone has half floats, so those stand in where the 16-bit ones are missing.
+            bool r16 = SystemInfo.SupportsTextureFormat(TextureFormat.R16);
+            var tex = new Texture2D(LatticeSize, LatticeSize, r16 ? TextureFormat.R16 : TextureFormat.RHalf, false, true)
             {
                 name = "StarlitNoiseLattice",
                 wrapMode = TextureWrapMode.Repeat,
@@ -53,7 +56,12 @@ namespace StarlitTides
             };
             var values = new ushort[LatticeSize * LatticeSize];
             var random = new System.Random(20261205);   // fixed: the same sea every launch
-            for (int i = 0; i < values.Length; i++) values[i] = (ushort)random.Next(0, 65536);
+            for (int i = 0; i < values.Length; i++)
+            {
+                int v = random.Next(0, 65536);
+                values[i] = r16 ? (ushort)v : Mathf.FloatToHalf(v / 65535f);
+            }
+            if (!r16) Debug.Log("[Starlit Tides] Noise grid: half floats (no 16-bit textures here).");
             tex.SetPixelData(values, 0);
             tex.Apply(false, true);   // GPU only from here: no CPU copy kept
             return tex;

@@ -100,12 +100,29 @@ namespace StarlitTides
         public void SetScenerySet(int index)
         {
             index = Mathf.Max(0, index);
+            EnsureRuntimeSet(index);
             if (index == activeSet) return;
             // Crossfade: both sets keep spawning for a while, the old one less and less.
             previousSet = activeSet;
             activeSet = index;
             setBlend = 0f;
             foreach (Band b in ActiveBands) b.travelled = 0f;
+        }
+
+        /// <summary>Builds a zone's scenery set that is made in code rather than by the editor builder
+        /// (Kraken Hollow's), the first time it is needed or asked for ahead of time.</summary>
+        public void EnsureRuntimeSet(int index)
+        {
+            if (index != HollowScenery.SetIndex) return;
+            if (zoneSets != null && index < zoneSets.Length && zoneSets[index] != null && zoneSets[index].bands.Length > 0) return;
+            var list = new System.Collections.Generic.List<ScenerySet>(zoneSets ?? new ScenerySet[0]);
+            while (list.Count <= index) list.Add(null);
+            ScenerySet set = HollowScenery.Build(this);
+            if (set == null) return;
+            list[index] = set;
+            zoneSets = list.ToArray();
+            foreach (Band b in set.bands)
+                foreach (GameObject p in b.prefabs) if (p != null) PoolManager.Prewarm(p, 2);
         }
 
         void Start()

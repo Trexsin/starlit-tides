@@ -81,6 +81,8 @@ Shader "StarlitTides/AbilityFx"
                 float2 p = uv * 2.0 - 1.0;
                 float r = length(p);
                 int mode = (int)round(_Mode);
+                // One result, returned once: early returns trip a false "uninitialized" warning on DirectX.
+                float result = (exp(-r * r * 5.0) + exp(-r * r * 40.0) * 0.8) * smoothstep(1.0, 0.75, r);   // DOT (reaches zero at the quad's edge)
 
                 if (mode == 1)
                 {
@@ -94,9 +96,9 @@ Shader "StarlitTides/AbilityFx"
                         breakup *= smoothstep(0.0, 0.08, d) * smoothstep(0.62, 0.5, d);
                     }
                     float fill = smoothstep(_Progress, 0.0, r) * 0.05 * (1.0 - _Progress);
-                    return (ring * breakup + fill) * smoothstep(1.0, 0.94, r);
+                    result = (ring * breakup + fill) * smoothstep(1.0, 0.94, r);
                 }
-                if (mode == 2)
+                else if (mode == 2)
                 {
                     float core = exp(-r * r * 40.0) * 1.4 + exp(-r * 6.0) * 0.12;
                     float2 a = abs(p);
@@ -104,20 +106,19 @@ Shader "StarlitTides/AbilityFx"
                     float2 q = float2(p.x + p.y, p.x - p.y) * 0.70710678;
                     float2 b = abs(q);
                     float rays2 = exp(-b.x * 80.0) * pow(saturate(1.0 - b.y * 1.8), 3.0) + exp(-b.y * 80.0) * pow(saturate(1.0 - b.x * 1.8), 3.0);
-                    return core + rays * 0.9 + rays2 * 0.45;
+                    result = core + rays * 0.9 + rays2 * 0.45;
                 }
-                if (mode == 3)
+                else if (mode == 3)
                 {
                     float across = exp(-p.x * p.x * 9.0);
                     float up = saturate(uv.y);
-                    return across * pow(1.0 - up, 1.6) * smoothstep(0.0, 0.08, up + 0.02);
+                    result = across * pow(1.0 - up, 1.6) * smoothstep(0.0, 0.08, up + 0.02);
                 }
-                if (mode == 4)
+                else if (mode == 4)
                 {
-                    return exp(-p.y * p.y * 4.0) + exp(-p.y * p.y * 30.0) * 0.8;
+                    result = exp(-p.y * p.y * 4.0) + exp(-p.y * p.y * 30.0) * 0.8;
                 }
-                // DOT
-                return exp(-r * r * 5.0) + exp(-r * r * 40.0) * 0.8;
+                return result;
             }
 
             half4 Frag(Varyings IN) : SV_Target

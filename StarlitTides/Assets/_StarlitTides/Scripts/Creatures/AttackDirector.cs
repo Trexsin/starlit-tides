@@ -77,6 +77,8 @@ namespace StarlitTides
         public float strikeSpacing = 0.4f;
         [Tooltip("How much of the prediction attacks use (1 = full).")]
         public Vector2 accuracy = new Vector2(0.4f, 0.95f);
+        [Tooltip("Furthest (m) a read attack leans toward the player's usual dodge side, so it still hits a boat that stays put.")]
+        public float readLean = 1.4f;
         [Tooltip("Creature damage multiplier.")]
         public Vector2 damage = new Vector2(1f, 1.6f);
 
@@ -297,16 +299,23 @@ namespace StarlitTides
             BoatController boat = BoatController.Instance;
             if (boat == null) return Vector3.zero;
             Vector3 p = boat.transform.position; p.y = 0f;
+            float t = Mathf.Min(seconds, 2.5f);
+            // Wind and waves carry the boat even with hands off the helm: that drift is the sea's, not
+            // the player's, so every attack follows it in full (a still boat is never missed because of it).
+            Vector3 drift = boat.SeaDrift;
+            p.x += drift.x * t;
+            p.z += drift.z * t;
             if (mode != AimMode.Direct)
             {
                 float k = Accuracy;
-                float t = Mathf.Min(seconds, 2.5f);
                 // Constant acceleration for a short look-ahead (turns), easing to constant velocity.
                 Vector3 accel = smoothAcc * Mathf.Clamp01(1f - t / 1.5f);
                 Vector3 move = smoothVel * t + 0.5f * accel * t * t;
                 p.x += move.x * k;
                 p.z += move.z * k * 0.5f;
-                if (mode == AimMode.Read) p.x += dodgeBias * Mathf.Min(dodgeDistance, 5f) * k;
+                // A read leans toward the side the player likes to dodge to, but only so far that a boat
+                // which doesn't move is still inside the strike: reads punish habits, not standing firm.
+                if (mode == AimMode.Read) p.x += Mathf.Clamp(dodgeBias * Mathf.Min(dodgeDistance, 5f) * k, -readLean, readLean);
                 if (Weaving) p.x = Mathf.Lerp(p.x, WeaveCentre(), 0.75f * k + 0.2f);
             }
             float half = PlayArea.HalfWidth;
@@ -360,9 +369,13 @@ namespace StarlitTides
             dodgeDistance = Mathf.Lerp(dodgeDistance, Mathf.Abs(moved), 0.3f);
         }
 
+        /// <summary>When a caution sign last showed (the AudioManager rings a soft warning when one appears).</summary>
+        public static float LastWarnTime = -10f;
+
         /// <summary>A strike is being telegraphed at 'position' this frame.</summary>
         public void Warn(Vector3 position, float urgency)
         {
+            LastWarnTime = Time.time;
             warnings.Add(new Warning { position = position, urgency = Mathf.Clamp01(urgency) });
         }
 

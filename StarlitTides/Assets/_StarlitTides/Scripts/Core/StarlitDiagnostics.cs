@@ -1,6 +1,8 @@
 // StarlitDiagnostics: a self-running performance and release check for builds.
 //
-// Off unless the game is launched with   -starlitDiag
+// Not in release builds: it is compiled into the editor, development builds and builds
+// made with GameBuilder's -diagnostics flag (docs/building.md). There it is off unless the
+// game is launched with   -starlitDiag
 //   open "StarlitTides.app" --args -starlitDiag
 // It then writes to Player.log:
 //   1. what screen size the game really gets in each fullscreen mode (the size
@@ -18,9 +20,26 @@
 //
 //   -starlitTour (with -starlitDiag): the release check. Photographs the main menu,
 //   the Settings screen and every zone of the voyage with the game's own screenshot
-//   (exactly what the player sees), counts every error, exception and failed
-//   assertion the game logged, and quits. Result line: "[Starlit Diag] TOUR RESULT".
+//   (exactly what the player sees), then the last zone's guardian (calmed at once) and
+//   the loop back round, counts every error, exception and failed assertion the game
+//   logged, and quits. Result line: "[Starlit Diag] TOUR RESULT".
+//
+//   -starlitSwap (with -starlitDiag): opens the "drop a card" screen with 3, 4 and 5
+//   abilities held (Paper Cranes coming in) and photographs each, plain and with the
+//   second held card selected, as swap_<n>.png and swap_<n>_hover.png next to Player.log.
+//
+//   -starlitHarbour (with -starlitDiag): opens the harbour on the main menu and photographs
+//   each tab (harbour_0_upgrades, harbour_1_log, harbour_2_pact, harbour_3_shipyard, plus a node selected) next to
+//   Player.log, then quits. It reads the player's own pearls and upgrades and changes nothing.
+//
+//   -starlitRogue (with -starlitDiag): jumps to Sunset Channel, starts the Rogue Wave and
+//   photographs it every 0.7 s as rogue_<n>.png next to Player.log.
+//
+//   -starlitOrca (with -starlitDiag): jumps to Orca Strait, starts an orca hunt where every
+//   attack is a tail slap, and photographs it every 0.25 s as orca_<n>.png (logging each
+//   orca's position, depth and pitch, and any move too fast to be swimming).
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || STARLIT_DIAG
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
@@ -102,6 +121,35 @@ namespace StarlitTides
                 float t0 = Time.realtimeSinceStartup;
                 while (Time.realtimeSinceStartup - t0 < 7f) { KeepAlive(); yield return null; }
                 yield return shot("tour_zone" + (z + 1) + "_" + (voyage != null ? voyage.Current.name.Replace(' ', '_') : "zone"));
+            }
+            // The voyage's end: the last zone's guardian (photographed in its intro and first phase), calmed
+            // at once, and the loop back round to the start of the next voyage.
+            BossDirector bosses = BossDirector.Instance;
+            if (voyage != null && bosses != null)
+            {
+                int last = voyage.ZoneIndex;
+                voyage.DebugSkipToEnd(3f);
+                float t1 = Time.realtimeSinceStartup;
+                while (!bosses.Busy && Time.realtimeSinceStartup - t1 < 25f) { KeepAlive(); yield return null; }
+                string boss = bosses.Current != null ? bosses.Current.GetType().Name : "none";
+                Log("last zone's guardian: " + boss);
+                if (bosses.Busy)
+                {
+                    float[] at = { 4.5f, 7.5f, 8.5f, 9.5f, 10.0f, 10.5f, 11.0f };
+                    t1 = Time.realtimeSinceStartup;
+                    for (int i = 0; i < at.Length; i++)
+                    {
+                        while (Time.realtimeSinceStartup - t1 < at[i]) { KeepAlive(); yield return null; }
+                        yield return shot("tour_boss_" + boss + "_" + i);
+                    }
+                    bosses.AddCalm(1f, "tour");
+                }
+                t1 = Time.realtimeSinceStartup;
+                while (voyage.ZoneIndex == last && Time.realtimeSinceStartup - t1 < 45f) { KeepAlive(); yield return null; }
+                Log("after the last zone: " + voyage.Current.name + (voyage.ZoneIndex == last ? " (STUCK: no loop)" : " (looped)"));
+                t1 = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - t1 < 6f) { KeepAlive(); yield return null; }
+                yield return shot("tour_loop_" + voyage.Current.name.Replace(' ', '_'));
             }
             MemoryCensus();
             Log("TOUR RESULT: " + shots + " screenshots, " + problemCount + " errors/exceptions logged" + (problemCount == 0 ? " (clean)" : ""));
@@ -315,8 +363,12 @@ namespace StarlitTides
 
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitTour") >= 0) { yield return Tour(); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitCompare") >= 0) { yield return Compare(); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitHarbour") >= 0) { yield return HarbourShots(); yield break; }
 
-            bool costOnly = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitCost") >= 0;
+            // -starlitPhone: zones 1, 4 and the last, then the cost of each feature at the phone's
+            // own settings (not forced to High / 100%), uncapped at the screen's 120 Hz.
+            bool phoneRun = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitPhone") >= 0;
+            bool costOnly = phoneRun || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitCost") >= 0;
             bool zonesOnly = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitZones") >= 0;
             if (!costOnly && !zonesOnly) {
             // ---- 1. fullscreen modes ----
@@ -351,6 +403,10 @@ namespace StarlitTides
             VoyageDirector voyage = VoyageDirector.Instance;
             int zones = voyage != null ? voyage.zones.Length : 1;
             MemoryCensus();
+
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitSwap") >= 0) { yield return SwapShots(); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitRogue") >= 0) { yield return RogueShots(); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitOrca") >= 0) { yield return OrcaShots(); yield break; }
 
             // -starlitNatural: sail the end of Lantern Bay, cross into Glow Reef the normal way,
             // wait for its real jellyfish bloom and photograph it (the case players saw magenta in).
@@ -462,14 +518,26 @@ namespace StarlitTides
                 Application.Quit();
                 yield break;
             }
-            for (int z = costOnly ? zones - 1 : 0; z < zones; z++)
+            for (int z = costOnly && !phoneRun ? zones - 1 : 0; z < zones; z++)
             {
+                if (phoneRun && z != 0 && z != Mathf.Min(3, zones - 1) && z != zones - 1) continue;
+                // Uncapped, so the timings show the real work (a capped Apple GPU clocks down and stretches it).
+                if (phoneRun) { QualitySettings.vSyncCount = 0; Application.targetFrameRate = Application.isMobilePlatform ? 120 : -1; }
                 if (zonesOnly && voyage != null && z > 0)
                 {
                     // A real transition: skip to 8 s before the border and sail across it.
                     voyage.DebugSkipToEnd(8f);
                     StartCoroutine(TraceTransition(16f, "zone " + (z + 1)));
                     yield return Measure(16f, "zone " + (z + 1) + " TRANSITION");
+                    // A zone with a guardian holds at its end until it is calmed: calm it at once and sail on.
+                    float hold = Time.realtimeSinceStartup;
+                    while (voyage.ZoneIndex != z && Time.realtimeSinceStartup - hold < 40f)
+                    {
+                        if (BossDirector.Instance != null && BossDirector.Instance.Busy) BossDirector.Instance.AddCalm(1f, "diag");
+                        KeepAlive();
+                        yield return null;
+                    }
+                    if (voyage.ZoneIndex != z) { Log("zone " + (z + 1) + " never came: jumping"); voyage.DebugJumpToZone(z); }
                 }
                 else if (voyage != null && z > 0) voyage.DebugJumpToZone(z);
                 yield return new WaitForSecondsRealtime(zonesOnly ? 0f : 3f);   // let the zone's look and first encounter arrive
@@ -481,9 +549,12 @@ namespace StarlitTides
             // Each feature is measured against a fresh baseline right before it (the
             // GPU clock wanders), and twice, to see through the noise.
             int savedVSync = QualitySettings.vSyncCount, savedTarget = Application.targetFrameRate;
-            QualitySettings.SetQualityLevel(QualitySettings.names.Length - 1, true);
+            if (!phoneRun) QualitySettings.SetQualityLevel(QualitySettings.names.Length - 1, true);
             var asset = QualitySettings.renderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
-            if (asset != null) asset.renderScale = 1f;
+            if (asset != null && !phoneRun) asset.renderScale = 1f;
+            if (phoneRun && voyage != null) { voyage.DebugJumpToZone(0); yield return new WaitForSecondsRealtime(4f); }   // the heaviest zone
+            if (phoneRun) Log("phone settings: " + QualitySettings.names[QualitySettings.GetQualityLevel()] + ", render scale " + (asset != null ? asset.renderScale.ToString("0.00") : "?")
+                              + ", screen " + Screen.width + "x" + Screen.height + ", msaa " + (asset != null ? asset.msaaSampleCount : 0));
             var tests = new List<KeyValuePair<string, System.Action<bool>>>();
             OceanController ocean = OceanController.Instance;
             Renderer oceanRenderer = null;
@@ -499,12 +570,21 @@ namespace StarlitTides
             tests.Add(new KeyValuePair<string, System.Action<bool>>("sea scenery", on => { foreach (DriftingObject d in DriftingObject.Active) if (d is SeaDecor) foreach (Renderer r in d.GetComponentsInChildren<Renderer>()) r.enabled = on; }));
             tests.Add(new KeyValuePair<string, System.Action<bool>>("lane objects (orbs, rocks, creatures)", on => { foreach (DriftingObject d in DriftingObject.Active) if (!(d is SeaDecor)) foreach (Renderer r in d.GetComponentsInChildren<Renderer>()) r.enabled = on; }));
             tests.Add(new KeyValuePair<string, System.Action<bool>>("particles", on => { foreach (ParticleSystemRenderer r in FindObjectsByType<ParticleSystemRenderer>()) r.enabled = on; }));
+            tests.Add(new KeyValuePair<string, System.Action<bool>>("terrain (coast, grass)", on => { foreach (Terrain tr in Terrain.activeTerrains) { tr.drawHeightmap = on; tr.drawTreesAndFoliage = on; } }));
+            tests.Add(new KeyValuePair<string, System.Action<bool>>("grass only", on => { foreach (Terrain tr in Terrain.activeTerrains) tr.drawTreesAndFoliage = on; }));
+            var pointLights = new List<Light>();
+            foreach (Light l in FindObjectsByType<Light>()) if (l.type != LightType.Directional && l.enabled) pointLights.Add(l);
+            tests.Add(new KeyValuePair<string, System.Action<bool>>("point / spot lights (" + pointLights.Count + ")", on => { foreach (Light l in pointLights) if (l != null) l.enabled = on; }));
+            if (camData != null) tests.Add(new KeyValuePair<string, System.Action<bool>>("shadows", on => camData.renderShadows = on));
+            var meshes = new List<Renderer>();
+            foreach (MeshRenderer r in FindObjectsByType<MeshRenderer>()) if (r.enabled && r.isVisible && r.gameObject.isStatic) meshes.Add(r);
+            tests.Add(new KeyValuePair<string, System.Action<bool>>("static scenery meshes (" + meshes.Count + ")", on => { foreach (Renderer r in meshes) if (r != null) r.enabled = on; }));
             tests.Add(new KeyValuePair<string, System.Action<bool>>("sky", on => { if (Camera.main != null) Camera.main.clearFlags = on ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor; }));
             GameManager gm = GameManager.Instance;
             for (int round = 0; round < (costOnly ? 1 : 2); round++)
                 foreach (var t in tests)
                 {
-                    QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
+                    QualitySettings.vSyncCount = 0; Application.targetFrameRate = Application.isMobilePlatform ? 120 : -1;   // (-1 is 30 fps on a phone)
                     if (gm != null) gm.Pause();   // freeze the scene so both readings see the same thing
                     yield return new WaitForSecondsRealtime(0.6f);
                     float baseFps = 0f, offFps = 0f;
@@ -585,7 +665,7 @@ namespace StarlitTides
         {
             var frames = new List<float>();
             var gameSteps = new List<float>();
-            double cpuSum = 0, gpuSum = 0, mainSum = 0; int timed = 0;
+            double cpuSum = 0, gpuSum = 0, mainSum = 0, waitSum = 0, renderSum = 0; int timed = 0;
             var spikes = new StringBuilder();
             int spikeCount = 0;
             float start = Time.realtimeSinceStartup;
@@ -603,6 +683,7 @@ namespace StarlitTides
                 if (FrameTimingManager.GetLatestTimings(1, timings) > 0 && timings[0].gpuFrameTime > 0)
                 {
                     cpuSum += timings[0].cpuFrameTime; gpuSum += timings[0].gpuFrameTime; mainSum += timings[0].cpuMainThreadFrameTime; timed++;
+                    waitSum += timings[0].cpuMainThreadPresentWaitTime; renderSum += timings[0].cpuRenderThreadFrameTime;
                 }
                 if (dt > 0.024f)
                 {
@@ -614,7 +695,8 @@ namespace StarlitTides
                 }
             }
             if (timed > 0)
-                Log(label + " timing: cpu frame " + (cpuSum / timed).ToString("0.0") + " ms, main thread " + (mainSum / timed).ToString("0.0") + " ms, gpu " + (gpuSum / timed).ToString("0.0")
+                Log(label + " timing: cpu frame " + (cpuSum / timed).ToString("0.0") + " ms, main thread " + (mainSum / timed).ToString("0.0") + " ms (present wait " + (waitSum / timed).ToString("0.0")
+                    + ", render thread " + (renderSum / timed).ToString("0.0") + "), gpu " + (gpuSum / timed).ToString("0.0")
                     + " ms; " + spikeCount + " frames over 24 ms" + spikes);
             else Log(label + ": " + spikeCount + " frames over 24 ms (no GPU timing available)" + spikes);
             // How even the game's own time steps are (what decides smooth motion on screen).
@@ -648,10 +730,157 @@ namespace StarlitTides
         }
 
         // Keep the light up so the run lasts through every zone.
+        IEnumerator OrcaShots()
+        {
+            string dir = System.IO.Path.GetDirectoryName(Application.consoleLogPath);
+            yield return new WaitForSecondsRealtime(2f);
+            VoyageDirector voyage = VoyageDirector.Instance;
+            if (voyage != null) voyage.DebugJumpToZone(3);
+            float t0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - t0 < 4f) { KeepAlive(); yield return null; }
+            SeaCreature.DebugForceTailSlap = true;
+            if (EncounterDirector.Instance != null) EncounterDirector.Instance.DebugStart(EncounterKind.OrcaHunt);
+            var last = new Dictionary<SeaCreature, Vector3>();
+            int shot = 0, jumps = 0;
+            // -starlitNoShots: log only (screenshots slow the frame rate, which hides small jumps).
+            bool shots = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitNoShots") < 0;
+            float biggest = 0f, biggestDt = 0f, fastest = 0f;
+            float next = Time.realtimeSinceStartup, end = Time.realtimeSinceStartup + 22f;
+            while (Time.realtimeSinceStartup < end)
+            {
+                KeepAlive();
+                // An orca moving faster than any orca swims (45 m/s past the water, 2 m at least) is a jump.
+                foreach (SeaCreature c in FindObjectsByType<SeaCreature>())
+                {
+                    if (c.behaviour != SeaCreature.Behaviour.OrcaHunt || !c.gameObject.activeInHierarchy) continue;
+                    Vector3 p = c.transform.position;
+                    Vector3 was;
+                    if (last.TryGetValue(c, out was))
+                    {
+                        Vector3 d = p - was; d.z += SeaEventDirector.Tide * Time.deltaTime;
+                        if (d.magnitude > biggest) { biggest = d.magnitude; biggestDt = Time.deltaTime; }
+                        fastest = Mathf.Max(fastest, d.magnitude / Mathf.Max(Time.deltaTime, 1e-4f));
+                        if (d.magnitude > 0.5f && d.magnitude / Mathf.Max(Time.deltaTime, 1e-4f) > 40f)
+                            Log("orca FAST " + c.name + " " + d.ToString("F2") + " in " + (Time.deltaTime * 1000f).ToString("F0") + " ms at " + p.ToString("F1") + " " + c.DebugState);
+                        if (d.magnitude > Mathf.Max(2f, 45f * Time.deltaTime)) { jumps++; Log("orca JUMP " + d.magnitude.ToString("F1") + " m in one frame at " + p.ToString("F1")); }
+                    }
+                    last[c] = p;
+                }
+                if (Time.realtimeSinceStartup >= next)
+                {
+                    next += 0.25f;
+                    if (shots) ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "orca_" + shot.ToString("000") + ".png"));
+                    var b = new StringBuilder("orca_" + shot.ToString("000") + ":");
+                    foreach (SeaCreature c in FindObjectsByType<SeaCreature>())
+                        if (c.behaviour == SeaCreature.Behaviour.OrcaHunt && c.gameObject.activeInHierarchy)
+                            b.Append("  " + c.name + " " + c.transform.position.ToString("F1") + " pitch " + (-Mathf.DeltaAngle(0f, c.transform.eulerAngles.x)).ToString("F0"));
+                    Log(b.ToString());
+                    shot++;
+                }
+                yield return null;
+            }
+            SeaCreature.DebugForceTailSlap = false;
+            Log("ORCA DONE, jumps " + jumps + ", biggest move in one frame " + biggest.ToString("F2") + " m (frame " + (biggestDt * 1000f).ToString("F0") + " ms), fastest " + fastest.ToString("F1") + " m/s, problems " + problemCount);
+            foreach (string p in problems) Log("   " + p);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit();
+        }
+
+        IEnumerator RogueShots()
+        {
+            string dir = System.IO.Path.GetDirectoryName(Application.consoleLogPath);
+            yield return new WaitForSecondsRealtime(2f);
+            VoyageDirector voyage = VoyageDirector.Instance;
+            if (voyage != null) voyage.DebugJumpToZone(2);
+            float t0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - t0 < 4f) { KeepAlive(); yield return null; }
+            if (SeaEventDirector.Instance != null) SeaEventDirector.Instance.DebugStart("Sunset Channel", 0);
+            for (int shot = 0; shot < 22; shot++)
+            {
+                float t1 = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - t1 < 0.7f) { KeepAlive(); yield return null; }
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "rogue_" + shot.ToString("00") + ".png"));
+            }
+            Log("ROGUE DONE in " + (voyage != null ? voyage.Current.name : "?") + ", problems " + problemCount);
+            foreach (string p in problems) Log("   " + p);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit();
+        }
+
+        IEnumerator HarbourShots()
+        {
+            string dir = System.IO.Path.GetDirectoryName(Application.consoleLogPath);
+            foreach (PlayableDirector d in FindObjectsByType<PlayableDirector>()) if (d.state == PlayState.Playing) d.Stop();
+            yield return new WaitForSecondsRealtime(2f);
+            ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "harbour_menu.png"));
+            yield return new WaitForSecondsRealtime(0.5f);
+            HarbourView view = HarbourView.Instance;
+            if (view == null) { Log("HARBOUR: no HarbourView"); Application.Quit(); yield break; }
+            view.Open();
+            string[] names = { "harbour_0_upgrades", "harbour_1_log", "harbour_2_pact", "harbour_3_shipyard" };
+            for (int t = 0; t < names.Length; t++)
+            {
+                view.DebugTab(t);
+                yield return new WaitForSecondsRealtime(1.2f);
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, names[t] + ".png"));
+                yield return new WaitForSecondsRealtime(0.5f);
+                if (t == 0)
+                {
+                    view.DebugSelect(3);
+                    yield return new WaitForSecondsRealtime(0.8f);
+                    ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "harbour_0_upgrades_selected.png"));
+                    yield return new WaitForSecondsRealtime(0.5f);
+                }
+            }
+            Log("HARBOUR DONE, pearls " + Pearls.Total + ", invested " + Harbour.Invested + ", problems " + problemCount);
+            foreach (string p in problems) Log("   " + p);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit();
+        }
+
+        IEnumerator SwapShots()
+        {
+            string dir = System.IO.Path.GetDirectoryName(Application.consoleLogPath);
+            yield return new WaitForSecondsRealtime(3f);
+            if (GameManager.Instance != null) GameManager.Instance.BeginLevelUp();
+            string[] ids = { "wisp_orbit", "lantern_flare", "bubble_shield", "starcall", "moonbeam" };
+            Card incoming = Cards.Find("paper_cranes");
+            CardPickView view = CardPickView.Instance;
+            for (int n = 3; n <= 5 && view != null && incoming != null; n++)
+            {
+                RunCards.Clear();
+                var held = new List<Card>();
+                for (int i = 0; i < n; i++)
+                {
+                    Card c = Cards.Find(ids[i]);
+                    if (c == null) continue;
+                    for (int r = 0; r <= i % 3; r++) RunCards.Take(c);
+                    held.Add(c);
+                }
+                view.OpenReplace(incoming, held, _ => { }, () => { });
+                yield return new WaitForSecondsRealtime(1.6f);
+                view.DebugSelect(-1);
+                yield return new WaitForSecondsRealtime(0.3f);
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "swap_" + n + ".png"));
+                yield return new WaitForSecondsRealtime(0.4f);
+                view.DebugSelect(1);
+                yield return new WaitForSecondsRealtime(0.8f);
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "swap_" + n + "_hover.png"));
+                Log("screenshot swap_" + n + " and swap_" + n + "_hover");
+                yield return new WaitForSecondsRealtime(0.4f);
+            }
+            Log("SWAP DONE, problems " + problemCount);
+            foreach (string p in problems) Log("   " + p);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit();
+        }
+
         static void KeepAlive()
         {
             BoatController boat = BoatController.Instance;
+            RunGuard.MarkPractice();
             if (boat != null && boat.lightMeter != null && boat.lightMeter.Value < 0.5f) boat.lightMeter.Add(0.5f);
         }
     }
 }
+#endif

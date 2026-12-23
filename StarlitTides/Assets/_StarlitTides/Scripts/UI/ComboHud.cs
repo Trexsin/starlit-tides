@@ -138,7 +138,7 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             bool centreFree = game == null || game.State != GameState.LevelUp;
             bool show = combo != null && combo.Combo >= 2 && centreFree;
-            float banner = hud.zoneTitle != null ? hud.zoneTitle.alpha : 0f;     // the zone banner sits where the combo does
+            float banner = Mathf.Max(hud.zoneTitle != null ? hud.zoneTitle.alpha : 0f, ZoneTitleCard.Alpha);     // the zone title sits where the combo does
             float dt = Time.unscaledDeltaTime;
             float now = Time.unscaledTime;
             group.alpha = Mathf.MoveTowards(group.alpha, show ? 1f - banner : 0f, dt * (show ? 6f : 3f));
@@ -163,7 +163,9 @@ namespace StarlitTides
                 {
                     comboShown = combo.Combo;
                     multiplierShown = combo.Multiplier;
-                    text.text = "x" + combo.Multiplier.ToString("0.0") + "  <size=55%>COMBO " + combo.Combo + "</size>";
+                    int light = Mathf.RoundToInt(combo.LightBonus * 100f);
+                    text.text = "x" + combo.Multiplier.ToString("0.0") + "  <size=55%>COMBO " + combo.Combo
+                              + (light > 0 ? "   <color=#FFE7A8>+" + light + "% LIGHT</color>" : "") + "</size>";
                 }
                 text.fontSize = Mathf.Lerp(46f, 64f, k);
                 text.color = Color.Lerp(tint, Color.white, step * 0.8f);

@@ -11,6 +11,9 @@
 // refresh interval per frame (Time.captureDeltaTime). If a frame really takes
 // longer (a hitch, or the machine can't keep up), it switches back to real time
 // at once so the game never runs slow, and locks again after a calm half second.
+// If the screen really refreshes at another rate than it reports (a second monitor, a
+// variable-rate display), locking would run the whole game fast or slow, so the lock is
+// only made, and only kept, while the frames average the reported rate.
 //
 // Real elapsed time for measurements: FramePacer.RealDeltaTime.
 
@@ -32,9 +35,13 @@ namespace StarlitTides
         public float tolerance = 1.35f;
         [Tooltip("Seconds of steady frames before locking (again).")]
         public float relockDelay = 0.5f;
+        /// <summary>How far the average frame may be from the reported refresh interval (0.02 = 2%).</summary>
+        const float RateMatch = 0.02f;
+        const float RateWindow = 2f;   // seconds between checks while locked
 
         float lastRealtime = -1f;
         float steadyFor;
+        int steadyFrames;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -73,16 +80,29 @@ namespace StarlitTides
             bool onTime = real < interval * tolerance && real > interval * 0.5f;
             if (!vsynced || !onTime || !Application.isFocused)
             {
-                steadyFor = 0f;
-                if (Locked) { Locked = false; Time.captureDeltaTime = 0f; }   // real time, right away
+                Unlock();
                 return;
             }
             steadyFor += real;
-            if (!Locked && steadyFor >= relockDelay)
-            {
-                Locked = true;
-                Time.captureDeltaTime = interval;
-            }
+            steadyFrames++;
+            if (steadyFor < (Locked ? RateWindow : relockDelay)) return;
+
+            bool rateMatches = Mathf.Abs(steadyFor / steadyFrames / interval - 1f) < RateMatch;
+            if (!rateMatches) { Unlock(); return; }
+            Locked = true;
+            Time.captureDeltaTime = interval;
+            steadyFor = 0f;
+            steadyFrames = 0;
+        }
+
+        // Back to real time, right away.
+        void Unlock()
+        {
+            steadyFor = 0f;
+            steadyFrames = 0;
+            if (!Locked) return;
+            Locked = false;
+            Time.captureDeltaTime = 0f;
         }
     }
 }

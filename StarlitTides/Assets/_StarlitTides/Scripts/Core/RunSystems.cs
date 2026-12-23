@@ -14,6 +14,8 @@
 //   ActivityDirector                    optional challenges (gates, hold the light...)
 //   BossDirector                        the boss at the end of a zone (Calm meter)
 //   RouteChoice                         the route card after each zone, keepsake blessing
+//   ObstacleCourse                      rocks laid out as designed formations and set pieces
+//   ZoneTitleCard                       the big title that announces each new zone
 //   HarbourView                         the harbour button and upgrades panel on the menu
 //   FishSchools + SeaStardust           glowing fish under the sea, motes of light drifting above it
 
@@ -65,6 +67,9 @@ namespace StarlitTides
                 go.AddComponent<ActivityDirector>();
                 go.AddComponent<BossDirector>();
                 go.AddComponent<RouteChoice>();
+                go.AddComponent<ObstacleCourse>();
+                go.AddComponent<ZoneTitleCard>();
+                go.AddComponent<KrakenForeshadow>();
             }
 
             if (FishSchools.Instance == null)
@@ -74,10 +79,14 @@ namespace StarlitTides
                 go.AddComponent<SeaStardust>();
             }
 
+            if (TouchControls.Instance == null && Application.isMobilePlatform)
+                new GameObject("Touch Controls").AddComponent<TouchControls>();
+
             if (HarbourView.Instance == null)
             {
                 GameObject go = new GameObject("Harbour");
                 go.AddComponent<HarbourView>();
+                go.AddComponent<VoyageGuide>();
             }
         }
     }

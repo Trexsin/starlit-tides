@@ -114,11 +114,13 @@ namespace StarlitTides
         {
             if (prefab == null) return;
 
+            float start = Time.realtimeSinceStartup;
             List<GameObject> made = new List<GameObject>();
             for (int i = 0; i < count; i++)
                 made.Add(Spawn(prefab, new Vector3(0f, -500f, 0f), Quaternion.identity));
 
             foreach (GameObject obj in made) Despawn(obj);
+            StartupLog.Slow("prewarm " + prefab.name + " x" + count, start);
         }
     }
 }

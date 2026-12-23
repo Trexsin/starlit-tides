@@ -4,11 +4,14 @@
 //   (meter)  [=============>------]
 //            (o)(o)(o)                                blessings and bargains, rank pips under each
 //
-//                 [ab][ab][ab][ab]  |  [dash]         bottom centre
+//                 [ab][ab][ab][ab]  |  [dash]         bottom centre (phones: top left, no dash slot)
 //
 // Ability slots show the card's painting; a dark sweep runs round while it
 // recharges, the frame lights up when it's ready, and the slot flashes and
-// pops when it fires. Each frame is in its card's rarity colour; evolved
+// pops when it fires. The active abilities come first, full size, with their
+// key on a cap at the top; the cap turns gold when casting now would catch a
+// hunter, and the slot shakes if the key comes too early. Passive ones follow,
+// smaller and without a key. (Phones cast from TouchControls' buttons.) Each frame is in its card's rarity colour; evolved
 // abilities get the shifting Mythic aurora. Open slots show as empty frames,
 // and until level 8 a locked fourth slot shows "LV 8". Blessing chips are
 // framed in their rarity colour too. The dash slot works the same way from the
@@ -28,7 +31,8 @@ namespace StarlitTides
     public class XpHud : MonoBehaviour
     {
         static readonly Color BarColor = new Color(0.55f, 1f, 0.78f);
-        const float BarWidth = 300f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f;
+        const float RowWidth = 600f, BarWidth = 300f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f, PassiveScale = 0.8f;
+        static readonly Color CapWaiting = new Color(0.45f, 0.5f, 0.62f);
 
         class Slot
         {
@@ -40,6 +44,10 @@ namespace StarlitTides
             public Card card;
             public float pop;
             public bool wasReady;
+            public RectTransform cap;   // the key that casts it
+            public Image capBack;
+            public TextMeshProUGUI capText;
+            public float x, scale = 1f;
         }
 
         RectTransform root, barClip, barTip, chipRow, abilityRow;
@@ -54,7 +62,7 @@ namespace StarlitTides
         float shown;          // displayed fill (0..1, can run past 1 while catching up a level)
         int shownLevel = 1, levelTextShown = -1, xpShown = -1, xpNextShown = -1;
         float flash;
-        bool iconsDirty = true;
+        bool iconsDirty = true, padNames;
         float lastDash = 1f;
 
         void OnEnable() { RunCards.OnChanged += MarkDirty; LevelSystem.OnLevelUp += HandleLevelUp; }
@@ -97,6 +105,7 @@ namespace StarlitTides
                 xpText.text = xp + " <color=#7F8AA8>/ " + next + " XP</color>";
             }
 
+            if (padNames != StarlitInput.UsingGamepad) { padNames = StarlitInput.UsingGamepad; iconsDirty = true; }
             if (iconsDirty) RefreshIcons();
             UpdateAbilities(dt);
         }
@@ -120,6 +129,11 @@ namespace StarlitTides
                 Card evo = Cards.EvolutionOf(s.card.id);
                 bool evolved = evo != null && RunCards.Rank(evo) > 0;
                 Animate(s, ready, fired, evolved ? Rarities.Aurora(now, i) : s.card.RarityColor, s.card.color, now, dt, i);
+                if (!s.card.IsActive || abilities == null) continue;
+                bool good = ready >= 0.999f && show && abilities.WouldCatch(s.card.id);
+                s.capBack.color = Color.Lerp(s.capBack.color, good ? UiKit.Gold : ready >= 0.999f ? UiKit.Ink : CapWaiting, dt * 12f);
+                float early = 1f - abilities.SinceDenied(s.card.id) / 0.3f;
+                s.root.anchoredPosition = new Vector2(s.x + (early > 0f ? Mathf.Sin(now * 70f) * 5f * early : 0f), 0f);
             }
 
             BoatController boat = BoatController.Instance;
@@ -143,7 +157,7 @@ namespace StarlitTides
             s.glow.color = UiKit.Alpha(glowColor, (isReady ? 0.22f + 0.12f * pulse : 0f) + 0.6f * s.pop);
             s.art.color = isReady ? Color.white : new Color(0.62f, 0.66f, 0.78f);
             s.flash.color = UiKit.Alpha(Color.white, 0.6f * s.pop * s.pop);
-            float scale = 1f + 0.16f * s.pop * s.pop;
+            float scale = s.scale * (1f + 0.16f * s.pop * s.pop);
             s.root.localScale = new Vector3(scale, scale, 1f);
         }
 
@@ -155,24 +169,33 @@ namespace StarlitTides
             int level = LevelSystem.Instance != null ? LevelSystem.Instance.Level : 1;
             int open = RunCards.AbilitySlots(level);
             int chip = 0, ability = 0;
+            // Active abilities first, in the order of their keys.
+            List<Card> bar = RunCards.HeldIn(CardKind.Ability);
+            List<Card> passive = bar.FindAll(c => !c.active);
+            bar.RemoveAll(c => !c.active);
+            bar.Sort((a, b) => RunCards.KeyOf(a).CompareTo(RunCards.KeyOf(b)));
+            bar.AddRange(passive);
+            foreach (Card card in bar)
+            {
+                if (ability >= open) break;
+                Slot s = EnsureAbility(ability++);
+                Show(s, card, RunCards.Rank(card));
+                s.scale = card.active ? 1f : PassiveScale;
+                string key = StarlitInput.AbilityKeyName(RunCards.KeyOf(card));   // (empty for a passive one, and on phones)
+                s.cap.gameObject.SetActive(key.Length > 0);
+                s.capText.text = key;
+                s.cap.sizeDelta = new Vector2(Mathf.Max(26f, s.capText.GetPreferredValues(key).x + 14f), 26f);
+            }
+            dash.label.text = StarlitInput.DashKeyName;
             foreach (KeyValuePair<Card, int> held in RunCards.Held)
             {
                 Card card = held.Key;
-                if (card.kind == CardKind.Evolution) continue;   // shown as a gold frame on its ability
-                if (card.kind == CardKind.Ability)
-                {
-                    if (ability >= open) continue;
-                    Slot s = EnsureAbility(ability++);
-                    Show(s, card, held.Value);
-                }
-                else
-                {
-                    if (chip >= 8) continue;
-                    Slot s = EnsureChip(chip++);
-                    Show(s, card, held.Value);
-                    s.frame.color = UiKit.Alpha(card.kind == CardKind.Bargain ? new Color(1f, 0.45f, 0.55f) : card.RarityColor, 0.8f);
-                    s.glow.color = UiKit.Alpha(card.color, 0.25f);
-                }
+                if (card.kind == CardKind.Evolution || card.kind == CardKind.Ability) continue;   // (an evolution shows as an aurora frame on its ability)
+                if (chip >= 8) continue;
+                Slot s = EnsureChip(chip++);
+                Show(s, card, held.Value);
+                s.frame.color = UiKit.Alpha(card.kind == CardKind.Bargain ? new Color(1f, 0.45f, 0.55f) : card.RarityColor, 0.8f);
+                s.glow.color = UiKit.Alpha(card.color, 0.25f);
             }
             // Open slots as empty frames (once you hold an ability), and the slot that opens at level 8.
             int shown = ability;
@@ -189,8 +212,9 @@ namespace StarlitTides
             float width = ability * SlotSize + Mathf.Max(0, ability - 1) * SlotGap;
             float total = width + (ability > 0 ? 34f : 0f) + SlotSize;
             float x = -total * 0.5f + SlotSize * 0.5f;
-            for (int i = 0; i < ability; i++) { abilitySlots[i].root.anchoredPosition = new Vector2(x, 0f); x += SlotSize + SlotGap; }
-            divider.enabled = ability > 0;
+            if (Application.isMobilePlatform) x = (SlotSize - RowWidth) * 0.5f;   // phones: from the left, under the XP bar
+            for (int i = 0; i < ability; i++) { abilitySlots[i].x = x; abilitySlots[i].root.anchoredPosition = new Vector2(x, 0f); x += SlotSize + SlotGap; }
+            divider.enabled = ability > 0 && !Application.isMobilePlatform;
             if (ability > 0) { x += 34f - SlotGap; divider.rectTransform.anchoredPosition = new Vector2(x - SlotSize * 0.5f - 17f, 0f); }
             dash.root.anchoredPosition = new Vector2(x, 0f);
         }
@@ -199,8 +223,9 @@ namespace StarlitTides
         {
             bool locked = label.Length > 0;
             s.card = null;
+            s.cap.gameObject.SetActive(false);
             s.root.gameObject.SetActive(true);
-            s.root.localScale = Vector3.one;
+            s.root.localScale = Vector3.one * PassiveScale;
             s.art.enabled = false;
             s.glyph.enabled = true;
             s.glyph.text = locked ? "" : "+";
@@ -272,7 +297,7 @@ namespace StarlitTides
             chipRow = UiKit.Rect("Blessings", root, topLeft, new Vector2(0f, -62f), new Vector2(BarWidth, ChipSize + 12f));
 
             // The ability bar, bottom centre.
-            abilityRow = UiKit.Rect("Abilities", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 46f + SlotSize * 0.5f), new Vector2(600f, SlotSize));
+            abilityRow = UiKit.Rect("Abilities", hud.transform, new Vector2(0.5f, 0f), new Vector2(0f, 46f + SlotSize * 0.5f), new Vector2(RowWidth, SlotSize));
             abilityRow.pivot = new Vector2(0.5f, 0.5f);
             abilityGroup = abilityRow.gameObject.AddComponent<CanvasGroup>();
             abilityGroup.alpha = 0f;
@@ -287,6 +312,17 @@ namespace StarlitTides
             dash.glyph.text = "»";
             dash.label.text = "SPACE";
             foreach (Image p in dash.pips) p.gameObject.SetActive(false);
+            if (Application.isMobilePlatform)
+            {
+                // The boat sails where the bar would sit, and the DASH button shows its own recharge:
+                // the abilities go top left under the blessings, without the dash slot.
+                dash.root.gameObject.SetActive(false);
+                rowShade.enabled = false;
+                abilityRow.anchorMin = abilityRow.anchorMax = topLeft;
+                abilityRow.pivot = new Vector2(0f, 1f);
+                abilityRow.anchoredPosition = new Vector2(HudSkin.Margin + 170f, -166f);
+                abilityRow.localScale = Vector3.one * 0.9f;
+            }
             return true;
         }
 
@@ -340,6 +376,15 @@ namespace StarlitTides
             }
             s.label = UiKit.Text("Label", s.root, "", false, 12, UiKit.Muted, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -14f), new Vector2(100f, 18f), 3f);
             if (!pips) foreach (Image p in s.pips) p.enabled = false;
+
+            // The key cap, sitting on the top edge.
+            s.cap = UiKit.Rect("Key", s.root, new Vector2(0.5f, 1f), new Vector2(0f, 10f), new Vector2(26f, 26f));
+            UiKit.Image("Shade", s.cap, UiKit.Glow, new Color(0.01f, 0.01f, 0.05f, 0.6f), c, Vector2.zero, new Vector2(58f, 52f));
+            s.capBack = UiKit.Image("Back", s.cap, UiKit.RoundedSmall, UiKit.Ink, c, Vector2.zero, Vector2.zero, true, 2f);
+            s.capBack.rectTransform.anchorMin = Vector2.zero;
+            s.capBack.rectTransform.anchorMax = Vector2.one;
+            s.capText = UiKit.Text("Name", s.cap, "", true, 16, UiKit.Night, TextAlignmentOptions.Center, c, Vector2.zero, new Vector2(100f, 26f));
+            s.cap.gameObject.SetActive(false);
             return s;
         }
     }

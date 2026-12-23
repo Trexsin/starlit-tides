@@ -3,7 +3,8 @@
 // level sent to the leaderboard.
 //
 // Vows are saved in PlayerPrefs ("ST_Pact_<id>") and stay on until turned off.
-// Apply() runs inside RunModifiers.Reset; the level is locked when a run starts.
+// Apply() runs inside RunModifiers.Reset. The vows sworn when a run starts hold for
+// the whole run: the reward and the hardship always go together.
 
 using System;
 using UnityEngine;
@@ -31,6 +32,7 @@ namespace StarlitTides
 
         /// <summary>The pact level of the run under way (0-3).</summary>
         public static int RunLevel { get; private set; }
+        static readonly bool[] sworn = new bool[All.Length];
 
         public static bool IsOn(Vow v) { return PlayerPrefs.GetInt("ST_Pact_" + v.id, 0) == 1; }
 
@@ -46,11 +48,19 @@ namespace StarlitTides
             get { int n = 0; foreach (Vow v in All) if (IsOn(v)) n++; return n; }
         }
 
-        public static void BeginRun() { RunLevel = Level; }
+        public static void BeginRun()
+        {
+            RunLevel = 0;
+            for (int i = 0; i < All.Length; i++)
+            {
+                sworn[i] = IsOn(All[i]);
+                if (sworn[i]) RunLevel++;
+            }
+        }
 
         public static void Apply()
         {
-            foreach (Vow v in All) if (IsOn(v) && v.apply != null) v.apply();
+            for (int i = 0; i < All.Length; i++) if (sworn[i] && All[i].apply != null) All[i].apply();
             float reward = 1f + RewardPerVow * RunLevel;
             RunModifiers.ScoreMul *= reward;
             RunModifiers.PearlMul *= reward;

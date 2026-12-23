@@ -25,6 +25,16 @@
 //                   lunges up through it as you arrive
 //   GiantWhale      the giant glowing whale event (WhaleEvent)
 //
+// Kraken Hollow's octopuses (Octopus.cs, built in code and pooled):
+//   Ringlets        blue-ringed octopuses lurking half-sunk, stalking your
+//                   course; one flares its rings and pounces, webbing over you
+//   DeepReacher     a den's arm rises, leans at you along a red path, lashes
+//                   out and, if it touches, coils round the boat and drags it
+//   Inkjets         two or three wait at the lane edge, jet at a red-marked
+//                   spot and web over it, leaving ink clouds (later, decoys)
+//   Mimics          "orbs" beside the chains that unfurl and leap on you
+//   Dumbos          a friendly flock flapping ahead, leaving a trail of orbs
+//
 // The PacingDirector decides when encounters may start: none in the arrival
 // and approach beats or a breather, only the zone's signature creature (the
 // first in its list) in the teach beat, and shorter gaps in the hunt and swarm
@@ -66,6 +76,15 @@ namespace StarlitTides
         public float washPush = 12f;
 
         public bool Busy { get { return running != null; } }
+
+        /// <summary>Starts an encounter now (testing and diagnostics).</summary>
+        public void DebugStart(EncounterKind kind)
+        {
+            VoyageDirector voyage = VoyageDirector.Instance;
+            if (voyage == null) return;
+            if (running != null) StopCoroutine(running);
+            running = StartCoroutine(Run(kind, voyage));
+        }
         public EncounterKind? CurrentEncounter { get; private set; }
 
         Coroutine running;
@@ -137,6 +156,7 @@ namespace StarlitTides
             if (voyage.Stage != lastStage)
             {
                 lastStage = voyage.Stage;
+                if (HasOctopuses(voyage.Current)) OctopusCreatures.Prewarm();   // built once, under the zone title
                 encountersThisZone = 0;
                 giantWhaleUsed = false;
                 PacingDirector beats = PacingDirector.Instance;
@@ -196,6 +216,11 @@ namespace StarlitTides
                 case EncounterKind.OrcaWaveWash: routine = OrcaWaveWash(voyage); filler = 0.5f; break;
                 case EncounterKind.HumpbackLunge: routine = Humpbacks(voyage); filler = 0.4f; break;
                 case EncounterKind.GiantWhale: routine = GiantWhale(); filler = 0.3f; break;
+                case EncounterKind.Ringlets: routine = Ringlets(voyage); filler = 0.6f; break;
+                case EncounterKind.DeepReacher: routine = DeepReachers(voyage); filler = 0.5f; break;
+                case EncounterKind.Inkjets: routine = Inkjets(voyage); filler = 0.6f; break;
+                case EncounterKind.Mimics: routine = Mimics(voyage); filler = 0.8f; break;
+                case EncounterKind.Dumbos: routine = Dumbos(); filler = 0.7f; break;
             }
             if (difficulty != null) difficulty.FillerScale = filler;
             if (routine != null) yield return routine;
@@ -416,7 +441,7 @@ namespace StarlitTides
             }
             if (HudView.Instance != null) HudView.Instance.Popup("The pod lines up...");
             if (AudioManager.Instance != null && pod.Count > 0) AudioManager.Instance.PlayCue(AudioManager.SeaCue.OrcaCall, pod[0].transform.position);
-            yield return new WaitForSeconds(2.4f);
+            yield return new WaitForSeconds(1.8f);
             foreach (SeaCreature o in pod) if (o != null && o.isActiveAndEnabled) o.BeginDive();   // ...and dives together
             yield return WashWave(-side, side * (Lane + 6f));
         }
@@ -452,7 +477,7 @@ namespace StarlitTides
             {
                 float dt = Time.deltaTime;
                 float prev = x;
-                x += dir * washSpeed * dt;
+                x += dir * washSpeed * 1.5f * dt;
                 float boatZ = BoatZ;
 
                 rippleTimer -= dt;
@@ -519,6 +544,137 @@ namespace StarlitTides
             float z = BoatZ + 1f + Tide * (ring + 0.2f);
             SeaCreature h = Spawn<SeaCreature>(humpback, new Vector3(x, 0f, z));
             if (h != null) h.BeginBubbleNet(ring, mode);
+        }
+
+        // ------------------------------------------------------------------ Kraken Hollow
+
+        static bool HasOctopuses(VoyageDirector.Zone zone)
+        {
+            if (zone == null || zone.encounters == null) return false;
+            foreach (var e in zone.encounters) if (e.kind >= EncounterKind.Ringlets) return true;
+            return false;
+        }
+
+        static Octopus SpawnOctopus(Octopus.Kind kind, Vector3 p)
+        {
+            GameObject t = OctopusCreatures.Template(kind);
+            if (t == null) return null;
+            GameObject go = PoolManager.Spawn(t, p, Quaternion.identity);
+            return go != null ? go.GetComponent<Octopus>() : null;
+        }
+
+        IEnumerator Ringlets(VoyageDirector voyage)
+        {
+            // Lurkers scattered ahead, half-sunk and dull; each stalks a slightly different line
+            // (left of, on, right of the course you hold), so dodging one sideways can feed you to the next.
+            int count = GameRandom.Encounter.Range(4, voyage.ZoneProgress > 0.5f || voyage.Voyage > 1 ? 8 : 7);
+            var group = new List<Octopus>();
+            for (int i = 0; i < count; i++)
+            {
+                float x = GameRandom.Encounter.Range(-Lane, Lane);
+                float z = spawnZ - 20f + i * GameRandom.Encounter.Range(5f, 8f);
+                Octopus o = SpawnOctopus(Octopus.Kind.Ringlet, new Vector3(x, 0f, z));
+                if (o == null) continue;
+                float slot = (i % 3 - 1) * GameRandom.Encounter.Range(2.2f, 3.4f);
+                o.BeginRinglet(slot);
+                group.Add(o);
+            }
+            Tip("Ringlets stalk your course. When one flares its blue rings it pounces: leave the red circle!");
+            yield return WaitForPod(group, (spawnZ + 40f + count * 8f) / Tide + 4f);
+        }
+
+        IEnumerator DeepReachers(VoyageDirector voyage)
+        {
+            // One den, two from halfway through the zone (or on a later voyage): their slams take turns.
+            int dens = voyage.ZoneProgress > 0.5f || voyage.Voyage > 1 ? 2 : 1;
+            var arms = new List<Octopus>();
+            for (int i = 0; i < dens; i++)
+            {
+                Octopus o = SpawnOctopus(Octopus.Kind.Reacher, new Vector3(0f, 0f, BoatZ + 60f));
+                if (o == null) continue;
+                o.BeginReacher(Mathf.Clamp(Strikes, 2, 3), 0.4f + i * 1.6f);
+                arms.Add(o);
+            }
+            if (HudView.Instance != null) HudView.Instance.Popup("Something stirs below...");
+            Tip("An arm rises and leans at you: get off the red path, or it grabs you. Dash to tear free!");
+            yield return WaitForPod(arms, 40f);
+        }
+
+        IEnumerator Inkjets(VoyageDirector voyage)
+        {
+            int count = GameRandom.Encounter.Range(2, voyage.ZoneProgress > 0.5f || voyage.Voyage > 1 ? 4 : 3);
+            float side = Side;
+            int jets = Strikes >= 3 ? 2 : 1;
+            var pod = new List<Octopus>();
+            for (int i = 0; i < count; i++)
+            {
+                float s = i % 2 == 0 ? side : -side;
+                Octopus o = SpawnOctopus(Octopus.Kind.Inkjet, new Vector3(s * (PlayArea.HalfWidth + 1.2f), 0f, BoatZ + 42f + i * 6f));
+                if (o == null) continue;
+                o.BeginInkjet(s, i, jets);
+                pod.Add(o);
+            }
+            Tip("Inkjets jet along the red line and throw their web over the circle. Ink dims your lantern");
+            yield return WaitForPod(pod, 35f);
+        }
+
+        IEnumerator Mimics(VoyageDirector voyage)
+        {
+            // Each poses beside a different chain, never in one.
+            int count = GameRandom.Encounter.Range(2, 4);
+            bool nightEyes = RunModifiers.TelegraphMul > 1.01f;
+            var used = new HashSet<int>();
+            var group = new List<Octopus>();
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 p;
+                if (!BesideChain(used, out p))
+                    p = new Vector3(GameRandom.Encounter.Range(-PlayArea.OrbHalfWidth, PlayArea.OrbHalfWidth), 0f, spawnZ);
+                Octopus o = SpawnOctopus(Octopus.Kind.Mimic, p);
+                if (o != null) { o.BeginMimic(nightEyes); group.Add(o); }
+                if (i == 0) Tip("Not every orb is an orb: no sparkle, an odd bob, a hint of magenta...");
+                yield return new WaitForSeconds(GameRandom.Encounter.Range(1.6f, 2.6f));
+            }
+            yield return WaitForPod(group, 20f);
+        }
+
+        // A spot about 2.8 m beside an orb of a chain that is still far ahead.
+        static bool BesideChain(HashSet<int> used, out Vector3 p)
+        {
+            p = Vector3.zero;
+            float bz = BoatZ;
+            float half = PlayArea.OrbHalfWidth;
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Orb orb = thing as Orb;
+                if (orb == null || orb.chainId == 0 || used.Contains(orb.chainId) || orb.IsGolden) continue;
+                Vector3 o = orb.transform.position;
+                if (o.z < bz + 55f || o.z > bz + 115f) continue;
+                float s = o.x > 0f ? -1f : 1f;   // the side with more room
+                float x = o.x + s * 2.8f;
+                if (Mathf.Abs(x) > half) x = o.x - s * 2.8f;
+                if (Mathf.Abs(x) > half) continue;
+                used.Add(orb.chainId);
+                p = new Vector3(x, 0f, o.z + GameRandom.Encounter.Range(-1f, 1f));
+                return true;
+            }
+            return false;
+        }
+
+        IEnumerator Dumbos()
+        {
+            int count = GameRandom.Encounter.Range(4, 7);
+            float seconds = GameRandom.Encounter.Range(10f, 13f);
+            var flock = new List<Octopus>();
+            for (int i = 0; i < count; i++)
+            {
+                Octopus o = SpawnOctopus(Octopus.Kind.Dumbo, new Vector3(BoatX + GameRandom.Encounter.Range(-3f, 3f), 0f, BoatZ + 45f + i * 2f));
+                if (o == null) continue;
+                o.BeginDumbo(i, count, seconds);
+                flock.Add(o);
+            }
+            if (HudView.Instance != null) HudView.Instance.Popup("Dumbo octopuses! Follow their trail");
+            yield return WaitForPod(flock, seconds + 4f);
         }
 
         IEnumerator GiantWhale()

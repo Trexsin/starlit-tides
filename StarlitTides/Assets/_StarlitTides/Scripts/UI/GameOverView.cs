@@ -114,7 +114,7 @@ namespace StarlitTides
             StringBuilder s = new StringBuilder();
             if (DailyVoyage.IsDailyRun) s.AppendLine("<color=#FFD27A>DAILY VOYAGE " + DailyVoyage.Label(DailyVoyage.RunSeed) + "</color>");
             foreach (LeaderboardClient.Entry e in entries)
-                s.AppendLine("<color=#8FA3C7>" + e.rank + ".</color>  " + e.name + (e.pact > 0 ? "  <size=70%><color=#FF8C73>PACT " + e.pact + "</color></size>" : "") + "<pos=75%>" + e.score.ToString("N0"));
+                s.AppendLine("<color=#8FA3C7>" + e.rank + ".</color>  " + CleanName(e.name) + (e.pact > 0 ? "  <size=70%><color=#FF8C73>PACT " + e.pact + "</color></size>" : "") + "<pos=75%>" + e.score.ToString("N0"));
             topScoresText.text = s.ToString();
         }
 

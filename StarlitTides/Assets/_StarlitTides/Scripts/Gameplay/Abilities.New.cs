@@ -1,17 +1,20 @@
-// Abilities.New: the five abilities that do something other than a plain stun
-// around the boat. Like the others they fire by themselves, have 5 ranks
-// (Cards.cs describes them) and evolve at rank 5 with their partner blessing.
+// Abilities.New: the six abilities that do something other than a plain stun
+// around the boat. Like the others they have 5 ranks (Cards.cs describes them)
+// and evolve at rank 5 with their partner blessing. Siren Song, Lotus Bloom and
+// Whale Song are active (cast with a key); the rest work by themselves.
 //
 //   Firefly Lure  (Common)     a firefly fetches an orb you would miss, for half its light
-//                 -> Firefly Crown     two at a time, twice as often, full light
-//   Paper Cranes  (Uncommon)   homing paper cranes peck the nearest creatures
+//                 -> Firefly Crown     two at a time, twice as often, from further away, full light
+//   Paper Cranes  (Common)     homing paper cranes, one to a hunter
 //                 -> Thousand Cranes   twice as often, and a flock of five on every dash
-//   Siren Song    (Rare)       a lullaby stops a group of creatures from attacking
-//                 -> Leviathan Lullaby the sea falls asleep: a wide stun, then a long lull
-//   Undertow      (Rare)       a whirlpool where you are holds anything that follows you in
-//                 -> Maelstrom         twice as wide, and catches everything close the moment it opens
-//   Whale Song    (Legendary)  a spirit whale breaches beside you and stuns everything near
-//                 -> Sky Whale         sooner, and the whale swims into the sky raining stars
+//   Siren Song    (Rare)       a lullaby: nothing in earshot starts an attack while it lasts
+//                 -> Leviathan Lullaby the sea falls asleep: a wide stun and a longer, wider lull
+//   Lotus Bloom   (Rare)       a lotus opens round the boat, stuns what swims in and draws in orbs
+//                 -> Maelstrom         twice as wide, open for longer
+//   Breakwater    (Rare)       a rock that hits the boat bursts into orbs instead
+//                 -> Icebreaker        twice as often, the chunks stun, and a dash smashes rocks for free
+//   Whale Song    (Legendary)  a spirit whale breaches beside you and stuns everything near, then what comes near
+//                 -> Sky Whale         sooner, and the whale swims into the sky and drops stars on the next attackers
 
 using System.Collections.Generic;
 using UnityEngine;
@@ -22,14 +25,14 @@ namespace StarlitTides
     {
         public static float Tide { get { return OceanController.Instance != null ? OceanController.Instance.tideSpeed : 8f; } }
 
-        /// <summary>Stunnable creatures within 'radius' of 'centre'.</summary>
+        /// <summary>Hostile creatures light can stun within 'radius' of 'centre'.</summary>
         public static List<Obstacle> CreaturesNear(Vector3 centre, float radius, List<Obstacle> into)
         {
             into.Clear();
             foreach (DriftingObject thing in DriftingObject.Active)
             {
                 Obstacle o = thing as Obstacle;
-                if (o == null || !o.Stunnable || !o.isActiveAndEnabled) continue;
+                if (o == null || !o.Stunnable || !o.IsHostile || !o.isActiveAndEnabled) continue;
                 Vector3 d = o.transform.position - centre; d.y = 0f;
                 if (d.magnitude - o.radius * 0.6f <= radius) into.Add(o);
             }
@@ -40,6 +43,7 @@ namespace StarlitTides
         public static void StarStrike(Obstacle target, float radius, float stun)
         {
             if (target == null) return;
+            AbilitySystem.Claim(target, 1f);
             Vector3 to = target.transform.position; to.y = AbilitySystem.WaterHeight(to);
             GameObject prefab = PowerUpManager.Instance != null ? PowerUpManager.Instance.shootingStarPrefab : null;
             ShootingStar star = null;
@@ -82,7 +86,8 @@ namespace StarlitTides
         public override string Id { get { return "firefly_lure"; } }
 
         static readonly Color Fly = new Color(1.6f, 2.2f, 0.7f);
-        const float Range = 10f, FlightTime = 0.38f;
+        const float FlightTime = 0.38f;
+        float Range { get { return Evolved ? 16f : 10f; } }
 
         class Firefly
         {
@@ -174,7 +179,7 @@ namespace StarlitTides
                 foreach (Firefly f in flies) if (f != null && f.target == o) taken = true;
                 if (taken) continue;
                 Vector3 d = o.transform.position - b; d.y = 0f;
-                if (d.z > 8f || d.z < -3f) continue;
+                if (d.z > Range * 0.8f || d.z < -3f) continue;
                 bool missed = Mathf.Abs(d.x) > 2.6f || d.z < 0.8f;
                 if (!missed) continue;
                 float dist = d.magnitude;
@@ -229,10 +234,11 @@ namespace StarlitTides
             cooldown = R(20f, 19f, 18f, 17f, 16f) * (Evolved ? 0.5f : 1f);
             if (playing) wait -= dt * Haste;
             Vector3 b = boat.transform.position;
-            if (playing && wait <= 0f && AbilitySystem.NearestCreature(b, Range) != null)
+            if (playing && wait <= 0f)
             {
-                int n = Mathf.RoundToInt(R(1f, 1f, 2f, 2f, 3f));
-                if (Launch(b, n) > 0) { wait = cooldown; LastFired = Time.time; }
+                // One crane to a creature. Folding fewer than it could takes that much less time.
+                int n = Mathf.RoundToInt(R(1f, 1f, 2f, 2f, 3f)), sent = Launch(b, n);
+                if (sent > 0) { wait = cooldown * sent / n; LastFired = Time.time; }
             }
 
             float stun = R(0.6f, 0.65f, 0.7f, 0.8f, 0.9f);
@@ -242,7 +248,15 @@ namespace StarlitTides
                 if (playing)
                 {
                     c.life += dt;
-                    bool alive = c.target != null && c.target.isActiveAndEnabled;
+                    bool alive = c.target != null && c.target.isActiveAndEnabled && c.target.Stunnable;
+                    if (!alive && AbilitySystem.Targets(b, Range, near).Count > 0)
+                    {
+                        // Something else got to it first: on to the next one.
+                        c.target = near[0];
+                        AbilitySystem.Claim(c.target, 2.4f);
+                        c.life = Mathf.Min(c.life, 0.6f);
+                        alive = true;
+                    }
                     Vector3 aim = alive ? c.target.transform.position + Vector3.up * 0.6f : c.pos + c.vel;
                     Vector3 want = (aim - c.pos).normalized * Speed;
                     c.vel = Vector3.Lerp(c.vel, want, 1f - Mathf.Exp(-dt * (3f + c.life * 6f)));
@@ -271,17 +285,13 @@ namespace StarlitTides
 
         int Launch(Vector3 b, int count)
         {
-            AbilityHelp.CreaturesNear(b, Range, near);
-            near.Sort((x, y) =>
-            {
-                int t = (y.IsThreatening ? 1 : 0) - (x.IsThreatening ? 1 : 0);
-                if (t != 0) return t;
-                return Vector3.Distance(x.transform.position, b).CompareTo(Vector3.Distance(y.transform.position, b));
-            });
-            if (near.Count == 0) return 0;
+            AbilitySystem.Targets(b, Range, near);
+            count = Mathf.Min(count, near.Count);
+            if (count == 0) return 0;
             for (int i = 0; i < count; i++)
             {
-                Obstacle target = near[i % near.Count];
+                Obstacle target = near[i];
+                AbilitySystem.Claim(target, 2.4f);
                 Crane c = Get();
                 float side = (i % 2 == 0 ? 1f : -1f) * (0.5f + i * 0.3f);
                 c.pos = b + new Vector3(side * 0.4f, 2.2f, -0.4f);
@@ -346,9 +356,9 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Siren Song
-    // When a group of creatures gathers, a lullaby rolls out over the water in
-    // soft lilac rings. Every creature it reaches forgets to attack for a while
-    // (AttackDirector.Lull); one already striking is shaken out of it.
+    // Active. A lullaby rolls out over the water in soft lilac motes. For as long as it's
+    // sung, nothing that hears it starts an attack (AttackDirector.Lull); a creature
+    // already striking is shaken out of it.
     public class SirenSong : Ability
     {
         public SirenSong(AbilitySystem s) : base(s) { }
@@ -356,17 +366,25 @@ namespace StarlitTides
 
         static readonly Color Song = new Color(1.6f, 1.1f, 2.4f);
         readonly List<Obstacle> near = new List<Obstacle>();
-        float ringT = -1f;
+        float ringT = -1f, songLeft, hushTimer;
         Vector3 ringAt;
 
-        float Radius { get { return Evolved ? 16f : 12f; } }
+        float Radius { get { return Evolved ? 24f : 18f; } }
+
+        public override bool WouldCatch(Vector3 b) { return HuntersWithin(b, Radius, 2); }
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(30f, 28.5f, 27f, 25.5f, 24f);
+            cooldown = R(25f, 23.5f, 22f, 20.5f, 19f);
             if (playing) wait -= dt * Haste;
             Vector3 b = boat.transform.position;
-            if (playing && wait <= 0f && AbilityHelp.CreaturesNear(b, Radius, near).Count >= (Evolved ? 1 : 2)) Sing(b);
+            if (playing && Called()) Sing(b);
+            if (songLeft > 0f && playing)
+            {
+                songLeft -= dt;
+                hushTimer -= dt;
+                if (hushTimer <= 0f) { hushTimer = 0.25f; Hush(b); }
+            }
 
             // Three rings follow the first, a beat apart.
             if (ringT >= 0f && playing)
@@ -383,11 +401,12 @@ namespace StarlitTides
         {
             wait = cooldown;
             LastFired = Time.time;
-            float lull = R(2f, 2.3f, 2.6f, 2.9f, 3.2f);
+            AbilityHelp.CreaturesNear(b, Radius, near);
+            songLeft = Evolved ? 9f : R(5f, 5.5f, 6f, 6.5f, 7f);
+            hushTimer = 0f;
             if (Evolved) AbilitySystem.StunAround(b, Radius, 2f);
             foreach (Obstacle o in near)
             {
-                AttackDirector.Lull(o, Evolved ? 5f : lull);
                 if (!Evolved && o.IsThreatening) o.Stun(0.5f, b);
                 AbilityFx.Motes(o.transform.position + Vector3.up * 0.8f, 6, Song * 0.6f, 0.8f, 1.6f, 0.3f);
             }
@@ -400,63 +419,126 @@ namespace StarlitTides
             if (Evolved && HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.15f, 0.4f);
         }
 
-        public override void Hide() { ringT = -1f; }
+        // Whatever is in earshot now, newcomers too, can't start an attack.
+        void Hush(Vector3 b)
+        {
+            foreach (Obstacle o in AbilityHelp.CreaturesNear(b, Radius, near))
+            {
+                AttackDirector.Lull(o, 0.6f);
+                if (Random.value < 0.35f) AbilityFx.Motes(o.transform.position + Vector3.up * 0.8f, 1, Song * 0.5f, 0.6f, 1.4f, 0.28f);
+            }
+            AbilityFx.Motes(b, 1, Song * 0.45f, 2.2f, 1.6f, 0.3f);
+        }
+
+        public override void Hide() { ringT = -1f; songLeft = 0f; }
     }
 
-    // ------------------------------------------------------------------------ Undertow
-    // When something closes in, the sea opens a whirlpool where the boat is. The
-    // boat sails on; whatever follows it in is held in the swirl.
-    public class Undertow : Ability
+    // ------------------------------------------------------------------------ Lotus Bloom
+    // Active. A lotus of light opens round the boat and rides
+    // along with it. For as long as it's open, whatever swims into the petals is
+    // stunned (once per bloom) and loose orbs drift in to the lantern.
+    // Maelstrom: a second, wider crown of petals spins round the first.
+    //
+    // The look: two crowns of cupped petals that open out of a bud, float on the
+    // waves and fold up again. Petals, never a flat disc or a ring on the water.
+    public class LotusBloom : Ability
     {
-        public Undertow(AbilitySystem s) : base(s) { }
-        public override string Id { get { return "undertow"; } }
+        public LotusBloom(AbilitySystem s) : base(s) { }
+        public override string Id { get { return "lotus_bloom"; } }
 
-        static readonly Color Swirl = new Color(0.4f, 1.6f, 2f);
-        const float Life = 2.6f;
+        static readonly Color Rose = new Color(1.6f, 0.35f, 0.75f);
+        static readonly Color Heart = new Color(1.7f, 0.8f, 0.85f);
+        static readonly Color Whirl = new Color(0.35f, 1.3f, 1.7f);
+        const float OpenTime = 0.5f, CloseTime = 0.5f;
+        const float Petals = 4.5f;   // reach of the lotus itself
         GameObject root;
-        Transform sigilA, sigilB;
-        Material matA, matB;
-        Vector3 pos;
-        float age = -1f, swirlTimer;
-        readonly HashSet<Obstacle> held = new HashSet<Obstacle>();
+        Transform outer, inner, whirl;
+        Material outerMat, innerMat, whirlMat;
+        Light light;
+        float age = -1f, spin, moteTimer, pulse;
+        readonly HashSet<Obstacle> caught = new HashSet<Obstacle>();
 
-        float Radius { get { return Evolved ? 6.4f : 3.2f; } }
+        float Radius { get { return Evolved ? Petals * 2f : Petals; } }
+        float Life { get { return Evolved ? 6f : R(3f, 3.4f, 3.8f, 4.2f, 4.6f); } }
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(28f, 26.5f, 25f, 23.5f, 22f);
+            cooldown = R(25f, 23.5f, 22f, 20.5f, 19f);
             Vector3 b = boat.transform.position;
-            if (playing && age < 0f) wait -= dt * Haste;
-            if (playing && age < 0f && wait <= 0f
-                && (AbilitySystem.AnyCreatureWithin(b, 9f) || AbilitySystem.NearestCreature(b, 14f, true) != null)) Open(b);
+            if (playing) wait -= dt * Haste;
+            if (playing && age < 0f && Called()) Open(b);
             if (age < 0f) return;
 
-            float hold = R(1f, 1.15f, 1.3f, 1.45f, 1.6f);
             if (playing)
             {
                 age += dt;
-                pos.z -= AbilityHelp.Tide * dt;   // it stays put on the water while the boat sails on
-                AbilitySystem.StunAround(pos, Radius, hold, held);
-                swirlTimer -= dt;
-                if (swirlTimer <= 0f)
+                if (age >= Life) { Hide(); return; }
+                AbilitySystem.OrbPull = Radius;
+                if (AbilitySystem.StunAround(b, Radius, R(1f, 1.15f, 1.3f, 1.45f, 1.6f), caught) > 0) pulse = 1f;
+                pulse = Mathf.MoveTowards(pulse, 0f, dt * 2.5f);
+                spin += dt;
+                moteTimer -= dt;
+                if (moteTimer <= 0f)
                 {
-                    swirlTimer = 0.12f;
-                    AbilitySystem.Ripple(pos, Radius * 0.8f, 1f, 0.4f);
-                    AbilityFx.Motes(pos, 2, Swirl * 0.5f, Radius * 0.8f, 0.6f, 0.3f);
+                    moteTimer = 0.14f;
+                    AbilityFx.Motes(b, 1, Rose * 0.5f, Petals * 0.8f, 1.1f, 0.28f);
+                    if (Evolved) AbilityFx.Motes(b, 1, Whirl * 0.5f, Radius * 0.9f, 0.7f, 0.3f);
                 }
             }
-            float fade = Mathf.Clamp01(age / 0.25f) * (1f - Mathf.Clamp01((age - (Life - 0.5f)) / 0.5f));
-            float water = AbilitySystem.WaterHeight(pos);
-            Vector3 at = new Vector3(pos.x, water + 0.08f, pos.z);
-            sigilA.position = at;
-            sigilB.position = at + Vector3.up * 0.04f;
-            sigilA.rotation = Quaternion.Euler(0f, -Time.time * 260f, 0f);
-            sigilB.rotation = Quaternion.Euler(0f, -Time.time * 420f + 30f, 0f);
-            sigilA.localScale = Vector3.one * Radius * 2.1f;
-            sigilB.localScale = Vector3.one * Radius * 1.3f;
-            matA.SetFloat(AbilitySystem.FadeId, fade);
-            matB.SetFloat(AbilitySystem.FadeId, fade);
-            if (age >= Life) Hide();
+            Place(b);
+        }
+
+        // A creature is nearly on you: opened any earlier, it would fold before the attack lands.
+        public override bool WouldCatch(Vector3 b)
+        {
+            int attacking;
+            if (AbilitySystem.CountHostile(b, 6f, out attacking) > 0) return true;
+            AbilitySystem.CountHostile(b, Evolved ? 14f : 9f, out attacking);
+            return attacking > 0;
+        }
+
+        void Place(Vector3 b)
+        {
+            // Float on the waves: height and tilt from the water around the boat.
+            const float Reach = 3f;
+            float left = Water(b, -Reach, 0f), right = Water(b, Reach, 0f), back = Water(b, 0f, -Reach), front = Water(b, 0f, Reach);
+            Vector3 up = new Vector3(left - right, Reach * 2f, back - front).normalized;
+            root.transform.position = new Vector3(b.x, (left + right + back + front) * 0.25f + 0.15f, b.z);
+            root.transform.rotation = Quaternion.FromToRotation(Vector3.up, up);
+
+            // Out of a tall, narrow bud into a wide flower, and back into the bud at the end.
+            float close = Mathf.Clamp01((age - (Life - CloseTime)) / CloseTime);
+            float open = Spring(Mathf.Clamp01(age / OpenTime)) * (1f - close * close);
+            float fade = Mathf.Clamp01(age / 0.12f) * (1f - close * close) * (1f + 0.6f * pulse);
+            float wide = Mathf.LerpUnclamped(0.3f, 1f, open) * (1f + 0.05f * pulse), tall = Mathf.LerpUnclamped(2.6f, 1f, open);
+            Crown(outer, Petals, wide, tall, spin * 14f);
+            Crown(inner, Petals * 0.62f, wide, tall * 2f, 22.5f - spin * 10f);
+            outerMat.SetFloat(AbilitySystem.FadeId, fade);
+            innerMat.SetFloat(AbilitySystem.FadeId, fade);
+            whirl.gameObject.SetActive(Evolved);
+            if (Evolved)
+            {
+                Crown(whirl, Radius, wide, tall, -spin * 150f);
+                whirl.localPosition = Vector3.up * 0.3f;   // wider than a wave: ride a little higher
+                whirlMat.SetFloat(AbilitySystem.FadeId, fade);
+            }
+            light.range = Radius * 2f;
+            light.intensity = 1.2f * fade;
+        }
+
+        static float Water(Vector3 b, float x, float z) { return AbilitySystem.WaterHeight(new Vector3(b.x + x, 0f, b.z + z)); }
+
+        static void Crown(Transform t, float radius, float wide, float tall, float yaw)
+        {
+            t.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            t.localScale = new Vector3(radius * wide, radius * tall, radius * wide);
+        }
+
+        // 0 to 1, opening a touch too far before it settles.
+        static float Spring(float t)
+        {
+            float x = t - 1f;
+            return 1f + 2.2f * x * x * x + 1.2f * x * x;
         }
 
         void Open(Vector3 b)
@@ -465,55 +547,74 @@ namespace StarlitTides
             LastFired = Time.time;
             if (root == null)
             {
-                root = new GameObject("Undertow");
+                root = new GameObject("Lotus Bloom");
                 root.transform.SetParent(sys.transform, false);
-                matA = sys.Glow(Swirl * 0.7f, 0.8f, 0f, 0f, 0f, 0.5f);
-                matB = sys.Glow(Swirl, 1.2f, 0f, 0f, 0f, 0.4f);
-                sigilA = PropLook.Child(root.transform, "Swirl", PropMeshes.Rosette, matA).transform;
-                sigilB = PropLook.Child(root.transform, "Eye", PropMeshes.Rosette, matB).transform;
+                outerMat = sys.Glow(Rose, 0.34f, 0.15f, 0f, 0.8f, 0.3f);
+                innerMat = sys.Glow(Heart, 0.2f, 0.12f, 0f, 0.9f, 0.3f);
+                whirlMat = sys.Glow(Whirl, 0.3f, 0.15f, 0f, 0.8f, 0.5f);
+                outer = PropLook.Child(root.transform, "Outer Petals", PropMeshes.LotusPetals, outerMat).transform;
+                inner = PropLook.Child(root.transform, "Inner Petals", PropMeshes.LotusPetals, innerMat).transform;
+                whirl = PropLook.Child(root.transform, "Maelstrom", PropMeshes.LotusPetals, whirlMat).transform;
+                light = sys.PointLight(root, new Color(1f, 0.6f, 0.8f), Radius * 2f, 0f);
             }
             root.SetActive(true);
-            pos = new Vector3(b.x, 0f, b.z);
             age = 0f;
-            held.Clear();
-            if (Evolved) AbilitySystem.StunAround(b, 8f, R(1f, 1.15f, 1.3f, 1.45f, 1.6f), held);
-            AbilitySystem.Ripple(b, Radius * 1.3f, 1.3f, 1f);
-            AbilityFx.Shockwave(b, Radius * 1.4f, Swirl * 0.6f, 0.5f);
-            AbilityFx.Glow(b + Vector3.up * 0.3f, Radius * 2.5f, Swirl * 0.25f, 0.6f);
-            if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, b);
+            pulse = 0f;
+            moteTimer = 0f;
+            caught.Clear();
+            AbilitySystem.Ripple(b, Petals, 1f, 0.8f);
+            AbilityFx.Flare(b + Vector3.up * 0.9f, 4.5f, Heart * 0.7f, 0.3f);
+            AbilityFx.Motes(b, 12, Rose * 0.6f, Petals * 0.6f, 1.6f, 0.32f);
         }
 
         public override void Hide()
         {
             if (root != null) root.SetActive(false);
+            if (age >= 0f) AbilitySystem.OrbPull = 0f;
             age = -1f;
         }
     }
 
     // ------------------------------------------------------------------------ Whale Song
-    // A whale made of starlight rises beside the boat, breaches, and the wave of
-    // light from its song stuns every creature near. Sky Whale: it keeps rising
-    // into the sky and stars fall from it onto the creatures around you.
+    // Active. A whale made of starlight rises beside the boat, breaches, and the wave of
+    // light from its song stuns every creature near, and for a few seconds any that come near. Sky Whale: it keeps rising
+    // into the sky, and for a while after its song a star falls from it on each
+    // creature that comes back to attack (five in all).
     public class WhaleSong : Ability
     {
         public WhaleSong(AbilitySystem s) : base(s) { }
         public override string Id { get { return "whale_song"; } }
 
         static readonly Color Spirit = new Color(0.9f, 1.5f, 2.6f);
-        const float Radius = 16f, Duration = 1.8f;
+        const float Duration = 1.8f, SingAt = 0.25f, StarSeconds = 15f;   // it sings under half a second after the key
+        float Radius { get { return R(18f, 19.5f, 21f, 22.5f, 24f); } }
+
+        public override bool WouldCatch(Vector3 b) { return HuntersWithin(b, Radius, 2); }
+
+        float StunFor { get { return R(2f, 2.2f, 2.4f, 2.6f, 2.8f); } }
+        int starsLeft;
+        float starsUntil, nextStar;
         GameObject whale;
         Material mat;
         Light light;
         float t = -1f, side = 1f;
         bool sang, splashed;
+        float songLeft;   // the song still hangs over the water
+        readonly HashSet<Obstacle> sung = new HashSet<Obstacle>();
         readonly List<Obstacle> near = new List<Obstacle>();
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(40f, 38f, 36f, 34f, 32f) * (Evolved ? 0.75f : 1f);
+            cooldown = R(30f, 28.5f, 27f, 25.5f, 24f) * (Evolved ? 0.75f : 1f);
             Vector3 b = boat.transform.position;
             if (playing && t < 0f) wait -= dt * Haste;
-            if (playing && t < 0f && wait <= 0f && AbilitySystem.AnyCreatureWithin(b, Radius)) Begin(b);
+            if (playing) DropStars(b);
+            if (playing && songLeft > 0f)
+            {
+                songLeft -= dt;
+                AbilitySystem.StunAround(b, Radius, StunFor, sung);   // each creature once
+            }
+            if (playing && t < 0f && Called()) Begin(b);
             if (t < 0f) return;
             if (playing) t += dt / Duration;
             float k = Mathf.Clamp01(t);
@@ -531,7 +632,7 @@ namespace StarlitTides
             mat.SetFloat(AbilitySystem.FadeId, fade);
             light.intensity = 4f * fade;
 
-            if (!sang && k >= 0.42f)
+            if (!sang && k >= SingAt)
             {
                 sang = true;
                 Sing(b);
@@ -572,8 +673,9 @@ namespace StarlitTides
 
         void Sing(Vector3 b)
         {
-            AbilityHelp.CreaturesNear(b, Radius, near);
-            AbilitySystem.StunAround(b, Radius, 2f);
+            sung.Clear();
+            songLeft = R(3f, 3.5f, 4f, 4.5f, 5f);
+            AbilitySystem.StunAround(b, Radius, StunFor, sung);
             AbilitySystem.Ripple(b, 10f, 1.2f, 1.4f);
             Color c = Spirit;
             AbilityFx.Flare(whale.transform.position, 12f, c, 0.5f);
@@ -583,17 +685,191 @@ namespace StarlitTides
             if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.2f, 0.45f);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.MediumSplash, b, 1f);
 
-            // Sky Whale: stars fall on up to five creatures (the ones just stunned and any others in sight).
             if (!Evolved) return;
-            AbilityHelp.CreaturesNear(b, 35f, near);
-            for (int i = 0; i < near.Count && i < 5; i++) AbilityHelp.StarStrike(near[i], 3.5f, 2.5f);
+            starsLeft = 5;
+            starsUntil = Time.time + StarSeconds;
+            nextStar = Time.time + 0.4f;
         }
+
+        // Sky Whale: the creatures it just stunned can't be stunned again yet, so its stars wait for the next attackers.
+        void DropStars(Vector3 b)
+        {
+            if (starsLeft <= 0 || Time.time < nextStar) return;
+            if (Time.time > starsUntil) { starsLeft = 0; return; }
+            if (AbilitySystem.Targets(b, 35f, near).Count == 0 || !near[0].IsThreatening) return;
+            AbilityHelp.StarStrike(near[0], 3.5f, 2.5f);
+            starsLeft--;
+            nextStar = Time.time + 0.35f;
+        }
+
+        protected override void OnLost() { starsLeft = 0; songLeft = 0f; }
 
         public override void Hide()
         {
             if (whale != null) whale.SetActive(false);
             if (light != null) light.intensity = 0f;
             t = -1f;
+        }
+    }
+
+    // ------------------------------------------------------------------------ Breakwater
+    // The one ability for rocks. A loose rock, log or piece of wreckage that runs into the
+    // boat bursts into chunks instead of hurting it, and light comes out of it as orbs. It
+    // waits for the touch itself: guessing even a quarter of a second ahead mostly spent it
+    // on rocks that would have slid past. Islands, gates and Kraken arms stand (Obstacle.Breakable).
+    // Icebreaker: twice as often, the chunks stun creatures, and a dash into a rock breaks
+    // it without using the ability up.
+    public class Breakwater : Ability
+    {
+        public Breakwater(AbilitySystem s) : base(s) { }
+        public override string Id { get { return "breakwater"; } }
+
+        static readonly Color Foam = new Color(1.2f, 2f, 2.3f);
+        static readonly Color Amber = new Color(2.4f, 1.6f, 0.7f);
+        const float RamLead = 0.12f, RamRadius = 0.75f;   // Icebreaker: how soon and how wide a dash smashes
+        const float StunRadius = 7f;
+        const int Chunks = 12;
+
+        class Chunk
+        {
+            public Transform t;
+            public Material mat;
+            public Vector3 velocity, spin;
+            public float age, size;
+        }
+
+        readonly List<Chunk> chunks = new List<Chunk>();
+        int nextChunk;
+
+        public override void Tick(float dt, bool playing, BoatController boat)
+        {
+            cooldown = R(30f, 27f, 24f, 21f, 18f) * (Evolved ? 0.5f : 1f);
+            if (!playing) return;
+            wait -= dt * Haste;
+            MoveChunks(dt);
+
+            Obstacle rock = Evolved && boat.IsDashing ? InDashPath(boat) : null;   // (a dash is untouchable: no hit to wait for)
+            if (rock == null) return;
+            Burst(rock);
+            rock.MarkBlocked();
+            rock.Despawn();
+        }
+
+        public override bool TryBlock(Obstacle rock)
+        {
+            if (wait > 0f || !rock.Breakable) return false;
+            wait = cooldown;
+            Burst(rock);
+            rock.Despawn();
+            return true;
+        }
+
+        static Obstacle InDashPath(BoatController boat)
+        {
+            Vector3 b = boat.transform.position;
+            Vector3 heading = boat.Velocity + boat.ExternalVelocity + Vector3.forward * AbilityHelp.Tide;   // over the water
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Obstacle o = thing as Obstacle;
+                if (o == null || o.HasHitBoat) continue;
+                Vector3 d = o.transform.position - b;
+                if (Mathf.Abs(d.x) > 9f || d.z < -6f || d.z > 14f || !o.Breakable) continue;
+                Vector3 closing = heading - o.extraDrift;
+                closing.y = 0f;
+                foreach (Collider c in o.GetComponentsInChildren<Collider>())
+                {
+                    if (!c.enabled) continue;
+                    for (float t = 0f; t <= RamLead + 0.01f; t += RamLead / 2f)
+                    {
+                        Vector3 at = b + closing * t;
+                        Vector3 gap = c.ClosestPoint(at) - at;
+                        gap.y *= 0.5f;   // the boat has some height
+                        if (gap.sqrMagnitude < RamRadius * RamRadius) return o;
+                    }
+                }
+            }
+            return null;
+        }
+
+        void Burst(Obstacle rock)
+        {
+            LastFired = Time.time;
+            Vector3 p = rock.transform.position;
+            p.y = AbilitySystem.WaterHeight(p);
+            float size = Mathf.Clamp(rock.radius, 0.9f, 3f);
+
+            OrbSpawner orbs = OrbSpawner.Instance;
+            if (orbs != null) orbs.SpawnDrop(p, Mathf.RoundToInt(R(2f, 2f, 3f, 3f, 4f)));
+            if (Evolved) AbilitySystem.StunAround(p, StunRadius, 1.5f);
+
+            // Chunks of the rock itself, thrown up and out, in a splash with warm light inside.
+            Renderer skin = Skin(rock);
+            for (int i = 0; i < Chunks; i++) Throw(p, size, i, skin != null ? skin.sharedMaterial : null);
+            if (VfxLibrary.Instance != null && VfxLibrary.Instance.splash != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, p);
+            AbilitySystem.Ripple(p, 2.5f + size, 1.8f, 0.9f);
+            AbilityFx.Flare(p + Vector3.up * 0.7f, 5f + size, Amber, 0.4f);
+            AbilityFx.Glow(p + Vector3.up * 0.4f, 3f + size, Amber * 0.6f, 0.7f);
+            AbilityFx.Sparks(p + Vector3.up * 0.5f, Evolved ? 46 : 28, Foam, Evolved ? 11f : 7f, 0.6f, 0.2f);
+            AbilityFx.Motes(p, 10, Amber * 0.5f, size, 1.5f, 0.3f);
+            if (HitFeedback.Instance != null) HitFeedback.Instance.Rumble(0.15f);
+        }
+
+        // The biggest solid part of the piece: its material makes the chunks.
+        static Renderer Skin(Obstacle rock)
+        {
+            Renderer best = null;
+            float most = 0f;
+            foreach (MeshRenderer r in rock.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off) continue;   // glows
+                float v = r.bounds.size.sqrMagnitude;
+                if (v > most) { most = v; best = r; }
+            }
+            return best;
+        }
+
+        void Throw(Vector3 at, float size, int i, Material skin)
+        {
+            Chunk c;
+            if (chunks.Count < Chunks * 2)
+            {
+                c = new Chunk { mat = sys.Glow(Foam, 0.8f, 0.6f, 1f, 0f, 0.2f) };
+                c.t = PropLook.Child(sys.transform, "Breakwater Chunk", ObstacleKit.ChunkMesh(chunks.Count % 3), c.mat).transform;
+                chunks.Add(c);
+            }
+            else { c = chunks[nextChunk]; nextChunk = (nextChunk + 1) % chunks.Count; }
+            c.t.GetComponent<MeshRenderer>().sharedMaterial = skin != null ? skin : c.mat;
+            float a = (i + Random.value) / Chunks * Mathf.PI * 2f;
+            Vector3 outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            c.t.position = at + outward * size * 0.4f + Vector3.up * Random.Range(0.2f, 0.9f);
+            c.t.rotation = Random.rotation;
+            c.velocity = outward * Random.Range(2.5f, 6f) + Vector3.up * Random.Range(4f, 8f) + Vector3.forward * 2f;
+            c.spin = Random.insideUnitSphere * 420f;
+            c.size = size * Random.Range(0.28f, 0.6f);
+            c.age = 0f;
+            c.t.gameObject.SetActive(true);
+        }
+
+        void MoveChunks(float dt)
+        {
+            foreach (Chunk c in chunks)
+            {
+                if (!c.t.gameObject.activeSelf) continue;
+                c.age += dt;
+                c.velocity += Vector3.down * 16f * dt;
+                Vector3 p = c.t.position + (c.velocity + Vector3.back * AbilityHelp.Tide * 0.6f) * dt;
+                c.t.position = p;
+                c.t.Rotate(c.spin * dt, Space.World);
+                c.t.localScale = Vector3.one * c.size;
+                bool sunk = c.velocity.y < 0f && p.y < AbilitySystem.WaterHeight(p) - c.size;
+                if (sunk) AbilitySystem.Ripple(p, 0.8f, 0.5f, 0.5f);
+                if (sunk || c.age > 2.5f) c.t.gameObject.SetActive(false);
+            }
+        }
+
+        public override void Hide()
+        {
+            foreach (Chunk c in chunks) c.t.gameObject.SetActive(false);
         }
     }
 }

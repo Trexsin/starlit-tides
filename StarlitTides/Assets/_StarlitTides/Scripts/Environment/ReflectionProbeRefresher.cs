@@ -58,6 +58,8 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             bool playing = Application.isPlaying && game != null && game.State == GameState.Playing;
             probe.timeSlicingMode = playing ? ReflectionProbeTimeSlicingMode.IndividualFaces : ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+            // The Reflections setting changed the size: drop the old texture, or Unity keeps drawing into it.
+            if (probe.realtimeTexture != null && probe.realtimeTexture.width != probe.resolution) probe.realtimeTexture = null;
             probe.RenderProbe();
         }
     }

@@ -64,6 +64,7 @@ namespace StarlitTides
                 float direction = transform.position.x > 0f ? -1f : 1f;
                 extraDrift = new Vector3(speed * direction, 0f, 0f);
             }
+            OrbPlacement.MakeRoom(this);   // landed on orbs that were already out: move them clear
         }
 
         protected override void Tick(float dt)
@@ -88,6 +89,14 @@ namespace StarlitTides
 
         /// <summary>True while it is winding up or making an attack (abilities aim for these first).</summary>
         public virtual bool IsThreatening { get { return false; } }
+
+        /// <summary>True for a creature that still has an attack to make. Abilities wait for these: one that
+        /// is leaving, has spent its attacks or is only drifting by isn't worth a long recharge.</summary>
+        public virtual bool IsHostile { get { return IsThreatening; } }
+
+        /// <summary>True for a loose rock, log or piece of wreckage that Breakwater can burst. Only the plain
+        /// ones by default: waves, bosses and creatures build on this class too.</summary>
+        public virtual bool Breakable { get { return GetType() == typeof(Obstacle) && lightDamage > 0f; } }
 
         /// <summary>True for creatures (SeaCreature, Jellyfish); rocks and logs are not.</summary>
         public virtual bool IsCreature { get { return Stunnable; } }

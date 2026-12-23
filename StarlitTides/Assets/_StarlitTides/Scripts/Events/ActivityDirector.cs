@@ -177,7 +177,6 @@ namespace StarlitTides
             props.Clear();
             Current = null;
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity("", Color.white);
-            if (Succeeded) Pearls.Earn(1);
             if (OnActivityEnded != null) OnActivityEnded(a, Succeeded);
         }
 
@@ -215,11 +214,14 @@ namespace StarlitTides
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity(text, color);
         }
 
-        /// <summary>The best reward: a free level, so the card screen opens.</summary>
-        public static void FreeLevel()
+        /// <summary>A share of the XP the current level needs (0.25 = a quarter of a level).</summary>
+        public static void BonusXp(float share)
         {
             LevelSystem levels = LevelSystem.Instance;
-            if (levels != null) levels.AddXp(levels.XpToNext - levels.Xp + 0.01f);
+            if (levels != null) levels.AddXp(levels.XpToNext * share);
         }
+
+        /// <summary>XP share for completing an activity in full.</summary>
+        public const float ActivityXp = 0.25f;
     }
 }

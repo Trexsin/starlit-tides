@@ -1,0 +1,136 @@
+// BoatSkins: the vessels the player can sail, bought with pearls in the harbour's
+// Shipyard and kept between runs. Purely cosmetic: no skin changes how the boat handles.
+//
+//   Wayfarer's Fold       (free)      a plain ivory paper boat with a fine gold edge and a spirit lantern
+//   Sakura Drift          Rare        a pearl boat under an arch of cherry blossom
+//   Indigo Tide           Rare        blue-and-white porcelain under a folding-fan sail
+//   Emberwing Phoenix     Legendary   a crimson-and-gold firebird barge: raised feathered wings, flame plumes, a brazier
+//   Frostveil Crane       Legendary   a red-crowned crane over a glacier-ice hull, frost-tipped wings, a silver pavilion
+//   The Drowned Wanderer  Legendary   a mossy ghost galleon; only after the Kraken is calmed
+//   Celestial Wyrm        Mythic      an imperial dragon boat in night-sky scales and gold
+//
+// Each look is a prefab baked from its concept (Resources/BoatSkins/<id>); BoatModel puts
+// it on the boat and VesselFx animates its motes, petals, rune rings and lantern light.
+
+using System;
+using UnityEngine;
+
+namespace StarlitTides
+{
+    public enum SkinStyle { Wayfarer, Sakura, Indigo, Phoenix, Crane, Wyrm, Wanderer }
+
+    public sealed class BoatSkin
+    {
+        public string id, name, epithet, line;
+        public Rarity rarity;
+        public int cost;
+        public SkinStyle style;
+        /// <summary>Three colours for the Shipyard swatch: paper, accent, glow.</summary>
+        public Color[] swatch;
+        /// <summary>The boat light leans toward this colour (a little).</summary>
+        public Color light;
+        /// <summary>The baked vessel (Resources path). Every vessel is fitted to the same size
+        /// (BoatModel.FitScale), so no skin looks bigger or smaller than another.</summary>
+        public string vessel;
+        /// <summary>A Captain's Log stat that must be reached before the skin can be bought, and what to tell the player.</summary>
+        public string unlockStat, unlockNote;
+    }
+
+    public static class BoatSkins
+    {
+        const string EquipKey = "ST_BoatSkin";
+        public static string OwnedKey(BoatSkin s) { return "ST_BoatSkinOwned_" + s.id; }
+
+        public static readonly BoatSkin[] All =
+        {
+            new BoatSkin { id = "wayfarer", name = "Wayfarer's Fold", epithet = "The first fold", style = SkinStyle.Wayfarer, rarity = Rarity.Common, cost = 0,
+                line = "Plain ivory paper, a thread of gold, and a spirit lantern that burns as bright as your light.", vessel = "BoatSkins/wayfarer", 
+                swatch = new[] { C(0.96f, 0.92f, 0.84f), C(1f, 0.78f, 0.4f), C(0.55f, 0.6f, 0.72f) }, light = C(1f, 0.82f, 0.56f) },
+            new BoatSkin { id = "sakura", name = "Sakura Drift", epithet = "Spring on the night sea", style = SkinStyle.Sakura, rarity = Rarity.Rare, cost = 150,
+                line = "A pearl boat beneath a bower of cherry blossom, lanterns hung in the branches.", vessel = "BoatSkins/sakura", 
+                swatch = new[] { C(0.98f, 0.9f, 0.92f), C(1f, 0.62f, 0.75f), C(0.9f, 0.3f, 0.45f) }, light = C(1f, 0.7f, 0.75f) },
+            new BoatSkin { id = "indigo", name = "Indigo Tide", epithet = "Dyed in the deep", style = SkinStyle.Indigo, rarity = Rarity.Rare, cost = 150,
+                line = "Blue-and-white porcelain mended with gold, a wave curling at the bow, a folding-fan sail.", vessel = "BoatSkins/indigo", 
+                swatch = new[] { C(0.95f, 0.96f, 0.98f), C(0.12f, 0.22f, 0.6f), C(1f, 0.78f, 0.4f) }, light = C(0.7f, 0.85f, 1f) },
+            new BoatSkin { id = "phoenix", name = "Emberwing Phoenix", epithet = "Reborn from the lantern's flame", style = SkinStyle.Phoenix, rarity = Rarity.Legendary, cost = 450,
+                line = "A firebird barge in crimson and gold: great feathered wings raised as sails, a crest of flame plumes, a gold brazier burning on deck.", vessel = "BoatSkins/phoenix", 
+                swatch = new[] { C(0.78f, 0.12f, 0.08f), C(1f, 0.62f, 0.18f), C(1f, 0.85f, 0.4f) }, light = C(1f, 0.6f, 0.3f) },
+            new BoatSkin { id = "crane", name = "Frostveil Crane", epithet = "A thousand folds of winter", style = SkinStyle.Crane, rarity = Rarity.Legendary, cost = 450,
+                line = "A red-crowned crane over a hull of glacier ice: wings raised in the crane's dance, feathers tipped with frost, a silver pavilion and a frost lantern.", vessel = "BoatSkins/crane", 
+                swatch = new[] { C(0.85f, 0.93f, 1f), C(0.45f, 0.65f, 0.95f), C(0.95f, 0.25f, 0.3f) }, light = C(0.75f, 0.9f, 1f) },
+            new BoatSkin { id = "wanderer", name = "The Drowned Wanderer", epithet = "Risen from the Kraken's deep", style = SkinStyle.Wanderer, rarity = Rarity.Legendary, cost = 450,
+                line = "A galleon the sea gave back: moss and weed on rotten timber, torn sails, ghost lanterns.", vessel = "BoatSkins/wanderer", 
+                unlockStat = "krakenboss", unlockNote = "Calm the Kraken to raise it from the deep",
+                swatch = new[] { C(0.16f, 0.2f, 0.16f), C(0.3f, 0.42f, 0.2f), C(0.35f, 1f, 0.7f) }, light = C(0.55f, 1f, 0.75f) },
+            new BoatSkin { id = "wyrm", name = "Celestial Wyrm", epithet = "The sky's own dragon", style = SkinStyle.Wyrm, rarity = Rarity.Mythic, cost = 1000,
+                line = "No boat at all: a star-dragon whose own coils ride the sea, armoured in pearl and gold, vast aurora wings spread, its head reared under a rune halo. Its dash turns it comet and brings the stars down round it.", vessel = "BoatSkins/wyrm", 
+                swatch = new[] { C(0.12f, 0.08f, 0.3f), C(1f, 0.78f, 0.4f), C(0.9f, 0.4f, 1f) }, light = C(0.85f, 0.75f, 1f) },
+        };
+
+        public static event Action OnChanged;
+
+        static Color C(float r, float g, float b) { return new Color(r, g, b); }
+
+        public static BoatSkin Find(string id)
+        {
+            foreach (BoatSkin s in All) if (s.id == id) return s;
+            return null;
+        }
+
+        public static bool Owns(BoatSkin s) { return s != null && (s.cost <= 0 || SaveVault.GetInt(OwnedKey(s), 0) == 1); }
+
+        public static BoatSkin Equipped
+        {
+            get
+            {
+                BoatSkin s = Find(PlayerPrefs.GetString(EquipKey, All[0].id));
+                return s != null && Owns(s) ? s : All[0];
+            }
+        }
+
+        public static bool IsEquipped(BoatSkin s) { return s == Equipped; }
+
+        /// <summary>True until the skin's Captain's Log condition is met (the Wanderer waits for the Kraken).</summary>
+        public static bool Locked(BoatSkin s) { return s != null && !string.IsNullOrEmpty(s.unlockStat) && !Owns(s) && VoyageLog.Stat(s.unlockStat) < 1; }
+
+        public static bool CanBuy(BoatSkin s) { return s != null && !Owns(s) && !Locked(s) && Pearls.Total >= s.cost; }
+
+        /// <summary>Spends the pearls and puts the skin on. False if it is owned already or too dear.</summary>
+        public static bool Buy(BoatSkin s)
+        {
+            if (s == null || Owns(s) || Locked(s) || !Pearls.Spend(s.cost)) return false;
+            SaveVault.SetInt(OwnedKey(s), 1);
+            SaveVault.Save();
+            Pearls.NotifyChanged();
+            Equip(s);
+            return true;
+        }
+
+        public static void Equip(BoatSkin s)
+        {
+            if (!Owns(s)) return;
+            PlayerPrefs.SetString(EquipKey, s.id);
+            PlayerPrefs.Save();
+            Wear(s);
+            if (OnChanged != null) OnChanged();
+        }
+
+        /// <summary>Testing only (editor menu): own every skin, or forget them all and go back to the Wayfarer.</summary>
+        public static void DebugSetAllOwned(bool owned)
+        {
+            foreach (BoatSkin s in All)
+                if (s.cost > 0) { if (owned) SaveVault.SetInt(OwnedKey(s), 1); else SaveVault.DeleteKey(OwnedKey(s)); }
+            if (!owned) PlayerPrefs.DeleteKey(EquipKey);
+            PlayerPrefs.Save();
+            SaveVault.Save();
+            Wear(Equipped);
+            if (OnChanged != null) OnChanged();
+        }
+
+        /// <summary>Dresses the boat in a skin without owning it (playtest keys, previews).</summary>
+        public static void Wear(BoatSkin s)
+        {
+            if (BoatController.Instance != null) BoatModel.ApplySkin(BoatController.Instance, s);
+        }
+    }
+}

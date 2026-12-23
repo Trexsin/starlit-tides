@@ -29,7 +29,7 @@
 //             - Fresnel reflection of the sky / reflection probe
 //             - moonlight glint + a glittering "moon path"
 //             - reflections of village lanterns (URP additional lights)
-//             - stylized shoreline foam bands + white wave-crest foam
+//             - a soft wet foam patch where the water touches things + white wave-crest foam
 //             - BIOLUMINESCENCE: neon cyan glow on crests, breaking surf,
 //               twinkling plankton sparkles, and glowing rings wherever an
 //               object touches the water (boat, rocks, jellyfish, orbs)
@@ -53,6 +53,7 @@ Shader "StarlitTides/Ocean"
         _DepthDistance  ("Depth Fade Distance (m)", Range(0.5, 30)) = 6
         _Absorption     ("Underwater Absorption (RGB)", Vector) = (0.45, 0.12, 0.08, 0)
         _RefractionStrength ("Refraction Strength", Range(0, 0.1)) = 0.025
+        _SeeThrough     ("See-Through (swimmers just under the surface)", Range(0, 1)) = 0.85
 
         [Header(Reflection and Lighting)]
         _ReflectionStrength ("Reflection Strength", Range(0, 2)) = 0.9
@@ -127,11 +128,11 @@ Shader "StarlitTides/Ocean"
         _NearColor      ("Near Water Colour (looking down)", Color) = (0.035, 0.34, 0.42, 1)
         _ReflectionTint ("Reflection Tint (no grey wash)", Color) = (0.46, 0.56, 0.72, 1)
         _ColorBands     ("Colour Bands", Range(1, 8)) = 4
-        _BandSoftness   ("Band Softness", Range(0.01, 0.5)) = 0.2
+        _BandSoftness   ("Band Softness", Range(0.01, 0.5)) = 0.45
         _StarGlint      ("Star Glint Strength", Range(0, 20)) = 5
         _StarGlintCell  ("Star Glint Cell Size (m)", Float) = 1.1
-        _MicroRipple    ("Micro Ripple Strength", Range(0, 1)) = 0.22
-        _FoamLines      ("Crest Foam Lines", Range(0, 1)) = 0.55
+        _MicroRipple    ("Micro Ripple Strength", Range(0, 1)) = 0.12
+        _FoamLines      ("Crest Foam Lines", Range(0, 1)) = 0.2
         [HDR] _TrailColor ("Wake Glow Colour", Color) = (0.25, 2.3, 2.6, 1)
         _TrailWidth     ("Wake Width (m)", Float) = 0.75
         _TrailStrength  ("Wake Strength", Range(0, 6)) = 1.8
@@ -188,6 +189,7 @@ Shader "StarlitTides/Ocean"
                 float  _DepthDistance;
                 float4 _Absorption;
                 float  _RefractionStrength;
+                float  _SeeThrough;
                 float  _ReflectionStrength, _ReflectionRoughness, _FresnelPower;
                 float  _SpecularPower, _SpecularIntensity, _MoonPathGlitter, _LanternReflection;
                 float4 _WaveA, _WaveB, _WaveC, _WaveD;
@@ -371,7 +373,9 @@ Shader "StarlitTides/Ocean"
                 float3(0.40,  1.62, 0.12), float3(0.32, -1.47, 0.11), float3(0.25,  0.49, 0.11),
             };
 
-            float3 RippleNormal(float2 flowXZ, float distanceFade)
+            // footprint = metres of water one pixel covers (fwidth): ripples shorter than a few
+            // pixels are faded out instead of aliasing into busy stripes and moire.
+            float3 RippleNormal(float2 flowXZ, float distanceFade, float footprint)
             {
                 // Far water has the ripples faded to nothing anyway: skip the work there.
                 if (distanceFade <= 0.001) return float3(0, 1, 0);
@@ -399,7 +403,8 @@ Shader "StarlitTides/Ocean"
                     float2 d = wind * cos(w.y) + side * sin(w.y);
                     float k = TWO_PI / w.x;
                     float f = k * dot(d, p) - sqrt(9.8 * k) * t + i * 2.39996;
-                    slope += d * (w.z * cos(f));
+                    float aa = smoothstep(3.0, 8.0, w.x / footprint);   // wavelength in pixels
+                    slope += d * (w.z * cos(f) * aa);
                 }
                 slope *= rough * 2.0;
             #if !defined(STARLIT_QUALITY_LOW)
@@ -409,7 +414,8 @@ Shader "StarlitTides/Ocean"
                 float f0 = SN_Fbm2(pf, 2);
                 float fx = SN_Fbm2(pf + float2(ef, 0), 2);
                 float fz = SN_Fbm2(pf + float2(0, ef), 2);
-                slope += float2(fx - f0, fz - f0) / ef * _MicroRipple * rough * 0.6 * distanceFade;
+                slope += float2(fx - f0, fz - f0) / ef * _MicroRipple * rough * 0.6 * distanceFade
+                       * smoothstep(4.0, 10.0, 0.23 / footprint);
             #endif
                 slope *= _RippleStrength * distanceFade;
                 return normalize(float3(-slope.x, 1, -slope.y));
@@ -443,14 +449,11 @@ Shader "StarlitTides/Ocean"
                     float r = max(dp.z, 0.05);
                     float d = distance(posWS.xz, dp.xy);
                     if (d > r * 2.0) continue;
-                    // Tight bright core + a crisp ring: reads as light spilling out of
-                    // the plankton, not as a soft blurry pool.
+                    // A bright core fading into a soft halo: light spilling out of the plankton.
+                    // (No ring: a crisp ring read as a circle outline around everything that glows.)
                     float core = exp(-(d * d) / (r * r * 0.07));
-                    float ringPos = (d - r * 0.72) / (r * 0.12);
-                    float ring = exp(-ringPos * ringPos) * 0.8;
-                    float halo = exp(-(d * d) / (r * r * 0.5)) * 0.12;
-                    core += halo;
-                    glow += (core + ring) * dp.w;
+                    float halo = exp(-(d * d) / (r * r * 0.5)) * 0.22;
+                    glow += (core + halo) * dp.w;
                 }
                 return glow;
             }
@@ -486,9 +489,9 @@ Shader "StarlitTides/Ocean"
                 return (core * core * 1.6 + arms * 0.7) * twinkle * saturate((pixels - 6.0) / 10.0);
             }
 
-            // The boat's glowing wake: a ribbon through the recorded points (in
-            // flow space, so it drifts away with the water). Bright edges and a
-            // softer middle, widening and fading with age.
+            // The boat's glowing wake: a soft ribbon through the recorded points (in
+            // flow space, so it drifts away with the water), widening a little and
+            // fading with age.
             float WakeGlow(float2 flowXZ)
             {
                 if (_TrailCount < 2) return 0;
@@ -498,14 +501,18 @@ Shader "StarlitTides/Ocean"
                 {
                     float4 a = _TrailPoints[i], b = _TrailPoints[i + 1];
                     float2 ab = b.xy - a.xy;
-                    float t = saturate(dot(flowXZ - a.xy, ab) / max(dot(ab, ab), 1e-4));
+                    float len2 = dot(ab, ab);
+                    // A segment the boat barely moved along (stopped, starting, turning on the spot)
+                    // is skipped: piled-up points spread into a round glowing pool around the boat.
+                    if (len2 < 0.04) continue;
+                    float t = saturate(dot(flowXZ - a.xy, ab) / len2);
                     float d = distance(flowXZ, a.xy + ab * t);
                     float age = _OceanTime - lerp(a.z, b.z, t);
                     float life = saturate(1.0 - age / max(_TrailLife, 0.01));
-                    float w = _TrailWidth * (1.0 + age * 0.9);
-                    if (d > w * 2.5) continue;
-                    float edge = (d - w * 0.8) / (w * 0.28);
-                    float g = exp(-(d * d) / (w * w)) * 0.45 + exp(-edge * edge) * 0.8;
+                    float w = _TrailWidth * (1.0 + age * 0.35);
+                    if (d > w * 2.0) continue;
+                    // A soft ribbon only: the bright edge band drew a ring wherever the wake curled.
+                    float g = exp(-(d * d) / (w * w)) * 0.7;
                     glow = max(glow, g * life * life * lerp(a.w, b.w, t));
                 }
                 return glow;
@@ -593,8 +600,12 @@ Shader "StarlitTides/Ocean"
                     jacobian = lerp(jacobian, pixelJ, nearFade);
                 }
                 #endif
-                float3 rippleN = RippleNormal(IN.flowXZ, nearFade * (1.0 - _Silkiness * 0.6));
+                float footprint = max(length(fwidth(IN.flowXZ)), 1e-4);
+                float3 rippleN = RippleNormal(IN.flowXZ, nearFade * (1.0 - _Silkiness * 0.6), footprint);
                 float3 N = normalize(float3(waveN.xz + rippleN.xz, waveN.y * rippleN.y).xzy);
+                // The colour ramp reads the big waves, not every ripple: banding the full
+                // rippled normal drew contour lines and marbled blotches all over the sea.
+                float3 Nbody = normalize(float3(waveN.xz + rippleN.xz * 0.25, waveN.y).xzy);
 
                 // ---- water depth from the camera depth texture ----
                 float2 screenUV = GetNormalizedScreenSpaceUV(IN.positionCS);
@@ -612,19 +623,35 @@ Shader "StarlitTides/Ocean"
                 float3 transmittance = exp(-refrDepth * _Absorption.rgb);
                 float depthFactor = 1.0 - exp(-refrDepth / _DepthDistance);
                 float3 waterTint = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthFactor);
-                float3 body = lerp(sceneBelow * transmittance * _ShallowColor.rgb * 2.0, waterTint, saturate(depthFactor * 1.15));
+                // Nothing under the surface shows through: the submerged part of every rock, buoy and log
+                // (lit, with its ink outline) showed as a hard-edged band hugging each one at the waterline.
+                float clear = 0.0;
+                float3 body = waterTint;
 
                 // ---- Stylized colour ramp ----
                 // Looking down at near water = teal, grazing / far water = deep indigo,
                 // softly posterized into a few bands (painted, not photographic).
-                // Shallow water still shows what is below it (rocks, sand).
+                // (Only a faint hint of what sits just under the surface shows through.)
                 {
-                    float facing = saturate(saturate(dot(N, viewDirWS)) * 1.25);
+                    float facing = saturate(saturate(dot(Nbody, viewDirWS)) * 1.25);
                     float nearAmt = 1.0 - smoothstep(25.0, 220.0, camDist);
                     float ramp = SoftBands(facing * lerp(0.35, 1.0, nearAmt), _ColorBands, _BandSoftness);
                     float3 styl = lerp(_DeepColor.rgb, _NearColor.rgb, ramp);
-                    styl = lerp(body, styl, saturate(depthFactor * 1.2));
+                    styl = lerp(body, styl, 1.0 - clear);   // the painted ramp everywhere: no shallow-tint patches
                     body = lerp(body, styl, _StylizeAmount);
+                }
+
+                // ---- see-through: whatever swims a few metres under the surface shows through ----
+                // Not at the waterline (that was the hard band round rocks), and it fades out with
+                // depth so the sea still reads as deep water.
+                {
+                    // Measured straight down, not along the view ray, so the fades sit at the same depth
+                    // whether the camera looks down at the water or along it.
+                    float3 camFwd = -UNITY_MATRIX_V[2].xyz;
+                    float below = refrDepth / max(dot(-viewDirWS, camFwd), 0.2) * saturate(viewDirWS.y);
+                    float seen = smoothstep(0.2, 0.7, below) * (1.0 - smoothstep(2.2, 4.5, below));
+                    float3 glimpse = lerp(sceneBelow, waterTint, 0.25 + 0.35 * smoothstep(0.4, 3.5, below));
+                    body = lerp(body, glimpse, seen * _SeeThrough);
                 }
 
                 // ---- fantasy: drifting dream colours in the water ----
@@ -646,9 +673,8 @@ Shader "StarlitTides/Ocean"
                 reflection = lerp(reflection, _HorizonColor.rgb, saturate(1.0 - nearFade) * 0.35);
 
                 // Tint the reflection toward indigo-lilac instead of a grey wash,
-                // and band the fresnel a little.
+                // (The fresnel is not banded: on rippled water that drew contour rings.)
                 reflection = lerp(reflection, Luminance(reflection) * _ReflectionTint.rgb * 1.3, _StylizeAmount * 0.5);
-                fresnel = lerp(fresnel, SoftBands(fresnel, 3.0, 0.25), _StylizeAmount * 0.5);
                 // ---- fantasy: pearly sheen ----
                 // Like a thin film of oil or mother-of-pearl: the reflection shifts
                 // through soft pastel hues with the viewing angle and the slow drift.
@@ -713,9 +739,9 @@ Shader "StarlitTides/Ocean"
                 // ---- foam ----
                 float foamNoise = SN_Fbm2(IN.flowXZ * _FoamScale + float2(_OceanTime * 0.1, 0), 3);
                 float edge = saturate(1.0 - waterDepth / _FoamDistance);                // 1 where water meets land
-                float bands = 0.5 + 0.5 * sin((edge * 3.0 + _OceanTime * _FoamSpeed) * TWO_PI);
-                float shoreFoam = smoothstep(0.55, 0.7, edge * (0.55 + 0.45 * bands) + foamNoise * 0.4);
-                shoreFoam = max(shoreFoam, smoothstep(0.88, 0.97, edge));               // solid contact line
+                // No foam or glow where the water touches things: any contact foam, however soft, drew a
+                // bright outline around every rock, buoy, log and post.
+                float shoreFoam = 0.0;
                 float crest = saturate((IN.waveHeight - _CrestFoamThreshold * _WaveScale) / (0.3 * _WaveScale + 0.01));
                 crest *= crest;                                                          // thin, sharp crest lines
                 float crestFoam = crest * smoothstep(0.45, 0.85, foamNoise + crest * 0.3) * _CrestFoamAmount;
@@ -755,9 +781,10 @@ Shader "StarlitTides/Ocean"
                 float bloomPatch = smoothstep(0.35, 0.75, SN_Fbm2(IN.flowXZ * 0.025 + 5.0, 3));
                 float glow = _BioAmbient * plankton
                            + crest * _BioCrest * (0.25 + plankton) * (0.15 + bloomPatch * 1.6)   // glow gathers in drifting blooms, the open sea stays dark
-                           + shoreFoam * _BioShore * plankton
-                           + whitecap * _WhitecapGlow * (0.35 + plankton)
-                           + SoftLimit(DisturbanceGlow(posWS)) * _BioDisturb * (0.7 + 0.6 * foamNoise);
+                           + shoreFoam * _BioShore * plankton * 0.25
+                           + whitecap * _WhitecapGlow * (0.35 + plankton);
+                // (No glow pools from the boat, orbs or ripples: each one lit a round patch of sea under
+                // it, a circle of underglow around everything. DisturbanceGlow is no longer drawn.)
 
                 // Colourful plankton: big drifting blooms shift between cyan and
                 // magenta, and each sparkle picks cyan, magenta or gold.

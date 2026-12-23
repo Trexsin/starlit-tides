@@ -1,9 +1,10 @@
 // Aurora Deep's sea events.
 //
-//   MeteorShower  stars fall into the sea. A golden ring marks each landing
-//                 spot two seconds ahead (half of them where you're heading);
-//                 the star streaks down and bursts. What it leaves behind is
-//                 stardust: two rich orbs, if you dare to go and get them.
+//   MeteorShower  stars fall into the sea. A golden ring marks each landing spot
+//                 about a second ahead, a star hangs above it and drops in the last
+//                 moments, and sailing into a ring sets it off early. Now and then a
+//                 whole row falls, sweeping across the lane, all but a gap.
+//                 What a star leaves behind is stardust, if you dare to go and get it.
 //   NewMoon       the moon sets and the sky goes dark. Only your lantern and
 //                 the plankton light the sea, and every orb gives double light.
 
@@ -19,74 +20,65 @@ namespace StarlitTides
         public override string Hint { get { return "Stars are falling. Dodge the rings, then grab the stardust"; } }
         public override Color Tint { get { return new Color(1f, 0.85f, 0.5f); } }
 
-        const float Radius = 3f, Flight = 0.8f;
-        static readonly Color Mark = new Color(2.4f, 1.7f, 0.5f), Trail = new Color(1f, 0.85f, 0.5f);
-
-        class Meteor { public Vector3 at; public float when; public bool launched; }
+        const float Radius = 2.7f;
+        static readonly Color Mark = new Color(2.4f, 1.7f, 0.5f);
 
         public override IEnumerator Run(SeaEventDirector d)
         {
-            PowerUpManager power = PowerUpManager.Instance;
-            var meteors = new List<Meteor>();
-            float start = Time.time, next = 0f;
+            float start = Time.time, next = 0.5f;
             float lastX = SeaEventDirector.BoatX, velX = 0f;
-            while (Time.time - start < 26f || meteors.Count > 0)
+            int beat = 0;
+            System.Func<bool> live = () => d.Current == this;
+            while (Time.time - start < 24f)
             {
                 float dt = Mathf.Max(0.0001f, Time.deltaTime);
                 velX = Mathf.Lerp(velX, (SeaEventDirector.BoatX - lastX) / dt, 0.1f);
                 lastX = SeaEventDirector.BoatX;
-
-                if (Time.time - start < 24f && Time.time >= next)
+                if (Time.time - start >= next)
                 {
-                    next = Time.time + GameRandom.Encounter.Range(1.1f, 1.7f);
-                    float warn = 2f * RunModifiers.TelegraphMul;
-                    float x = GameRandom.Encounter.Value < 0.5f ? SeaEventDirector.BoatX + velX * warn * 0.7f
-                                                              : GameRandom.Encounter.Range(-SeaEventDirector.Lane, SeaEventDirector.Lane);
-                    x = Mathf.Clamp(x, -SeaEventDirector.Lane, SeaEventDirector.Lane);
-                    Vector3 at = new Vector3(x, 0f, SeaEventDirector.BoatZ + SeaEventDirector.Tide * warn + GameRandom.Encounter.Range(0f, 12f));
-                    d.Ring(at, Radius, Mark, warn + 0.1f);
-                    meteors.Add(new Meteor { at = at, when = Time.time + warn });
-                }
-
-                for (int i = meteors.Count - 1; i >= 0; i--)
-                {
-                    Meteor m = meteors[i];
-                    m.at += Vector3.back * SeaEventDirector.Tide * Time.deltaTime;
-                    if (!m.launched && Time.time >= m.when - Flight)
+                    beat++;
+                    AttackDirector a = AttackDirector.Instance;
+                    float warn = Mathf.Max(0.8f, 0.85f + (a != null ? a.TelegraphTime : 0.6f) * 0.9f);
+                    if (beat % 4 == 0)
                     {
-                        m.launched = true;
-                        Launch(power, m.at + Vector3.back * SeaEventDirector.Tide * Flight);
+                        // A sweep: a row falls from one side to the other, all but a gap.
+                        float gap = Mathf.Clamp(SeaEventDirector.AimX(warn) + GameRandom.Encounter.Range(-6f, 6f), -SeaEventDirector.Lane + 3.5f, SeaEventDirector.Lane - 3.5f);
+                        SeaEventDirector.StarRow(d.Props, gap, 7f, Radius, Mark, warn + 0.2f, 0.07f, GameRandom.Encounter.Value < 0.5f ? 1f : -1f, 0.12f, live);
+                        d.SpawnOrb(new Vector3(gap, 0f, SeaEventDirector.BoatZ + SeaEventDirector.Tide * (warn + 0.4f) + 4f), 1.5f);
+                        next = Time.time + 2.4f;
                     }
-                    if (Time.time < m.when) continue;
-                    meteors.RemoveAt(i);
-                    Impact(d, m.at);
+                    else
+                    {
+                        // Where you are heading, then (every other beat) where you would dodge to, and a flanking pair.
+                        float x = SeaEventDirector.AimX(warn, beat % 2 == 0 ? AttackDirector.AimMode.Read : AttackDirector.AimMode.Lead);
+                        Fall(d, x, warn, live);
+                        if (beat % 3 == 0)
+                        {
+                            float side = x > 0f ? -1f : 1f;
+                            Fall(d, x + side * 5.4f, warn + 0.18f, live);
+                        }
+                        next = Time.time + GameRandom.Encounter.Range(0.75f, 1.15f);
+                    }
                 }
                 yield return null;
             }
+            yield return SeaEventDirector.Wait(1.6f);
             if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.1f, 600f, "Not a scratch  <color=#FFD27A>+10% light</color>");
         }
 
-        // The game's own shooting star, aimed at the sea instead of the horizon.
-        static void Launch(PowerUpManager power, Vector3 landing)
+        // One star onto a ring; the stardust it leaves is a little way on, if you dare to go and get it.
+        static void Fall(SeaEventDirector d, float x, float warn, System.Func<bool> live)
         {
-            if (power == null || power.shootingStarPrefab == null) return;
-            float side = Random.value < 0.5f ? -1f : 1f;
-            Vector3 from = landing + new Vector3(side * Random.Range(20f, 45f), Random.Range(55f, 75f), Random.Range(30f, 60f));
-            GameObject go = PoolManager.Spawn(power.shootingStarPrefab, from, Quaternion.identity);
-            ShootingStar star = go != null ? go.GetComponent<ShootingStar>() : null;
-            if (star != null) star.Launch(from, landing, Flight, Trail, null);
+            x = Mathf.Clamp(x, -SeaEventDirector.Lane, SeaEventDirector.Lane);
+            d.StartCoroutine(SeaEventDirector.Slam(d.Props, x, Radius, Mark, warn, 0.12f, live, 28f));
+            d.StartCoroutine(Dust(d, x, warn));
         }
 
-        static void Impact(SeaEventDirector d, Vector3 at)
+        static IEnumerator Dust(SeaEventDirector d, float x, float warn)
         {
-            SeaEventDirector.Burst(at);
-            SeaEventDirector.Ripple(at, 7f, 3.2f, 1.8f);
-            d.Column(at, new Color(2.4f, 1.8f, 0.8f), 1.2f, 6f, 0.5f);
-            if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.MediumSplash, at, 0.9f);
-            d.StrikeAt(at, Radius, 0.12f);
-            // Stardust, a little downstream of the splash.
-            d.SpawnOrb(at + new Vector3(-1.2f, 0f, 3f), 1.5f);
-            d.SpawnOrb(at + new Vector3(1.2f, 0f, 5f), 1.5f);
+            yield return SeaEventDirector.Wait(warn + 0.35f);
+            if (d.Current == null) yield break;
+            d.SpawnOrb(new Vector3(x + (x > 0f ? -1.2f : 1.2f), 0f, SeaEventDirector.BoatZ + 11f), 1.2f);
         }
     }
 

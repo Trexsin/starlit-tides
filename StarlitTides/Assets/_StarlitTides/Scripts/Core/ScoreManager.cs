@@ -27,15 +27,17 @@ namespace StarlitTides
         public float comboMultiplier = 1f;
         public float powerUpMultiplier = 1f;
 
-        public float Distance { get; private set; }
-        public int OrbsCollected { get; private set; }
-        public int Score { get { return Mathf.FloorToInt(score); } }
+        public float Distance { get { return (float)distance.Value; } }
+        public int OrbsCollected { get { return orbs.Value; } }
+        public int Score { get { return (int)Math.Min(int.MaxValue, Math.Floor(score.Value)); } }
         public int BestCombo { get; set; }
         public int NearMisses { get; set; }
         public float TotalMultiplier { get { return comboMultiplier * powerUpMultiplier; } }
 
-        // Kept as a float so fractions of a metre still count.
-        float score;
+        // Doubles, so fractions of a metre still count however high the score gets
+        // (a float loses them past a few million). Guarded against memory editors.
+        GuardedDouble score, distance;
+        GuardedInt orbs;
         int lastReportedScore;
 
         void Awake()
@@ -60,9 +62,9 @@ namespace StarlitTides
 
         public void ResetScore()
         {
-            score = 0f;
-            Distance = 0f;
-            OrbsCollected = 0;
+            score.Value = 0.0;
+            distance.Value = 0.0;
+            orbs.Value = 0;
             BestCombo = 0;
             NearMisses = 0;
             lastReportedScore = 0;
@@ -78,8 +80,8 @@ namespace StarlitTides
 
             // Distance travelled this frame = tide speed * time.
             float metres = OceanController.Instance.tideSpeed * Time.deltaTime;
-            Distance += metres;
-            score += metres * pointsPerMetre * powerUpMultiplier * RunModifiers.ScoreMul;
+            distance.Value += metres;
+            score.Value += metres * pointsPerMetre * powerUpMultiplier * RunModifiers.ScoreMul;
 
             // Only tell listeners when the whole-number score changes.
             if (Score != lastReportedScore) ReportScore();
@@ -87,7 +89,7 @@ namespace StarlitTides
 
         public void AddOrb()
         {
-            OrbsCollected++;
+            orbs.Value++;
             AddPoints(pointsPerOrb * TotalMultiplier);
             if (OnOrbCollected != null) OnOrbCollected(OrbsCollected);
         }
@@ -100,7 +102,7 @@ namespace StarlitTides
 
         void AddPoints(float points)
         {
-            score += points * RunModifiers.ScoreMul;
+            score.Value += points * RunModifiers.ScoreMul;
             ReportScore();
         }
 

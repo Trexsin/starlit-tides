@@ -21,6 +21,8 @@ namespace StarlitTides
         public virtual Color Tint { get { return new Color(0.62f, 0.9f, 1f); } }
         /// <summary>No creature encounters start while it runs.</summary>
         public virtual bool HoldsEncounters { get { return true; } }
+        /// <summary>The sea strikes at the boat now and then while it runs (false for a pure gift).</summary>
+        public virtual bool SeaLashes { get { return true; } }
 
         public abstract IEnumerator Run(SeaEventDirector d);
         public virtual void Cleanup(SeaEventDirector d) { }

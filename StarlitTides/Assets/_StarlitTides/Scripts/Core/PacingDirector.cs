@@ -1,21 +1,18 @@
 // PacingDirector: the rhythm inside a zone.
 //
 // A zone is a script of beats placed at distance marks, so something new
-// happens every 30-45 s instead of one long stretch of the same. Zones are
-// long, so the middle of the script runs twice, a little harder the second time
-// (the run's Heat keeps rising):
+// happens every 20-30 s instead of one long stretch of the same. One
+// challenge per zone, and both of the zone's sea events:
 //
 //   Arrival   0%   banner, calm water, no new hazards (not in Lantern Bay)
-//   Teach     4%   the zone's signature creature, on its own
-//   Activity 12%   an optional challenge (activities plug in here)
-//   SeaEvent 22%   something the sea does to you (sea events plug in here)
-//   Hunt     34%   mixed creatures, shorter gaps between encounters
-//   Swarm    46%   the most hunters at once
-//   Activity 56%   a second challenge
-//   SeaEvent 66%   the zone's other sea event
-//   Hunt     78%
-//   Swarm    86%
-//   Approach 95%   calm before the zone's end (the boss waits here)
+//   Teach     5%   the zone's signature creature, on its own
+//   Activity 14%   an optional challenge (activities plug in here)
+//   SeaEvent 30%   something the sea does to you (sea events plug in here)
+//   Hunt     44%   mixed creatures, shorter gaps between encounters
+//   Swarm    56%   the most hunters at once
+//   SeaEvent 68%   the zone's other sea event
+//   Hunt     80%
+//   Approach 93%   calm before the zone's end (the boss waits here)
 //
 // Each sea-event beat draws the next of the zone's sea events
 // (SeaEventDirector); zones without events run ordinary encounters. Mark is the
@@ -54,10 +51,9 @@ namespace StarlitTides
         [Tooltip("The zone's beats, in order, at fractions of its length.")]
         public BeatMark[] script =
         {
-            new BeatMark(Beat.Arrival, 0f), new BeatMark(Beat.Teach, 0.04f), new BeatMark(Beat.Activity, 0.12f),
-            new BeatMark(Beat.SeaEvent, 0.22f), new BeatMark(Beat.Hunt, 0.34f), new BeatMark(Beat.Swarm, 0.46f),
-            new BeatMark(Beat.Activity, 0.56f), new BeatMark(Beat.SeaEvent, 0.66f), new BeatMark(Beat.Hunt, 0.78f),
-            new BeatMark(Beat.Swarm, 0.86f), new BeatMark(Beat.Approach, 0.95f),
+            new BeatMark(Beat.Arrival, 0f), new BeatMark(Beat.Teach, 0.05f), new BeatMark(Beat.Activity, 0.14f),
+            new BeatMark(Beat.SeaEvent, 0.3f), new BeatMark(Beat.Hunt, 0.44f), new BeatMark(Beat.Swarm, 0.56f),
+            new BeatMark(Beat.SeaEvent, 0.68f), new BeatMark(Beat.Hunt, 0.8f), new BeatMark(Beat.Approach, 0.93f),
         };
 
         [Header("Gaps between encounters (x the zone's gap)")]
@@ -90,7 +86,9 @@ namespace StarlitTides
                 SeaEventDirector events = SeaEventDirector.Instance;
                 ActivityDirector activities = ActivityDirector.Instance;
                 // A sea event (or a focused activity) is the challenge while it runs.
-                return (events == null || !events.HoldsEncounters) && (activities == null || !activities.HoldsEncounters);
+                ObstacleCourse course = ObstacleCourse.Instance;
+                return (events == null || !events.HoldsEncounters) && (activities == null || !activities.HoldsEncounters)
+                    && (course == null || !course.HoldsEncounters);
             }
         }
         public bool TeachOnly { get { return Beat == Beat.Teach; } }

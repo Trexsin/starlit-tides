@@ -54,6 +54,7 @@ namespace StarlitTides
                 { "Orca Strait", new Func<SeaEvent>[] { () => new Whirlpool(), () => new IceFloeMaze() } },
                 { "Storm Reach", new Func<SeaEvent>[] { () => new LightningStrikes(), () => new GiantSwells() } },
                 { "Aurora Deep", new Func<SeaEvent>[] { () => new MeteorShower(), () => new NewMoon() } },
+                { "Kraken Hollow", new Func<SeaEvent>[] { () => new ArgonautDrift(), () => new InkTide(), () => new TheWatcher() } },
             };
         }
 
@@ -67,6 +68,7 @@ namespace StarlitTides
         int lastBeat = -1;   // stage and script mark of the last sea-event beat handled
 
         EventProps props;
+        public EventProps Props { get { return props; } }
 
         void Awake() { Instance = this; props = gameObject.AddComponent<EventProps>(); }
         void OnDestroy() { if (Instance == this) Instance = null; }
@@ -126,6 +128,9 @@ namespace StarlitTides
             // Let a running encounter finish first.
             EncounterDirector enc = EncounterDirector.Instance;
             if (enc != null && enc.Busy && Time.time - pendingSince < 10f) return;
+            // ...and a set piece of the obstacle course.
+            ObstacleCourse course = ObstacleCourse.Instance;
+            if (course != null && course.HoldsEncounters && Time.time - pendingSince < 40f) return;
             pending = false;
             SeaEvent e = Draw();
             if (e != null) Begin(e);
@@ -166,7 +171,7 @@ namespace StarlitTides
         IEnumerator Lash(SeaEvent e)
         {
             VoyageDirector v = VoyageDirector.Instance;
-            if (v == null || (v.Stage == 0 && v.Voyage <= 1)) yield break;
+            if (v == null || (v.Stage == 0 && v.Voyage <= 1) || !e.SeaLashes) yield break;
             yield return Wait(4f);
             Color hot = Hot(e.Tint);
             while (Current == e)
@@ -219,7 +224,7 @@ namespace StarlitTides
             if (!decks.TryGetValue(zone, out deck)) return;
             StopEvent();
             pending = false;
-            Begin(deck[Mathf.Clamp(index, 0, deck.Length - 1)]());
+            Begin(deck[Mathf.Abs(index) % deck.Length]());
         }
 
         // ------------------------------------------------------------------ helpers for events
@@ -378,27 +383,89 @@ namespace StarlitTides
             return a != null ? a.Aim(seconds, mode).x : BoatX;
         }
 
+        /// <summary>Seconds a star takes to fall from the sky onto its ring once it lets go.</summary>
+        public const float StarFallTime = 0.28f;
+
+        /// <summary>The colour of every attack path on the water (rings, lines, sucker lights): danger red.</summary>
+        public static readonly Color Danger = new Color(3.2f, 0.3f, 0.2f);
+        /// <summary>An attack path that has locked (it won't follow the boat any more): a hotter red (still red, not white, under bloom).</summary>
+        public static readonly Color DangerLocked = new Color(4.6f, 0.75f, 0.42f);
+
         /// <summary>A ring lights up on the water ahead in lane position x and drifts in to the boat's row;
-        /// when it arrives, the water inside it erupts. Stops quietly if 'live' turns false.</summary>
-        public static IEnumerator Slam(EventProps props, float x, float radius, Color color, float warn, float damage, Func<bool> live)
+        /// when it arrives, the water inside it erupts. Sailing forward into the ring sets it off early, so it
+        /// can't be passed by going through it. With 'skyHeight' a star hangs above the ring and drops onto it
+        /// in the last moments (StarFallTime). Stops quietly if 'live' turns false.</summary>
+        public static IEnumerator Slam(EventProps props, float x, float radius, Color color, float warn, float damage, Func<bool> live, float skyHeight = 0f)
         {
             Vector3 at = new Vector3(Mathf.Clamp(x, -Lane, Lane), 0f, BoatZ + Tide * warn);
-            props.Ring(at, radius, color, warn + 0.1f, 12);
-            props.Glow(at + Vector3.up * 0.3f, color, 0.8f, warn + 0.1f, Vector3.zero, 1.6f, 0.5f, PropShape.Shard);
-            float start = Time.time;
-            while (Time.time - start < warn)
+            props.Ring(at, radius, Danger, warn + 0.15f, 12);
+            props.Glow(at + Vector3.up * 0.3f, Danger, 0.8f, warn + 0.15f, Vector3.zero, 1.6f, 0.5f, PropShape.Shard);
+            float fall = skyHeight > 0f ? StarFallTime : 0f;
+            EventProps.Prop star = null;
+            if (skyHeight > 0f) star = props.Glow(at + Vector3.up * skyHeight, color, 1.1f, 0f, Vector3.zero, 2f, 0.6f, PropShape.Star);
+            float start = Time.time, fallAt = -1f;
+            while (true)
             {
-                if (live != null && !live()) yield break;
-                at.z -= Tide * Time.deltaTime;
-                if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(at, (Time.time - start) / warn, warn - (Time.time - start), radius + 0.2f);
+                if (live != null && !live()) { props.Kill(star); yield break; }
+                float el = Time.time - start, dt = Time.deltaTime;
+                at.z -= Tide * dt;
+                if (fallAt < 0f)
+                {
+                    bool due = el >= warn - fall;
+                    if (!due && el > warn * 0.35f)
+                    {
+                        // The boat has sailed into the ring (or will have by the time the star lands). Only once it
+                        // is really inside: going off while the boat was still just short of the edge meant a ring
+                        // drifting in on a boat that sat still always burst a little in front of it and missed.
+                        Vector3 lands = new Vector3(at.x, 0f, at.z - Tide * fall), b = new Vector3(BoatX, 0f, BoatZ);
+                        due = (b - lands).magnitude <= radius - 0.3f;
+                    }
+                    if (due)
+                    {
+                        fallAt = el;
+                        if (star != null && star.Alive)
+                        {
+                            if (AudioManager.Instance != null) AudioManager.Instance.PlayStrikeFall(at);
+                            star.size = 2.1f;
+                            star.velocity = Vector3.down * (star.t.position.y / fall);
+                        }
+                    }
+                }
+                float left = fallAt >= 0f ? fallAt + fall - el : warn - el;
+                if (fallAt >= 0f && left <= 0f) break;
+                if (AttackDirector.Instance != null) AttackDirector.Instance.Warn(at, Mathf.Clamp01(el / warn), left, radius + 0.2f);
                 yield return null;
             }
+            props.Kill(star);
             GameManager game = GameManager.Instance;
             if ((live != null && !live()) || game == null || !game.IsPlaying) yield break;
-            props.Column(at, color, radius * 0.45f, 3.5f, 0.5f);
+            props.Column(at, color, radius * 0.45f, skyHeight > 0f ? 9f : 3.5f, 0.5f);
             Ripple(at, radius * 2.2f, 2.5f, 0.9f);
-            if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.MediumSplash, at, 0.9f);
-            if (Instance != null) Instance.StrikeAt(at, radius, damage);
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayStrikeImpact(at);
+            if (Instance != null) Instance.StrikeAt(at, radius + SlamHull, damage);
+        }
+
+        /// <summary>A ring's strike reaches this much past its drawn edge (the boat's hull, not just its centre, counts).</summary>
+        const float SlamHull = 0.3f;
+
+        /// <summary>A row of stars across the lane, all but a gap (gap = its middle x, gapWidth its width). 'stagger' seconds
+        /// between neighbours makes the row land as a sweep (towards +x, or -x with a negative sweep) instead of all at once.</summary>
+        public static void StarRow(EventProps props, float gap, float gapWidth, float radius, Color color, float warn, float stagger, float sweep,
+                                   float damage, Func<bool> live)
+        {
+            if (Instance == null) return;
+            float step = radius * 1.8f;
+            int n = Mathf.FloorToInt((2f * Lane) / step) + 1;
+            for (int i = 0; i < n; i++)
+            {
+                float x = -Lane + i * step;
+                if (Mathf.Abs(x - gap) <= gapWidth * 0.5f + radius) continue;
+                float order = sweep >= 0f ? i : n - 1 - i;
+                Instance.StartCoroutine(Slam(props, x, radius, color, warn + order * stagger, damage, live, 28f));
+            }
+            float z = BoatZ + Tide * (warn + stagger * n * 0.5f);
+            props.Column(new Vector3(gap - gapWidth * 0.5f, 0f, z), new Color(2.4f, 1.9f, 0.6f), 0.25f, 3f, warn + stagger * n + 0.3f);
+            props.Column(new Vector3(gap + gapWidth * 0.5f, 0f, z), new Color(2.4f, 1.9f, 0.6f), 0.25f, 3f, warn + stagger * n + 0.3f);
         }
 
         /// <summary>Waits a number of seconds of play.</summary>

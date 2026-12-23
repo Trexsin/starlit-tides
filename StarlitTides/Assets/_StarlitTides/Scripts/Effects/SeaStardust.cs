@@ -3,7 +3,7 @@
 // Soft multicolour specks (ice blue, white, pale gold, rose, lilac) rise slowly
 // off the water, wander on a gentle noise, twinkle and fade, and drift back
 // with the tide like everything else on the sea. It's a rare moment: a few
-// seconds of motes once every minute or two, nothing in between. Made at
+// seconds of motes once every three to six minutes, nothing in between. Made at
 // runtime (added by RunSystems), using VfxLibrary's plankton-spark material.
 
 using UnityEngine;
@@ -15,11 +15,11 @@ namespace StarlitTides
         public static SeaStardust Instance { get; private set; }
 
         [Tooltip("Motes born per second during a drift (halved on Low quality).")]
-        public float rate = 9f;
+        public float rate = 7f;
         [Tooltip("Seconds a drift keeps rising.")]
-        public float driftLength = 5f;
+        public float driftLength = 4f;
         [Tooltip("Seconds of plain sea between drifts (random in this range).")]
-        public Vector2 driftGap = new Vector2(60f, 120f);
+        public Vector2 driftGap = new Vector2(180f, 360f);
 
         ParticleSystem motes;
         float nextDrift, driftUntil, rateShown = -1f;
@@ -63,7 +63,7 @@ namespace StarlitTides
 
             var emission = motes.emission;
             emission.rateOverTime = 0f;
-            nextDrift = Time.time + Random.Range(driftGap.x, driftGap.y) * 0.5f;
+            nextDrift = Time.time + Random.Range(driftGap.x, driftGap.y);
 
             var shape = motes.shape;
             shape.shapeType = ParticleSystemShapeType.Box;

@@ -46,6 +46,8 @@ namespace StarlitTides
         public float clearFraction = 0.66f;
         [Tooltip("Gravity for the breach. A little under 9.81 lets the giant hang in the air a moment longer.")]
         public float breachGravity = 8f;
+        [Tooltip("Share of the tide the whale drifts with (it lives in the moving water; the rest it swims against).")]
+        [Range(0f, 1f)] public float tideDrift = 0.5f;
 
         [Header("Waves")]
         public int waveRows = 3;
@@ -110,46 +112,62 @@ namespace StarlitTides
 
             // The whale breaches side-on across the lane ahead of you, so you see its whole body.
             float side = GameRandom.Encounter.Value < 0.5f ? -1f : 1f;
-            Vector3 origin = new Vector3(side * 19f, 0f, 56f);
             Vector3 dir = new Vector3(-side, 0f, -0.45f).normalized;
             float heading = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
             float roll = side * GameRandom.Encounter.Range(110f, 160f);
             BreachMotion motion = BreachMotion.Create(bodyLength, clearFraction, GameRandom.Encounter.Range(70f, 80f), roll, breachGravity);
-            Vector3 surface = origin;
+            // It lives in the water, so the tide carries it toward you like everything else (its splash
+            // and ripples too); it swims on against part of it. It starts far enough out that it still
+            // lands where it always did.
+            float tide = ocean != null ? Mathf.Max(0f, ocean.tideSpeed) : 0f;
+            float drift = tide * tideDrift;
+            Vector3 origin = new Vector3(side * 19f, 0f, 56f + drift * motion.SlamTime);
+            float approach = Mathf.Min(motion.ApproachTime, warningTime);
 
-            // ---- 1. Warning: the sea glows ahead, the camera rumbles ----
+            // ---- 1. Warning: the sea glows ahead, the camera rumbles; in the last moment it swims up ----
             if (OnWarning != null) OnWarning();
             float t = 0f;
+            bool shown = false;
             while (t < warningTime)
             {
                 t += Time.deltaTime;
+                float time = t - warningTime;   // (negative: seconds before it breaks the surface)
+                Vector3 here = origin + Vector3.back * drift * time;
                 if (ocean != null && Mathf.Repeat(t, 0.3f) < Time.deltaTime)
-                    ocean.AddRipple(surface, 4f + t * 3f, 1.5f + t, 1.2f);
+                    ocean.AddRipple(here, 4f + t * 3f, 1.5f + t, 1.2f);
                 if (rumble != null && Mathf.Repeat(t, 0.6f) < Time.deltaTime)
                     rumble.GenerateImpulseWithForce(0.15f + t * 0.1f);
+                if (time >= -approach)
+                {
+                    motion.Pose(time, here, heading, out Vector3 under, out Quaternion underRot);
+                    whale.SetPositionAndRotation(under, underRot);
+                    if (!shown) { shown = true; whale.gameObject.SetActive(true); }
+                }
                 yield return null;
             }
 
             // ---- 2. Breach: steep out of the water, a twist in the air, a slam on its side ----
             if (OnBreach != null) OnBreach();
-            motion.Pose(0f, origin, heading, out Vector3 position, out Quaternion rotation);
+            Vector3 at = origin;
+            motion.Pose(0f, at, heading, out Vector3 position, out Quaternion rotation);
             whale.SetPositionAndRotation(position, rotation);
             whale.gameObject.SetActive(true);
             bool splashedOut = false;
             bool splashedIn = false;
-            float time = 0f;
-            while (time < motion.Duration)
+            float elapsed = 0f;
+            while (elapsed < motion.Duration)
             {
-                time += Time.deltaTime;
-                motion.Pose(time, origin, heading, out position, out rotation);
+                elapsed += Time.deltaTime;
+                at = origin + Vector3.back * drift * elapsed;
+                motion.Pose(elapsed, at, heading, out position, out rotation);
                 whale.SetPositionAndRotation(position, rotation);
 
-                if (!splashedOut && time > 0.15f)
+                if (!splashedOut && elapsed > 0.15f)
                 {
                     splashedOut = true;
-                    Splash(origin, 1f);
+                    Splash(at, 1f);
                 }
-                if (!splashedIn && time >= motion.SlamTime)
+                if (!splashedIn && elapsed >= motion.SlamTime)
                 {
                     splashedIn = true;
                     Vector3 slam = position + whale.forward * bodyLength * 0.15f;

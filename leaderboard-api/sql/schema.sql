@@ -15,12 +15,60 @@ CREATE TABLE IF NOT EXISTS scores (
   zone        SMALLINT     NOT NULL DEFAULT 0,    -- zone reached (1-based)
   pact        SMALLINT     NOT NULL DEFAULT 0,    -- Tide Pact level (0-3)
   daily       INTEGER      NOT NULL DEFAULT 0,    -- daily voyage seed (UTC yyyymmdd), 0 = normal run
+  run_id      VARCHAR(32),                        -- the run token's id: one score per run
   created_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS scores_run_idx  ON scores (run_id);
 CREATE INDEX IF NOT EXISTS scores_score_idx       ON scores (score DESC, created_at ASC);
 CREATE INDEX IF NOT EXISTS scores_client_time_idx ON scores (client_hash, created_at);
 CREATE INDEX IF NOT EXISTS scores_daily_idx       ON scores (daily, score DESC, created_at ASC);
+
+-- Tries to post a score per client and 10-minute window (rate limiting only).
+CREATE TABLE IF NOT EXISTS rate_limits (
+  client_hash  CHAR(16)    NOT NULL,
+  window_start TIMESTAMPTZ NOT NULL,
+  hits         INTEGER     NOT NULL,
+  PRIMARY KEY (client_hash, window_start)
+);
+
+-- Every run, posted or not: the data portal reads this. The game reports a run when it starts,
+-- at every new zone and when it ends (api/log.js). player_id is a random number the game made
+-- up on its first launch, not anything belonging to the device or the person.
+CREATE TABLE IF NOT EXISTS runs (
+  id          CHAR(32)     PRIMARY KEY,           -- made by the game
+  run_id      VARCHAR(32),                        -- the run token's id (null: started offline), as in scores
+  player_id   CHAR(32)     NOT NULL,
+  name        VARCHAR(16)  NOT NULL DEFAULT '',   -- the leaderboard name, if one was ever typed in
+  platform    VARCHAR(16)  NOT NULL DEFAULT 'Unknown',
+  device      VARCHAR(64)  NOT NULL DEFAULT '',   -- model, like "iPhone15,2"
+  os          VARCHAR(64)  NOT NULL DEFAULT '',
+  version     VARCHAR(16)  NOT NULL DEFAULT 'unknown',
+  outcome     VARCHAR(8)   NOT NULL,              -- sailing, sunk, left
+  sunk_by     VARCHAR(32)  NOT NULL DEFAULT '',
+  daily       INTEGER      NOT NULL DEFAULT 0,
+  pact        SMALLINT     NOT NULL DEFAULT 0,
+  score       INTEGER      NOT NULL DEFAULT 0,
+  orbs        INTEGER      NOT NULL DEFAULT 0,
+  distance    INTEGER      NOT NULL DEFAULT 0,    -- metres
+  duration    INTEGER      NOT NULL DEFAULT 0,    -- seconds played
+  zone        SMALLINT     NOT NULL DEFAULT 0,    -- zone reached (1-based)
+  level       SMALLINT     NOT NULL DEFAULT 0,
+  best_combo  INTEGER      NOT NULL DEFAULT 0,
+  near_misses INTEGER      NOT NULL DEFAULT 0,
+  bosses      SMALLINT     NOT NULL DEFAULT 0,    -- guardians calmed
+  pearls      INTEGER      NOT NULL DEFAULT 0,
+  boat        VARCHAR(32)  NOT NULL DEFAULT '',
+  cards       VARCHAR(600) NOT NULL DEFAULT '',   -- "Glow Trail 3, Swift Sail 1"
+  verified    BOOLEAN      NOT NULL DEFAULT false, -- it had a run token
+  flag        VARCHAR(12)  NOT NULL DEFAULT '',   -- practice, changed, implausible
+  started_at  TIMESTAMPTZ  NOT NULL,
+  updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS runs_started_idx ON runs (started_at DESC);
+CREATE INDEX IF NOT EXISTS runs_player_idx  ON runs (player_id, started_at DESC);
+CREATE INDEX IF NOT EXISTS runs_run_idx     ON runs (run_id);
 
 -- Handy queries:
 -- SELECT name, score, orbs, distance, created_at FROM scores ORDER BY score DESC LIMIT 10;

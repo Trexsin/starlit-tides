@@ -11,7 +11,7 @@
 //                 the last one goes out. Each one you bring to the zone's end
 //                 pays light; all five, a free level.
 //   MarkedHunter  three hunters marked in gold (dolphins early on, orcas from
-//                 Orca Strait). Each one you stun with your light, or that uses
+//                 Orca Strait, Deep Reachers' arms in Kraken Hollow). Each one you stun with your light, or that uses
 //                 its attacks without touching you, is taken; one that hits
 //                 you escapes. All three: a free level.
 
@@ -78,7 +78,7 @@ namespace StarlitTides
             }
 
             d.Succeeded = lit >= 5;
-            if (lit == Gates) { ActivityDirector.FreeLevel(); SeaEventDirector.Reward(0.1f, 800f, "<color=#FFD27A>ALL GATES LIT</color>  +10% light, a free card"); }
+            if (lit == Gates) { ActivityDirector.BonusXp(ActivityDirector.ActivityXp); SeaEventDirector.Reward(0.1f, 800f, "<color=#FFD27A>ALL GATES LIT</color>  +10% light, bonus XP"); }
             else if (lit >= 5) SeaEventDirector.Reward(0.06f, 500f, "Gates " + lit + " / " + Gates + "  <color=#FFD27A>+6% light</color>");
             else SeaEventDirector.Reward(0f, lit * 120f, "Gates " + lit + " / " + Gates);
             yield return SeaEventDirector.Wait(1.5f);
@@ -137,8 +137,8 @@ namespace StarlitTides
                 {
                     d.Succeeded = true;
                     foreach (var p in ring) SeaEventDirector.Burst(p.t.position);
-                    ActivityDirector.FreeLevel();
-                    SeaEventDirector.Reward(0.15f, 800f, "<color=#FFD27A>THE LIGHT HOLDS</color>  +15% light, a free card");
+                    ActivityDirector.BonusXp(ActivityDirector.ActivityXp);
+                    SeaEventDirector.Reward(0.15f, 800f, "<color=#FFD27A>THE LIGHT HOLDS</color>  +15% light, bonus XP");
                     yield return SeaEventDirector.Wait(1f);
                     yield break;
                 }
@@ -221,7 +221,7 @@ namespace StarlitTides
             int home = followers.Count;
             d.Succeeded = home > 0;
             foreach (var f in followers) if (f.Alive) SeaEventDirector.Burst(f.t.position);
-            if (home == Count) { ActivityDirector.FreeLevel(); SeaEventDirector.Reward(0.15f, 1000f, "<color=#FFD27A>ALL FIVE LANTERNS HOME</color>  +15% light, a free card"); }
+            if (home == Count) { ActivityDirector.BonusXp(ActivityDirector.ActivityXp); SeaEventDirector.Reward(0.15f, 1000f, "<color=#FFD27A>ALL FIVE LANTERNS HOME</color>  +15% light, bonus XP"); }
             else SeaEventDirector.Reward(home * 0.03f, home * 250f, home + " lanterns home  <color=#FFD27A>+" + (home * 3) + "% light</color>");
         }
 
@@ -262,7 +262,7 @@ namespace StarlitTides
         static readonly Color Mark = new Color(2.6f, 1.8f, 0.4f);
         enum State { Hunting, Taken, Escaped }
 
-        readonly List<SeaCreature> hunters = new List<SeaCreature>();
+        readonly List<Obstacle> hunters = new List<Obstacle>();
         readonly List<State> states = new List<State>();
         readonly List<EventProps.Prop> marks = new List<EventProps.Prop>();
         ActivityDirector director;
@@ -277,21 +277,32 @@ namespace StarlitTides
             BoatController.OnHit += HandleHit;
             listening = true;
 
-            bool orcas = voyage != null && voyage.ZoneIndex >= 3 && enc.orcaMale != null;
+            bool reachers = voyage != null && voyage.ZoneIndex >= 6;
+            bool orcas = !reachers && voyage != null && voyage.ZoneIndex >= 3 && enc.orcaMale != null;
             float side = GameRandom.Encounter.Value < 0.5f ? -1f : 1f;
             for (int i = 0; i < 3; i++)
             {
-                SeaCreature c;
-                if (orcas)
+                Obstacle c;
+                if (reachers)
+                {
+                    // Three dens taking turns; each arm is marked while it is out of the water.
+                    GameObject t = OctopusCreatures.Template(Octopus.Kind.Reacher);
+                    Octopus o = t != null ? SeaEventDirector.Spawn<Octopus>(t, new Vector3(0f, 0f, SeaEventDirector.BoatZ + 60f)) : null;
+                    if (o != null) o.BeginReacher(3, 0.5f + i * 1.4f);
+                    c = o;
+                }
+                else if (orcas)
                 {
                     float s = i % 2 == 0 ? side : -side;
-                    c = SeaEventDirector.Spawn<SeaCreature>(i == 0 ? enc.orcaMale : enc.orcaFemale, new Vector3(s * (SeaEventDirector.Lane + 6f), 0f, SeaEventDirector.BoatZ + 34f + i * 6f));
-                    if (c != null) c.BeginCarousel(s, i / 2, 3);
+                    SeaCreature sc = SeaEventDirector.Spawn<SeaCreature>(i == 0 ? enc.orcaMale : enc.orcaFemale, new Vector3(s * (SeaEventDirector.Lane + 6f), 0f, SeaEventDirector.BoatZ + 34f + i * 6f));
+                    if (sc != null) sc.BeginCarousel(s, i / 2, 3);
+                    c = sc;
                 }
                 else
                 {
-                    c = SeaEventDirector.Spawn<SeaCreature>(enc.dolphin, new Vector3(side * (SeaEventDirector.Lane + 8f + i * 1.8f), 0f, SeaEventDirector.BoatZ + 26f + i * 4f));
-                    if (c != null) c.BeginPodPass(side, i, 3);
+                    SeaCreature sc = SeaEventDirector.Spawn<SeaCreature>(enc.dolphin, new Vector3(side * (SeaEventDirector.Lane + 8f + i * 1.8f), 0f, SeaEventDirector.BoatZ + 26f + i * 4f));
+                    if (sc != null) sc.BeginPodPass(side, i, 3);
+                    c = sc;
                 }
                 if (c == null) continue;
                 hunters.Add(c);
@@ -301,7 +312,7 @@ namespace StarlitTides
                 marks.Add(m);
             }
             if (AudioManager.Instance != null && hunters.Count > 0)
-                AudioManager.Instance.PlayCue(orcas ? AudioManager.SeaCue.OrcaCall : AudioManager.SeaCue.DolphinCall, hunters[0].transform.position);
+                AudioManager.Instance.PlayCue(orcas || reachers ? AudioManager.SeaCue.OrcaCall : AudioManager.SeaCue.DolphinCall, hunters[0].transform.position);
 
             float start = Time.time;
             while (Time.time - start < 50f)
@@ -310,13 +321,17 @@ namespace StarlitTides
                 for (int i = 0; i < hunters.Count; i++)
                 {
                     if (states[i] != State.Hunting) continue;
-                    SeaCreature c = hunters[i];
+                    Obstacle c = hunters[i];
                     bool gone = c == null || !c.gameObject.activeInHierarchy;
-                    if (!gone && c.IsStunned) { c.SendAway(c.transform.position); Resolve(i, State.Taken); continue; }
+                    if (!gone && IsStunned(c)) { c.SendAway(c.transform.position); Resolve(i, State.Taken); continue; }
                     if (gone) { Resolve(i, State.Taken); continue; }   // used its attacks without touching you
                     open++;
                     if (marks[i] != null && marks[i].Alive)
-                        marks[i].t.position = c.transform.position + Vector3.up * (2.6f + Mathf.Sin(Time.time * 4f + i) * 0.2f);
+                    {
+                        Octopus arm = c as Octopus;
+                        Vector3 at = arm != null ? arm.MarkPoint : c.transform.position;
+                        marks[i].t.position = at + Vector3.up * (2.6f + Mathf.Sin(Time.time * 4f + i) * 0.2f);
+                    }
                 }
                 d.Status("MARKED HUNTERS  " + Taken + " / " + hunters.Count + " taken" + (Escaped > 0 ? "   •   " + Escaped + " escaped" : ""), Tint);
                 if (open == 0) break;
@@ -325,8 +340,16 @@ namespace StarlitTides
 
             int taken = Taken;
             d.Succeeded = taken == hunters.Count && taken > 0;
-            if (d.Succeeded) { ActivityDirector.FreeLevel(); SeaEventDirector.Reward(0.08f, 800f, "<color=#FFD27A>ALL HUNTERS TAKEN</color>  a free card"); }
+            if (d.Succeeded) { ActivityDirector.BonusXp(ActivityDirector.ActivityXp); SeaEventDirector.Reward(0.08f, 800f, "<color=#FFD27A>ALL HUNTERS TAKEN</color>  bonus XP"); }
             else SeaEventDirector.Reward(taken * 0.03f, taken * 300f, "Hunters taken " + taken + " / " + hunters.Count);
+        }
+
+        static bool IsStunned(Obstacle o)
+        {
+            SeaCreature s = o as SeaCreature;
+            if (s != null) return s.IsStunned;
+            Octopus oc = o as Octopus;
+            return oc != null && oc.IsStunned;
         }
 
         int Taken { get { int n = 0; foreach (State s in states) if (s == State.Taken) n++; return n; } }

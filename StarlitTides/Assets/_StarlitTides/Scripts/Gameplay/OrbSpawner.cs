@@ -77,7 +77,7 @@ namespace StarlitTides
         [Tooltip("Perfect Chain bonus, in orbs' worth of light.")]
         public float perfectChainBonus = 1f;
         [Tooltip("XP for catching every orb of a chain.")]
-        public float perfectChainXp = 4f;
+        public float perfectChainXp = 1f;
 
         [Header("Dare orbs")]
         [Range(0f, 1f)] public float dareChance = 0.34f;
@@ -162,6 +162,7 @@ namespace StarlitTides
             if (OceanController.Instance != null) OceanController.Instance.AddRipple(p, 4.5f, 2.6f, 1.2f);
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p);
             if (HudView.Instance != null) HudView.Instance.PopupIfQuiet("Perfect chain!", 3f);
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayPerfectChain();
             chains[slot].collected = -999;   // only once
         }
 
@@ -425,6 +426,12 @@ namespace StarlitTides
         {
             if (ActiveOrbs() >= maxActiveOrbs) return;
             Vector3 position = new Vector3(x, 0f, spawnZ);
+            // Through an obstacle course the chain follows the openings.
+            if (ObstacleCourse.Active)
+            {
+                position.x = ObstacleCourse.Instance.GuideOrbX(position);
+                lastX = position.x;
+            }
             // Never skip a chain orb (that would break the chain): nudge it off an obstacle instead.
             for (int nudge = 0; nudge < 4 && IsNearObstacle(position); nudge++)
                 position.z += obstacleClearance + 1.5f;
@@ -462,6 +469,7 @@ namespace StarlitTides
             if (Mathf.Abs(x) > half) x = rock.x - side * (best.radius + dareClearance);
             if (Mathf.Abs(x) > half) return false;
             Vector3 position = new Vector3(x, 0f, rock.z);
+            if (ObstacleCourse.Active && ObstacleCourse.Instance.Blocked(position, 0.9f)) return false;   // beside a rock, not inside the next one
             GameObject spawned = PoolManager.Spawn(orbPrefab, position, Quaternion.identity);
             Orb orb = spawned != null ? spawned.GetComponent<Orb>() : null;
             if (orb == null) return false;

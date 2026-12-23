@@ -12,8 +12,11 @@
 //     - fog without god rays: no copy. The fog is a plain mix toward the haze
 //       colour, which the GPU's blending does directly on the picture
 //       (pass 1 of StarlitAtmosphere: Blend One SrcAlpha).
-//     - with god rays (they gather light from the picture): a single-sample copy,
-//       then the full pass, as before.
+//     - with god rays (they gather light from the picture): the bright sky is
+//       taken at half size, the rays are marched over that (a quarter of the
+//       pixels, one read per step) and the fog pass adds them. God rays are
+//       soft, so half size looks the same; the old full-size copy of the
+//       picture and the full-size march (2 reads per step per pixel) are gone.
 //   SHARPEN (after post-processing)
 //     - reads the post-processed picture and draws straight to the screen, which
 //       also replaces URP's final copy to the screen. (When something still has to
@@ -22,10 +25,13 @@
 //     - post-processing itself writes to a single-sample texture. URP would
 //       otherwise keep that output multisampled whenever a pass follows it, which
 //       is wasted: post-processing writes the same value to every sample.
-//     - strength 0: nothing is drawn (the picture goes straight to the screen).
+//     - it also applies the display settings (brightness, gamma, contrast, saturation)
+//     - strength 0 and display settings at default: nothing is drawn (the picture
+//       goes straight to the screen).
 
 using System.Reflection;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.RenderGraphModule.Util;
@@ -46,6 +52,8 @@ namespace StarlitTides
         static readonly int AtmoParamsId = Shader.PropertyToID("_AtmoParams");
         static readonly int AtmoRayParamsId = Shader.PropertyToID("_AtmoRayParams");
         static readonly int SharpnessId = Shader.PropertyToID("_StarlitSharpness");
+        static readonly int DisplayOnId = Shader.PropertyToID("_StarlitDisplayOn");
+        static readonly int GodRaysId = Shader.PropertyToID("_StarlitGodRays");
 
         AtmospherePass atmospherePass;
         SharpenPass sharpenPass;
@@ -75,7 +83,8 @@ namespace StarlitTides
             }
             else
             {
-                if (Shader.GetGlobalFloat(SharpnessId) <= 0.001f) return;
+                // (The same pass applies the display settings: brightness, gamma, contrast, saturation.)
+                if (Shader.GetGlobalFloat(SharpnessId) <= 0.001f && Shader.GetGlobalFloat(DisplayOnId) < 0.5f) return;
                 postTargetPass.renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
                 renderer.EnqueuePass(postTargetPass);
                 sharpenPass.material = passMaterial;
@@ -93,6 +102,8 @@ namespace StarlitTides
             public int passIndex;
             public TextureHandle source;
             public TextureHandle destination;
+            public TextureHandle extra;
+            public int extraId;
             public MaterialPropertyBlock block;
         }
 
@@ -116,7 +127,8 @@ namespace StarlitTides
         }
 
         static void AddDraw(RenderGraph graph, string name, Material material, int passIndex, TextureHandle source,
-                            TextureHandle destination, TextureHandle depth, MaterialPropertyBlock block, bool coversAll = false)
+                            TextureHandle destination, TextureHandle depth, MaterialPropertyBlock block, bool coversAll = false,
+                            TextureHandle extra = default, int extraId = 0)
         {
             using (var builder = graph.AddRasterRenderPass<PassData>(name, out PassData data))
             {
@@ -125,7 +137,10 @@ namespace StarlitTides
                 data.source = source;
                 data.destination = destination;
                 data.block = block;
+                data.extra = extra;
+                data.extraId = extraId;
                 if (source.IsValid()) builder.UseTexture(source, AccessFlags.Read);
+                if (extra.IsValid()) builder.UseTexture(extra, AccessFlags.Read);
                 if (depth.IsValid()) builder.UseTexture(depth, AccessFlags.Read);
                 // Every pixel overwritten: nothing needs loading first.
                 builder.SetRenderAttachment(destination, 0, coversAll ? AccessFlags.WriteAll : AccessFlags.Write);
@@ -133,6 +148,7 @@ namespace StarlitTides
                 {
                     d.block.Clear();
                     if (d.source.IsValid()) d.block.SetTexture(BlitTextureId, d.source);
+                    if (d.extra.IsValid()) d.block.SetTexture(d.extraId, d.extra);
                     d.block.SetVector(BlitScaleBiasId, ScaleBias(in context, in d.source, in d.destination));
                     context.cmd.DrawProcedural(Matrix4x4.identity, d.material, d.passIndex, MeshTopology.Triangles, 3, 1, d.block);
                 });
@@ -145,6 +161,35 @@ namespace StarlitTides
         {
             public Material material;
             readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+            readonly MaterialPropertyBlock brightBlock = new MaterialPropertyBlock();
+            readonly MaterialPropertyBlock raysBlock = new MaterialPropertyBlock();
+            static GraphicsFormat raysFormat = GraphicsFormat.None;
+
+            // One channel of light (it can go past 1): half float where the GPU can draw to it.
+            static GraphicsFormat RaysFormat()
+            {
+                if (raysFormat != GraphicsFormat.None) return raysFormat;
+                GraphicsFormat[] wanted = { GraphicsFormat.R16_SFloat, GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormat.R8G8B8A8_UNorm };
+                raysFormat = GraphicsFormat.R8G8B8A8_UNorm;
+                foreach (GraphicsFormat f in wanted)
+                    if (SystemInfo.IsFormatSupported(f, GraphicsFormatUsage.Render)) { raysFormat = f; break; }
+                return raysFormat;
+            }
+
+            static TextureDesc HalfSize(RenderGraph graph, TextureHandle like, string name)
+            {
+                TextureDesc desc = SingleSample(graph, like, name);
+                Vector2Int size = desc.CalculateFinalDimensions();
+                desc.sizeMode = TextureSizeMode.Explicit;
+                desc.width = Mathf.Max(1, (size.x + 1) / 2);
+                desc.height = Mathf.Max(1, (size.y + 1) / 2);
+                desc.format = RaysFormat();
+                desc.filterMode = FilterMode.Bilinear;
+                desc.wrapMode = TextureWrapMode.Clamp;
+                desc.useMipMap = false;
+                desc.autoGenerateMips = false;
+                return desc;
+            }
 
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
             {
@@ -153,17 +198,23 @@ namespace StarlitTides
                 TextureHandle depth = resources.cameraDepthTexture;
                 if (!color.IsValid()) return;
 
-                bool rays = Shader.GetGlobalVector(AtmoRayParamsId).w > 0.5f;
+                // (The shader's RaysOn() makes the same test.)
+                Vector4 rayParams = Shader.GetGlobalVector(AtmoRayParamsId);
+                bool rays = rayParams.w > 0.5f && rayParams.x > 0f;
                 if (!rays)
                 {
                     // Fog only: blended straight onto the picture.
                     AddDraw(graph, "Starlit Atmosphere (fog)", material, 1, TextureHandle.nullHandle, color, depth, block);
                     return;
                 }
-                // God rays read the picture: a resolved, single-sample copy to read from.
-                TextureHandle copy = graph.CreateTexture(SingleSample(graph, color, "_StarlitAtmosphereSource"));
-                graph.AddBlitPass(color, copy, Vector2.one, Vector2.zero, passName: "Starlit Atmosphere (copy)");
-                AddDraw(graph, "Starlit Atmosphere", material, 0, copy, color, depth, block);
+                // God rays at half size: the bright sky (reading the resolved picture), then the march.
+                TextureHandle bright = graph.CreateTexture(HalfSize(graph, color, "_StarlitGodRaysBright"));
+                TextureHandle light = graph.CreateTexture(HalfSize(graph, color, "_StarlitGodRays"));
+                AddDraw(graph, "Starlit God Rays (bright)", material, 2, color, bright, depth, brightBlock, coversAll: true);
+                AddDraw(graph, "Starlit God Rays", material, 3, bright, light, TextureHandle.nullHandle, raysBlock, coversAll: true);
+                // Fog and rays together, blended onto the picture (no full-size copy).
+                AddDraw(graph, "Starlit Atmosphere (fog + rays)", material, 1, TextureHandle.nullHandle, color, depth, block,
+                        extra: light, extraId: GodRaysId);
             }
         }
 

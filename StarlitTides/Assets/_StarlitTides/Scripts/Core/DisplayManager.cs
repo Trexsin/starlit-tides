@@ -18,6 +18,11 @@
 //      roughly proportional to the number of pixels), measure again, and if even
 //      ~70% isn't enough, drop the quality level one step,
 //   4. save the result.
+//
+// During play, DYNAMIC RESOLUTION keeps the frame rate steady: the 3D resolution
+// the player picked is the ceiling; in a heavy moment (storm into aurora, a boss)
+// the 3D is drawn a step smaller for a while and comes back up as soon as there
+// is room again. Nothing is saved, the menus and HUD always stay sharp.
 
 using System.Collections;
 using System.Collections.Generic;
@@ -40,6 +45,7 @@ namespace StarlitTides
 
         const string DisplayKey = "ST_DisplayWidth";            // the chosen display width (0 = native)
         const string RenderKey = "ST_RenderPercentIndex";       // index into RenderFractions
+        const string DynamicKey = "ST_DynamicStep";             // phones: the dynamic resolution's last step
         const string DetectedKey = "ST_DisplayAutoDetected";   // bump the value to re-run auto-detect for everyone
         const int DetectVersion = 9;   // 9: display and 3D resolution became two settings; 8: output capped at 1920 px (cooler, less memory); 7: shaders ~30% cheaper, pick again; 6: rejects readings from a hidden window; 5: steadier auto-detect that starts from High; 4: the real below-the-notch fullscreen size (3: resolutions became a real list)
 
@@ -87,7 +93,11 @@ namespace StarlitTides
             PlayerPrefs.DeleteKey("ST_RenderScaleIndex");
             int width = PlayerPrefs.GetInt(DisplayKey, -1);
             DisplayIndex = width < 0 ? DefaultDisplayIndex() : width == 0 ? 0 : NearestIndex(width);
-            RenderIndex = Mathf.Clamp(PlayerPrefs.GetInt(RenderKey, 0), 0, RenderFractions.Length - 1);
+            // On phones the picture itself stays at the screen's own size (no display resolution to
+            // pick), and the 3D starts at the size it last held 60 fps at.
+            if (Application.isMobilePlatform) DisplayIndex = 0;
+            RenderIndex = Mathf.Clamp(PlayerPrefs.GetInt(RenderKey, SettingsManager.Preset(SettingsManager.SavedQuality).render), 0, RenderFractions.Length - 1);
+            if (PhoneProfile.Active) DynamicStep = Mathf.Clamp(PlayerPrefs.GetInt(DynamicKey, PhoneOptions[PhoneStartOption].y), 0, LastDynamicStep);
             Status = "";
         }
 
@@ -115,6 +125,7 @@ namespace StarlitTides
             ApplyRenderScale();
 
             // Auto-detect needs the real player; in the editor the Game view sets the size.
+            // (Phones run their own version: PhoneDetectRoutine.)
             if (firstLaunch && !Application.isEditor) AutoDetect();
         }
 
@@ -127,6 +138,7 @@ namespace StarlitTides
         void Update()
         {
             WatchFrameRate();
+            FollowScreenMode();
             // The window was resized, or the fullscreen switch finished: refresh the labels.
             if (Screen.width != lastWidth || Screen.height != lastHeight)
             {
@@ -145,12 +157,34 @@ namespace StarlitTides
 
         // ---------------------------------------------------------------- screen mode
 
+        float modeAskedAt, modeDiffersSince = -1f;   // (realtime)
+
+        // Alt+Enter on Windows and the green button on a Mac switch the mode without the Settings
+        // screen: the Fullscreen setting follows, or its toggle would show the wrong thing and do nothing.
+        void FollowScreenMode()
+        {
+            SettingsManager settings = SettingsManager.Instance;
+            if (Application.isEditor || Application.isMobilePlatform || settings == null) return;
+            bool full = Screen.fullScreenMode != FullScreenMode.Windowed;
+            float now = Time.realtimeSinceStartup;
+            // (Our own switches take a moment to finish.)
+            if (Detecting || full == settings.Fullscreen || now - modeAskedAt < 6f) { modeDiffersSince = -1f; return; }
+            if (modeDiffersSince < 0f) modeDiffersSince = now;
+            if (now - modeDiffersSince < 0.5f) return;
+            modeDiffersSince = -1f;
+            settings.FollowFullscreen(full);
+            if (full) GoFullscreenNative();   // (not Unity's last size, stretched)
+            if (Changed != null) Changed();
+        }
+
         /// <summary>
         /// Fullscreen always runs at the display's own pixel size. (Unity otherwise keeps
         /// the last saved size and stretches it, which is what made the game blurry.)
         /// </summary>
         void GoFullscreenNative()
         {
+            if (Application.isMobilePlatform) return;   // a phone is always fullscreen at its own size
+            modeAskedAt = Time.realtimeSinceStartup;
             Vector2Int output = OutputSize();
             bool wrongSize = Mathf.Abs(Screen.width - output.x) > output.x * 0.03f;   // compare widths: a notch can trim the height
             if (Screen.fullScreenMode != FullScreenMode.FullScreenWindow || wrongSize)
@@ -160,7 +194,7 @@ namespace StarlitTides
         /// <summary>Re-applies the fullscreen output size (the battery saver switching on or off).</summary>
         public void RefreshOutput()
         {
-            if (Application.isEditor || Screen.fullScreenMode == FullScreenMode.Windowed) return;
+            if (Application.isEditor || Application.isMobilePlatform || Screen.fullScreenMode == FullScreenMode.Windowed) return;
             GoFullscreenNative();
         }
 
@@ -179,7 +213,9 @@ namespace StarlitTides
         /// <summary>Fullscreen at native size, or a window at the chosen resolution.</summary>
         public void SetFullscreen(bool fullscreen)
         {
-            if (Application.isEditor) return;
+            GraphicsGuard.Arm();
+            if (Application.isEditor || Application.isMobilePlatform) return;
+            modeAskedAt = Time.realtimeSinceStartup;
             Vector2Int output = OutputSize();
             if (fullscreen)
                 Screen.SetResolution(output.x, output.y, FullScreenMode.FullScreenWindow);
@@ -196,10 +232,19 @@ namespace StarlitTides
         /// use the largest size Unity lists (Screen.resolutions), which is the
         /// below-the-notch size on a Mac and the monitor's size on Windows.
         /// (Not Screen.currentResolution: in fullscreen it reports the game's own mode.)
+        /// Windows and Linux use the desktop's own size, which is what a borderless fullscreen
+        /// window covers: their list can go past the monitor (4096 x 2160 on a 4K TV, NVIDIA DSR).
         /// </summary>
         public static Vector2Int NativeSize()
         {
+            // Phones: the screen as the game is held (Screen.resolutions can list it upright).
+            if (Application.isMobilePlatform) return new Vector2Int(Screen.width, Screen.height);
             int w = 0, h = 0;
+            if (Application.platform != RuntimePlatform.OSXPlayer && Application.platform != RuntimePlatform.OSXEditor)
+            {
+                DisplayInfo desktop = Screen.mainWindowDisplayInfo;
+                if (desktop.width > 0 && desktop.height > 0) return new Vector2Int(desktop.width, desktop.height);
+            }
             foreach (Resolution r in Screen.resolutions)
                 if ((long)r.width * r.height > (long)w * h) { w = r.width; h = r.height; }
             if (w <= 0 || h <= 0)
@@ -220,6 +265,7 @@ namespace StarlitTides
             Vector2Int native = NativeSize();
             float aspect = native.y / (float)Mathf.Max(1, native.x);
             DisplayOptions = new List<Vector2Int> { native };
+            if (Application.isMobilePlatform) return;
             foreach (int w in CommonWidths)
             {
                 if (w >= native.x * 0.97f || w < native.x * 0.34f) continue;
@@ -244,7 +290,9 @@ namespace StarlitTides
         /// <summary>Picks the display resolution (0 = native, the sharpest).</summary>
         public void SetDisplayResolution(int index)
         {
+            GraphicsGuard.Arm();
             DisplayIndex = Mathf.Clamp(index, 0, DisplayOptions.Count - 1);
+            KeepStep(0);
             PlayerPrefs.SetInt(DisplayKey, DisplayIndex == 0 ? 0 : DisplayOptions[DisplayIndex].x);
             PlayerPrefs.Save();
             if (!Detecting) Status = "";
@@ -259,6 +307,8 @@ namespace StarlitTides
         /// <summary>Picks the 3D resolution (0 = 100% of the display resolution).</summary>
         public void SetRenderResolution(int index)
         {
+            GraphicsGuard.Arm();
+            KeepStep(0);
             SetRenderIndex(Mathf.Clamp(index, 0, RenderFractions.Length - 1));
             if (!Detecting) Status = "";
             if (Changed != null) Changed();
@@ -274,6 +324,7 @@ namespace StarlitTides
 
         void ApplyWindowSize()
         {
+            if (Application.isMobilePlatform) return;
             Vector2Int size = ChosenDisplay;
             Vector2Int native = NativeSize();
             // A window as big as the screen doesn't fit with its title bar: use 85%.
@@ -307,6 +358,10 @@ namespace StarlitTides
         {
             if (!string.IsNullOrEmpty(Status)) return Status;
             string battery = PowerManager.OnBattery ? "   \u2022   Battery saver on: 30 fps" : "";
+            if (DynamicStep > 0) battery += "   \u2022   Right now " + Mathf.RoundToInt(DynamicScale * 100f) + "% of that, to hold the frame rate";
+            if (PhoneProfile.Active)
+                return "3D drawn at " + DrawnPercent + "%" + (DynamicStep > 0 ? " right now to stay smooth (up to " + Mathf.RoundToInt(baseScale * 100f) + "%)" : " of the screen (menus stay sharp)")
+                       + (PowerManager.OnBattery ? "   \u2022   Battery saver on: 30 fps" : "");
             if (RenderIndex == 0) return "3D drawn at the full " + ResolutionLabel() + battery;
             return "3D drawn at " + ResolutionLabel() + ", upscaled with AMD FSR (menus stay sharp)" + battery;
         }
@@ -330,14 +385,19 @@ namespace StarlitTides
             // A window already has the display resolution's size.
             bool windowed = Application.isEditor || Screen.fullScreenMode == FullScreenMode.Windowed;
             float scale = windowed ? RenderScale : Mathf.Clamp(Chosen.x / (float)Mathf.Max(1, Screen.width), 0.25f, 1f);
+            if (PhoneProfile.Active) scale = PhoneProfile.AtLeast(scale, PhoneProfile.MinLines);
+            baseScale = scale;
+            scale = Mathf.Clamp(scale * DynamicScale, 0.25f, 1f);   // dynamic resolution (1 unless a heavy moment)
             asset.renderScale = scale;
             // FSR 1 when upscaling: edge-adaptive upscale + sharpening (cheap, works on Metal).
-            asset.upscalingFilter = scale < 0.999f ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
+            // Phones: the plain filter (their pixels are tiny; FSR's two extra full-screen passes are not).
+            // (Linear, not Auto: Auto turns to blocky nearest-pixel scaling at exactly 50%, which is Low's size.)
+            asset.upscalingFilter = scale < 0.999f && !PhoneProfile.Trim ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Linear;
             asset.fsrOverrideSharpness = true;
             asset.fsrSharpness = 0.9f;
             // A touch more of our own sharpening pass the further the picture is upscaled.
             float qualitySharpness = SettingsManager.Instance != null ? SettingsManager.Instance.BaseSharpness : 0.45f;
-            Shader.SetGlobalFloat("_StarlitSharpness", Mathf.Clamp(qualitySharpness + (1f - scale) * 0.4f, 0f, 0.9f));
+            Shader.SetGlobalFloat("_StarlitSharpness", PhoneProfile.Trim ? 0f : Mathf.Clamp(qualitySharpness + (1f - scale) * 0.4f, 0f, 0.9f));
             if (Changed != null) Changed();
         }
 
@@ -358,7 +418,128 @@ namespace StarlitTides
         public void AutoDetect()
         {
             if (detectRoutine != null) StopCoroutine(detectRoutine);
-            detectRoutine = StartCoroutine(AutoDetectRoutine());
+            detectRoutine = StartCoroutine(PhoneProfile.Active ? PhoneDetectRoutine() : AutoDetectRoutine());
+        }
+
+        // ---- phones ----
+        //
+        // A phone caps its frame rate, so the desktop test (how fast does it run uncapped?)
+        // can't work there. Instead this times the GPU's work per frame (FrameTimingManager)
+        // for a few options, best first (a higher quality preset beats a sharper picture),
+        // and keeps the best one that fits the budget:
+        // ~12.5 ms of a 60 fps frame's 16.7, leaving room for busy moments; when the phone warms
+        // up and slows down, the dynamic resolution takes the strain, not the quality. It starts at the phone's tier guess (PhoneProfile) and
+        // walks up while the options fit, or down until one does. Once, on the first launch,
+        // over the title screen (~10 s); Settings > Auto-detect runs it again.
+
+        // (quality preset, dynamic resolution step), best first. Each preset is used whole; what is
+        // tried is how much of its 3D resolution the phone can draw (the player sees HIGH, MEDIUM or LOW).
+        static readonly Vector2Int[] PhoneOptions =
+        {
+            new Vector2Int(2, 3),   // High, drawn at 78%
+            new Vector2Int(2, 5),   // High, 65%
+            new Vector2Int(2, 6),   // High, 58%
+            new Vector2Int(2, 7),   // High, 50% (FSR upscaled and sharpened)
+            new Vector2Int(1, 0),   // Medium, all of its 60%
+            new Vector2Int(1, 2),   // Medium, 51%
+            new Vector2Int(0, 0),   // Low, all of its 50%
+        };
+        const float PhoneBudgetMs = 12.5f;
+
+        /// <summary>Where the phone detection starts: the tier's best guess.</summary>
+        public static int PhoneStartOption { get { return PhoneProfile.Tier == PhoneProfile.Level.High ? 2 : PhoneProfile.Tier == PhoneProfile.Level.Mid ? 4 : 6; } }
+
+        IEnumerator PhoneDetectRoutine()
+        {
+            Detecting = true;
+            SettingsManager settings = SettingsManager.Instance;
+            int savedVSync = QualitySettings.vSyncCount, savedTarget = Application.targetFrameRate;
+            int option = PhoneStartOption, best = -1;
+            float bestMs = 0f;
+            int[] tried = new int[PhoneOptions.Length];   // 0 untested, 1 fits, -1 too slow
+            bool failed = false;
+
+            for (int guard = 0; guard < PhoneOptions.Length + 1; guard++)
+            {
+                SetPhoneOption(settings, option);
+                SetStatus("Finding the best settings for this device: testing " + (settings != null ? settings.QualityName : "") + " at " + DrawnPercent + "%...");
+                float ms = -1f;
+                yield return MeasureGpu(result => ms = result);
+                // (Under ~1.5 ms is no real reading: the iOS Simulator and some Android drivers report that.)
+                if (ms < 1.5f) { failed = true; break; }
+                bool fits = ms <= PhoneBudgetMs;
+                tried[option] = fits ? 1 : -1;
+                Debug.Log("[Starlit Tides] Phone auto-detect: " + (settings != null ? settings.QualityName : "?") + " at " + DrawnPercent
+                          + "%: " + ms.ToString("0.0") + " ms a frame (budget " + PhoneBudgetMs.ToString("0.0") + ")" + (fits ? "" : ", too slow"));
+                if (fits && (best < 0 || option < best)) { best = option; bestMs = ms; }
+                int next = fits ? option - 1 : option + 1;
+                if (next < 0 || next >= PhoneOptions.Length || tried[next] != 0) break;
+                if (fits && best >= 0 && option > best) break;
+                option = next;
+            }
+            if (best < 0) { best = PhoneOptions.Length - 1; if (!failed) bestMs = -1f; }
+            if (failed && tried[best] == 0 && tried[PhoneStartOption] == 0) best = PhoneStartOption;   // no GPU timing on this phone: the tier guess
+            SetPhoneOption(settings, best);
+
+            QualitySettings.vSyncCount = savedVSync;
+            Application.targetFrameRate = savedTarget;
+            PlayerPrefs.SetInt(DetectedKey, DetectVersion);
+            PlayerPrefs.Save();
+            Detecting = false;
+            detectRoutine = null;
+            PowerManager.Reapply();
+            string picked = (settings != null ? settings.QualityName : "") + (DynamicStep > 0 ? ", drawn at " + DrawnPercent + "% to hold 60 fps" : "");
+            Debug.Log("[Starlit Tides] Phone auto-detect picked " + picked + (failed ? " (no GPU timing: the phone's tier guess)" : ""));
+            SetStatus("Auto-picked for this device: " + picked + (bestMs > 0f ? " (" + bestMs.ToString("0.0") + " ms a frame)" : ""));
+        }
+
+        void SetPhoneOption(SettingsManager settings, int option)
+        {
+            Vector2Int o = PhoneOptions[Mathf.Clamp(option, 0, PhoneOptions.Length - 1)];
+            if (settings != null) settings.SetQuality(o.x);   // the whole preset, its 3D resolution too
+            // (Not under 540 rows: a 720p phone's 50% is only 360.)
+            int step = o.y;
+            float rows = PhoneProfile.AtLeast(0f, PhoneProfile.MinLines);
+            while (step > 0 && baseScale * DynamicSteps[step] < rows - 0.001f) step--;
+            KeepStep(step);
+            ApplyRenderScale();
+        }
+
+        /// <summary>The size the 3D is drawn at right now, in percent of the screen.</summary>
+        int DrawnPercent { get { return Mathf.RoundToInt(baseScale * DynamicScale * 100f); } }
+
+        // The GPU's average work per frame over ~2.5 s, run uncapped so the GPU is at full
+        // clock (a capped Apple GPU idles between frames and reads slow). Reads that land
+        // while the app is in the background are thrown away. -1: the phone gives no GPU timing.
+        IEnumerator MeasureGpu(System.Action<float> done)
+        {
+            FrameTiming[] t = new FrameTiming[1];
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = Application.isMobilePlatform ? 120 : -1;   // (-1 is 30 on a phone)
+                yield return new WaitForSecondsRealtime(1.2f);   // let a new setting's shaders load and the clocks settle
+                var samples = new List<float>();
+                float start = Time.realtimeSinceStartup;
+                bool interrupted = false;
+                while (Time.realtimeSinceStartup - start < 2.5f)
+                {
+                    yield return null;
+                    if (!Application.isFocused) { interrupted = true; break; }
+                    FrameTimingManager.CaptureFrameTimings();
+                    if (FrameTimingManager.GetLatestTimings(1, t) > 0 && t[0].gpuFrameTime > 0.0) samples.Add((float)t[0].gpuFrameTime);
+                }
+                if (interrupted) { yield return new WaitForSecondsRealtime(1f); continue; }
+                if (samples.Count < 20) { done(-1f); yield break; }
+                // The middle 60% of the frames: shader loads and stray hitches don't count.
+                samples.Sort();
+                int from = samples.Count / 5, to = samples.Count - samples.Count / 5;
+                float sum = 0f;
+                for (int i = from; i < to; i++) sum += samples[i];
+                done(sum / (to - from));
+                yield break;
+            }
+            done(-1f);
         }
 
         static float RefreshRate()
@@ -376,10 +557,10 @@ namespace StarlitTides
         {
             Detecting = true;
             SettingsManager settings = SettingsManager.Instance;
-            int startQuality = settings != null ? settings.QualityLevel : 0;
-            int startShadows = settings != null ? settings.Shadows : 0;
-            int startReflections = settings != null ? settings.Reflections : 0;
+            SettingsManager.GraphicsMix start = settings != null ? settings.CurrentMix : new SettingsManager.GraphicsMix();
             int startScale = RenderIndex;
+            bool startFullscreen = settings == null || settings.Fullscreen;
+            bool eased = false;
             invalidReading = false;
 
             // Start from the best: fullscreen, 100% 3D resolution, the highest quality
@@ -389,7 +570,8 @@ namespace StarlitTides
                 if (settings != null && !settings.Fullscreen) settings.SetFullscreen(true);
                 else SetFullscreen(true);
             }
-            if (settings != null) while (settings.QualityLevel < QualitySettings.names.Length - 1) settings.StepQuality(1);
+            if (settings != null) settings.SetQuality(QualitySettings.names.Length - 1);
+            KeepStep(0);
             SetRenderIndex(0);
 
             // The goal is a steady 60 fps (or the display's rate if lower), with ~12%
@@ -424,8 +606,17 @@ namespace StarlitTides
                 }
                 if (done || invalidReading) break;
 
-                // 3. still too slow at a sharp size: one quality level down, and again
-                if (settings != null && settings.QualityLevel > 0) { settings.StepQuality(-1); continue; }
+                // 3. still too slow at a sharp size: High's effects with its four costliest options a
+                //    step down (shown as Custom), then one preset down, and again
+                if (settings != null && settings.QualityLevel == QualitySettings.names.Length - 1 && !eased)
+                {
+                    eased = true;
+                    SettingsManager.GraphicsMix mix = SettingsManager.Preset(settings.QualityLevel);
+                    mix.antiAliasing = 1; mix.shadows = 3; mix.reflections = 1; mix.colorDepth = 0;
+                    settings.ApplyMix(mix);
+                    continue;
+                }
+                if (settings != null && settings.QualityLevel > 0) { settings.SetQuality(settings.QualityLevel - 1); continue; }
 
                 // Lowest quality already: accept a softer picture.
                 for (int i = softest + 1; i < RenderFractions.Length; i++)
@@ -444,13 +635,9 @@ namespace StarlitTides
                 // The window wasn't on screen (hidden behind another app, another Space,
                 // or the display asleep): macOS then skips drawing and the frame rate
                 // reads in the thousands. Keep the old settings and try again next launch.
-                if (settings != null)
-                {
-                    while (settings.QualityLevel != startQuality) settings.StepQuality(settings.QualityLevel < startQuality ? 1 : -1);
-                    settings.SetShadows(startShadows);
-                    settings.SetReflections(startReflections);
-                }
+                if (settings != null) settings.ApplyMix(start);
                 SetRenderIndex(startScale);
+                if (settings != null && settings.Fullscreen != startFullscreen) settings.SetFullscreen(startFullscreen);
                 Detecting = false;
                 detectRoutine = null;
                 Debug.Log("[Starlit Tides] Auto-detect: the window wasn't visible, nothing measured. It will try again next launch.");
@@ -478,7 +665,7 @@ namespace StarlitTides
             float best = 0f;
             for (int pass = 0; pass < 2; pass++)
             {
-                QualitySettings.vSyncCount = 0;          // (re-set each pass: StepQuality restores the level's vSync)
+                QualitySettings.vSyncCount = 0;          // (re-set each pass: a new preset restores the level's vSync)
                 Application.targetFrameRate = -1;
                 yield return new WaitForSecondsRealtime(pass == 0 ? 2f : 0.5f);
                 float fps = 0f;
@@ -502,35 +689,140 @@ namespace StarlitTides
             done(best);
         }
 
-        // ---------------------------------------------------------------- safety net
+        // ---------------------------------------------------------------- dynamic resolution
 
-        // During play: if the game keeps missing frames (more than 4% of frames take
-        // over 1.6x the display's frame time, for 5 s in a row), step the resolution
-        // down one size and say so in Settings. Never below ~50%, at most every 12 s.
-        float missWindowStart, lastDrop = -100f;
-        int missFrames, windowFrames;
+        // How much of the chosen 3D resolution is drawn right now. Small steps: on a
+        // high-density screen FSR (plus the sharpen pass, a touch stronger when
+        // upscaling) makes 85% hard to tell from 100%.
+        // High starts from every pixel of the screen, so it needs room to give: down to half of a
+        // computer's (the floor below), further on a phone's very dense one.
+        static readonly float[] DynamicSteps = { 1f, 0.92f, 0.85f, 0.78f, 0.72f, 0.65f, 0.58f, 0.5f, 0.44f, 0.4f, 0.34f };
+        static int LastDynamicStep { get { return PhoneProfile.Active ? DynamicSteps.Length - 1 : 7; } }
+        /// <summary>0 = the chosen 3D resolution; higher = drawn a step smaller for now.</summary>
+        public int DynamicStep { get; private set; }
+        /// <summary>The fraction of the chosen 3D resolution being drawn right now (1 = all of it).</summary>
+        public float DynamicScale { get { return DynamicSteps[Mathf.Clamp(DynamicStep, 0, DynamicSteps.Length - 1)]; } }
 
+        static readonly bool DiagnosticsRun = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-starlitDiag") >= 0;
+        readonly FrameTiming[] timing = new FrameTiming[1];
+        float baseScale = 1f;            // the scale before the dynamic step (ApplyRenderScale)
+        float windowStart, calmSince, lastChange = -100f, lastUp = -100f, lastDown = -100f;
+        float upWait = UpWaitMin;        // calm seconds before trying a step up (doubles when a step up fails)
+        int missFrames, windowFrames, gpuFrames, struggleWindows;
+        double gpuSum;
+        const float UpWaitMin = 5f, UpWaitMax = 60f;
+
+        void ResetWindow()
+        {
+            missFrames = windowFrames = gpuFrames = 0;
+            gpuSum = 0;
+            windowStart = Time.unscaledTime;
+        }
+
+        // Phones remember the step, so the next launch starts smooth instead of finding it again.
+        void KeepStep(int step)
+        {
+            DynamicStep = step;
+            if (PhoneProfile.Active) PlayerPrefs.SetInt(DynamicKey, step);
+        }
+
+        void SetDynamicStep(int step)
+        {
+            if (step == DynamicStep) return;
+            KeepStep(step);
+            ApplyRenderScale();
+            if (!DiagnosticsRun) Debug.Log("[Starlit Tides] Dynamic resolution: " + Mathf.RoundToInt(DynamicScale * 100f) + "% of the chosen 3D resolution");
+        }
+
+        // The frame rate worth protecting: the frame cap or the display's rate, but never
+        // more than 60 (a 120 Hz screen showing 90 fps is still smooth, not a reason to blur).
+        static float ProtectedRate()
+        {
+            float rate = Application.targetFrameRate > 0 ? Application.targetFrameRate : RefreshRate();
+            return Mathf.Clamp(rate, 30f, 60f);
+        }
+
+        // Watches every frame during play. Down a step when more than 5% of frames in a
+        // 1.5 s window arrive late; back up after a calm spell when the GPU time says the
+        // bigger picture still fits (or, without GPU timing, as a careful try). A step up
+        // that fails right away makes the next try wait twice as long.
         void WatchFrameRate()
         {
             GameManager game = GameManager.Instance;
-            bool allowed = SettingsManager.Instance == null || SettingsManager.Instance.AdaptiveResolution;
-            if (!allowed || Detecting || game == null || game.State != GameState.Playing || Time.timeScale < 0.9f) { missFrames = windowFrames = 0; missWindowStart = Time.unscaledTime; return; }
-            float budget = 1f / Mathf.Max(30f, Mathf.Min(60f, RefreshRate()));
+            bool allowed = !DiagnosticsRun && (SettingsManager.Instance == null || SettingsManager.Instance.AdaptiveResolution);
+            if (!allowed && !Detecting && DynamicStep != 0) SetDynamicStep(0);
+            // Phones hold 60 on the title screen too (once it has settled).
+            bool live = game != null && (game.State == GameState.Playing || PhoneProfile.Active && game.State == GameState.Menu && Time.timeSinceLevelLoad > 5f);
+            if (!allowed || Detecting || !live || Time.timeScale < 0.9f || !Application.isFocused)
+            {
+                ResetWindow();
+                calmSince = Time.unscaledTime;
+                return;
+            }
             // Real time between frames (FramePacer may lock the game clock to the refresh rate).
             float dt = FramePacer.Instance != null ? FramePacer.RealDeltaTime : Time.unscaledDeltaTime;
-            if (dt > 0.5f) return;   // a pause or alt-tab, not a slow frame
+            if (dt > 0.5f) { ResetWindow(); return; }   // a pause or alt-tab, not a slow frame
+            float budget = 1f / ProtectedRate();
             windowFrames++;
-            if (dt > budget * 1.6f) missFrames++;
-            if (Time.unscaledTime - missWindowStart < 5f) return;
+            if (dt > budget * 1.5f) missFrames++;
+            FrameTimingManager.CaptureFrameTimings();
+            if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0.0) { gpuSum += timing[0].gpuFrameTime; gpuFrames++; }
 
-            bool struggling = windowFrames > 0 && missFrames > windowFrames * 0.04f;
-            missFrames = windowFrames = 0;
-            missWindowStart = Time.unscaledTime;
-            if (!struggling || Time.unscaledTime - lastDrop < 12f || RenderIndex >= RenderFractions.Length - 1 || Fraction(RenderIndex + 1) < 0.5f) return;
-            lastDrop = Time.unscaledTime;
-            SetRenderIndex(RenderIndex + 1);
-            Debug.Log("[Starlit Tides] Frame rate dropping: 3D resolution lowered to " + RenderOptionLabel(RenderIndex));
-            SetStatus("3D resolution lowered to " + RenderOptionLabel(RenderIndex).Split(' ')[0] + " to keep the game smooth (switch off in Settings)");
+            float now = Time.unscaledTime;
+            if (now - windowStart < 1.5f) return;
+            float missRate = missFrames / (float)Mathf.Max(1, windowFrames);
+            float gpuMs = gpuFrames >= windowFrames / 2 && gpuFrames > 10 ? (float)(gpuSum / gpuFrames) : -1f;
+            ResetWindow();
+
+            if (missRate > 0.05f)
+            {
+                calmSince = now;
+                int next = DynamicStep + 1;
+                float floor = PhoneProfile.Active ? PhoneProfile.AtLeast(PhoneProfile.DynamicFloor, PhoneProfile.DynamicMinLines) : 0.5f;
+                // Far over (just switched to High): straight to the size that fits, not a step at a time.
+                float fits = budget * 1000f * 0.9f;
+                if (gpuMs > 0f) while (next < LastDynamicStep && gpuMs * Mathf.Pow(DynamicSteps[next] / DynamicSteps[DynamicStep], 2f) > fits) next++;
+                else if (missRate > 0.5f) next = Mathf.Min(next + 1, LastDynamicStep);
+                while (next > DynamicStep + 1 && (next > LastDynamicStep || baseScale * DynamicSteps[next] < floor - 0.001f)) next--;
+                if (next > LastDynamicStep || baseScale * DynamicSteps[next] < floor - 0.001f)
+                {
+                    // Already as small as it goes. A phone that keeps missing 60 here sheds detail instead.
+                    if (PhoneProfile.Active && missRate > 0.08f && ++struggleWindows >= 3)
+                    {
+                        struggleWindows = 0;
+                        if (PhoneProfile.Lighten()) { lastChange = now; ApplyRenderScale(); }
+                    }
+                    return;
+                }
+                if (now - lastChange < 1.5f) return;
+                // The last step up didn't hold: wait longer before the next try.
+                if (now - lastUp < 6f) upWait = Mathf.Min(upWait * 2f, UpWaitMax);
+                SetDynamicStep(next);
+                lastChange = lastDown = now;
+                return;
+            }
+            struggleWindows = 0;
+            if (missRate > 0.01f) { calmSince = now; return; }
+            if (DynamicStep == 0 || now - lastChange < 3f) return;
+            // Long calm since the last trouble: back to quick tries.
+            if (now - lastDown > 90f) upWait = UpWaitMin;
+            float calm = now - calmSince;
+            if (calm < upWait) return;
+            if (gpuMs > 0f)
+            {
+                // Frame cost is close to proportional to the pixels drawn. (A GPU that clocks
+                // itself down when idle reads slow: after 4x the wait, try anyway.)
+                float grow = DynamicSteps[DynamicStep - 1] / DynamicSteps[DynamicStep];
+                if (gpuMs * grow * grow > budget * 1000f * 0.85f && calm < upWait * 4f) return;
+            }
+            SetDynamicStep(DynamicStep - 1);
+            lastChange = lastUp = now;
+        }
+
+        /// <summary>Drops the auto-detect result once the player picks something else.</summary>
+        public void ClearStatus()
+        {
+            if (!Detecting && !string.IsNullOrEmpty(Status)) SetStatus("");
         }
 
         void SetStatus(string text)

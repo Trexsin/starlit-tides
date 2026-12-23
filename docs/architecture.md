@@ -14,19 +14,23 @@ The boat stays near the origin. The *tide* carries everything else toward the ca
 Assets/_StarlitTides/
   Scenes/        StarlitBay.unity
   Scripts/
-    Audio/        AudioManager, ProceduralAudio (all sound is synthesized)
+    Audio/        AudioManager, MusicComposer, SoundBank, Synth, MasterBus (sound made in code)
     Camera/       gameplay camera rig, speed effects, hit feedback, intro, photo mode
     Core/         game state, difficulty, voyage, settings, display, pooling, input
-    Creatures/    sea creatures, jellyfish, encounter planning, the whale event
-    Effects/      particle library, wake, splashes, rain ripples
+    Creatures/    sea creatures, jellyfish, octopuses, encounter planning, the whale event
+    Effects/      particle library, wake, splashes, rain ripples, boat skin effects
+    Events/       sea events, activities, bosses, the Kraken
     Environment/  ocean, sky, weather, lighthouse, village, scenery beyond the lane
-    Gameplay/     boat, light meter, orbs, obstacles, spawners, combo, power-ups
-    Online/       leaderboard client
-    UI/           HUD, menus, settings screen, fades
+    Gameplay/     boat, light meter, orbs, obstacles and course, cards, abilities, combo, power-ups
+    Online/       leaderboard client, run reports for the data portal
+    UI/           HUD, menus, harbour, settings screen, touch controls, fades
     Editor/       scene builders and build tools (not included in players)
   Shaders/       hand-written URP HLSL shaders
-  Resources/     StarlitAbilityGlow, StarlitAbilityFx (materials made in code, so they must always be in the build),
-                 CardArt/ (card paintings, made by tools/card_art/generate_card_art.py)
+  Resources/     loaded by code, so always in the build:
+    *.shader      shaders whose materials are made in code (abilities, boat skins, octopuses, fish...)
+    Audio/Splash/ recorded creature splashes (sources in SplashSource/)
+    BoatSkins/    the Shipyard's vessels, one prefab each
+    CardArt/, HarbourIcons/, Wordmarks/   painted by the scripts in tools/
   Generated/     output of the builders (meshes, textures, materials)
   Prefabs/       output of the builders
   Settings/URP/  Low / Medium / High pipeline assets
@@ -56,30 +60,39 @@ Menu -> Intro -> Playing <-> Paused
 
 | System | Responsibility |
 |---|---|
-| `VoyageDirector` | Splits a run into six zones measured in distance, with a par time each (past par the dark rises). Each zone sets gameplay numbers (tide speed, drain, orb value and spacing, filler density), which encounters can happen, and the look (fog, light, sky, sea colours, scenery set). |
+| `VoyageDirector` | Splits a run into seven zones measured in distance, with a par time each (past par the dark rises). Each zone sets gameplay numbers (tide speed, drain, orb value and spacing, filler density), which encounters can happen, and the look (fog, light, sky, sea colours, scenery set). |
 | `DifficultyManager` | The single API spawners read from. With a `VoyageDirector` present it forwards the current zone's numbers; otherwise it falls back to a time-based ramp. |
 | `EncounterDirector` | Schedules sea creatures one encounter at a time from the zone's weighted list. |
 | `PacingDirector` | Runs the beats inside a zone (arrival, teach, activity, sea event, hunt, swarm, approach) at distance marks, and slips in breathers when the player struggles. `EncounterDirector` asks it when encounters may start. |
 | `SeaEventDirector` | Draws and runs the zone's sea events (`Scripts/Events/`, one `SeaEvent` subclass each) in the sea-event beat, and gives them helpers for orbs, glowing props and rewards. |
 | `ActivityDirector` | Offers one activity per zone at the activity beat (a beacon to sail into) and runs it (`Scripts/Events/Activities.cs`, one `Activity` subclass each), with its own `EventProps`. |
-| `BossDirector` | Holds the zone at its end (`VoyageDirector.BossGate`) and runs the zone's boss (`Scripts/Events/Bosses.cs`, one `Boss` subclass each) in phases, filling the Calm meter; puppets and `BossBody` for the big ones. |
-| `RunSystems` | Adds the code-only roguelite systems at runtime whenever a scene with a `GameManager` loads, so they need no scene rebuild: `AttackDirector`, `ThreatIndicators`, `LevelSystem`, `AbilitySystem`, `CardPickView`, `XpHud`, `PacingDirector`, `VoyageHud`, `SeaEventDirector`, `ActivityDirector`, `BossDirector`, `RouteChoice`, `HarbourView`. |
-| `Pearls`, `Harbour`, `HarbourView` | Pearls are the currency kept between runs (PlayerPrefs, banked as soon as they are earned). `Harbour` holds the lasting upgrades and applies them on every `RunModifiers.Reset`; `HarbourView` is the button and panel on the main menu, built in code. |
-| `TidePact`, `DailyVoyage` | Optional vows set in the harbour (each harder, +25% score and pearls, applied in `RunModifiers.Reset`) and the daily seed: with the Daily Voyage on, `GameManager.StartRun` seeds `GameRandom` with the UTC date and harbour upgrades are left out. Both are sent to the leaderboard with the zone reached. |
+| `BossDirector` | Holds the zone at its end (`VoyageDirector.BossGate`) and runs the zone's boss (`Scripts/Events/Bosses.cs`, one `Boss` subclass each) in phases, filling the Calm meter; puppets and `BossBody` for the big ones. The whale-sized bosses are in `DeepBosses.cs` and the Kraken in `Kraken.cs`. |
+| `RunSystems` | Adds the code-only roguelite systems at runtime whenever a scene with a `GameManager` loads, so they need no scene rebuild: `AttackDirector`, `ThreatIndicators`, `LevelSystem`, `AbilitySystem`, `CardPickView`, `XpHud`, `PacingDirector`, `VoyageHud`, `SeaEventDirector`, `ActivityDirector`, `BossDirector`, `RouteChoice`, `ObstacleCourse`, `ZoneTitleCard`, `KrakenForeshadow`, `FishSchools`, `SeaStardust`, `HarbourView`, `VoyageGuide`, and `TouchControls` on phones. |
+| `Pearls`, `Harbour`, `HarbourView` | Pearls are the currency kept between runs (in the `SaveVault`, banked as soon as they are earned). `Harbour` holds the lasting upgrades and applies them on every `RunModifiers.Reset`; `HarbourView` is the button and panel on the main menu, built in code. |
+| `SaveVault`, `Guarded`, `RunGuard` | Cheat protection on the player's side. `SaveVault` keeps pearls, upgrades, log, owned boats and best scores in one signed block, so an edited save is refused. `GuardedInt` / `GuardedFloat` / `GuardedDouble` hold the score, light and run time scrambled in memory. `RunGuard` decides whether a run counts: not after a testing shortcut, a changed value or a sped-up clock. The leaderboard trusts none of this and checks every run itself. |
+| `RunReporter` | Sends every run (at its start, at each new zone and at its end) to `/api/log` for the data portal. Unsent runs wait in `runs_waiting.json` next to the save, so offline and interrupted runs arrive later. Players are a random ID. It makes its own object and stays out of batch-mode and diagnostics runs. |
+| `VoyageLog` | The Captain's Log: lasting stats fed by game events, and one-off goals that pay pearls. |
+| `BoatSkins`, `BoatModel`, `VesselFx` | The boat's look: the skins sold in the Shipyard, the code that puts one on the boat (fitted to one size, floating on its own dry line), and its moving parts, particles and dash. Handling and hitbox never change. |
+| `TidePact`, `DailyVoyage` | Optional vows set in the harbour (each harder, +25% score and pearls, applied in `RunModifiers.Reset`) and the daily seed: with the Daily Voyage on, `GameManager.StartRun` seeds `GameRandom` with the UTC date and harbour upgrades are left out. The vows on at the start hold for the whole run. Both go to the leaderboard when the run starts (`LeaderboardClient` fetches the run's token). |
 | `RouteChoice` | After each zone clear, offers a safe and a risky route on the card screen; the route's modifiers (and pearl multiplier) hold until the next zone is cleared. Also hands out the Keepsake blessing at run start. |
 | `AttackDirector` | How hard the creatures hunt right now: how many may strike at once (attack tokens), the warning time, strike spacing, and where the boat will be. `ThreatIndicators` pops a caution sign over every attack on screen and draws arrows at the edge for the ones off screen. |
 | `LevelSystem` | XP from orbs, levels, and the level-up flow (freeze, card pick, ease back in). |
-| `Cards`, `RunCards` | The card list (blessings, bargains, a fallback gift), the ranks held this run, and offers drawn from `GameRandom.Offers`. `RunCards.Rebuild()` recomputes `RunModifiers` from the cards after every pick. |
-| `AbilitySystem`, `Abilities` | The six light abilities (cards with 5 ranks). They fire by themselves when something is in reach and stun creatures (`Obstacle.Stun`); Bubble Shield blocks a hit through `BoatController.BlockHit`. Visuals use generated meshes and `StarlitAbilityGlow`; `AbilityFx` adds the layered flashes, pools of light spreading on the water (soft, never outlined rings, which mean an attack), light gathering where a star will land, light pillars, sparks and motes (also on stuns and boat hits), all drawn by the procedural `StarlitAbilityFx` shader. |
-| `CardPickView`, `XpHud` | The level-up screen (tarot-style cards with a painting per card, kind-coloured frames, rank gems) and the level / XP bar / blessings beside the light meter plus the ability bar (cooldown sweeps, dash slot) at the bottom. Both are built in code. |
+| `Cards`, `RunCards` | The card list (abilities, evolutions, blessings, bargains, a fallback gift) with its rarities, the slots and ranks held this run, and offers drawn from `GameRandom.Offers`. `RunCards.Rebuild()` recomputes `RunModifiers` from the cards after every pick. |
+| `AbilitySystem`, `Abilities` | The twelve light abilities (cards with 5 ranks; `Abilities.cs`, `Abilities.New.cs`). The five active ones (`Card.active`) wait for their key: `RunCards.KeyOf` gives each held one a key it keeps, `AbilitySystem` reads it from `StarlitInput.AbilityPressed` and calls `Ability.Press`, and the ability starts in its `Tick` when `Called()` says so. The passive ones work by themselves. Most stun creatures (`Obstacle.Stun`); Bubble Shield blocks a hit through `BoatController.BlockHit`, and Breakwater bursts a rock through it (`Obstacle.Breakable`). Visuals use generated meshes and `StarlitAbilityGlow`; `AbilityFx` adds the layered flashes, pools of light spreading on the water (soft, never outlined rings, which mean an attack), light gathering where a star will land, light pillars, sparks and motes (also on stuns and boat hits), all drawn by the procedural `StarlitAbilityFx` shader. |
+| `CardPickView`, `XpHud` | The level-up screen (tarot-style cards with a painting per card, kind-coloured frames, rank gems, an ACTIVE or PASSIVE badge on abilities) and the level / XP bar / blessings beside the light meter plus the ability bar (key caps on active abilities, cooldown sweeps, dash slot) at the bottom. Both are built in code. |
 | `UiKit`, `HudSkin` | `UiKit`: runtime-drawn UI sprites (rounded panels, outlines, rings, glows, gems), the HUD fonts and `CardArt(card)`. `HudSkin`: restyles and lays out the scene-built HUD at start (glass light-meter dial, score/combo on the right, pop-up backing, quiet photo hint), so the look can change without rebuilding the scene. |
+| `ObstacleCourse`, `ObstacleKit` | Lays out designed formations and one set piece per zone from pieces built in code, and tells the orb chains where the openings are. `ObstacleSpawner` stands down around them. |
+| `Octopus`, `OctopusKit`, `TentacleRig` | Kraken Hollow's octopuses and the Kraken: bodies and arms built at runtime and bent on the CPU, so an arm hits exactly where it is drawn. |
 | `ObstacleSpawner`, `OrbSpawner` | Rocks and logs as filler; orbs in chains spaced by how far the boat can actually steer. Both space their spawns in metres of sea, not seconds. |
 | `RunModifiers` | Every multiplier that can change during a run (drain, orb light, dash cooldown, damage, combo window, score, warning time...). Read where each value is decided; reset when a run starts. |
 | `GameRandom` | Seeded random streams for gameplay (spawns, encounters, power-ups, card offers), re-seeded every run. Visual randomness stays on `UnityEngine.Random`. |
 | `LightMeter` | The boat's health. Drives the boat's light, the darkness vignette (`LightVision`) and game over. |
 | `ScoreManager`, `ComboSystem`, `PowerUpManager`, `NearMissDetector` | Scoring and its multipliers. |
 | `PoolManager` | Stack-based object pools keyed by prefab. |
-| `SettingsManager`, `DisplayManager`, `PowerManager` | Player settings, resolution and FSR scaling, frame rate and battery saver. |
+| `StarlitInput`, `TouchControls` | Input from keyboard, gamepad and touch in one place; nothing else needs to know which one is used, except for key hints (`UsingGamepad`, `AbilityKeyName`). `SafeArea` keeps the HUD clear of notches and `Haptics` buzzes the phone on dashes and hits. |
+| `SettingsManager`, `DisplayManager`, `PowerManager` | Player settings, resolution and FSR scaling, first-launch auto-detect, frame rate and battery saver. |
+| `PhoneProfile` | The graphics choices for phones: the device tier, default quality and what Medium and Low trim. |
+| `GraphicsGuard` | If the last launch crashed or froze before it ran smoothly, puts the graphics settings back to safe ones. |
 | `FramePacer` | Locks the game clock to the display refresh while frames arrive steadily, to remove judder from vSync timing noise. |
 
 ### Execution order
@@ -91,6 +104,7 @@ A few components rely on running before others and use `[DefaultExecutionOrder]`
 | -1000 | `FramePacer` | sets the frame's delta time before anything reads it |
 | -900 | `PowerManager` | frame-rate cap |
 | -500 | `PlayArea` | lane size, read in other `Awake`s |
+| -110 | `TouchControls` | this frame's touches are ready before input is read |
 | -100 | `StarlitInput` | input is ready before gameplay reads it |
 | -60 / -55 / -50 | `SettingsManager`, `DisplayManager`, `GameManager` | settings applied before the game starts |
 | -40 | `VoyageDirector` | zone numbers ready for spawners |

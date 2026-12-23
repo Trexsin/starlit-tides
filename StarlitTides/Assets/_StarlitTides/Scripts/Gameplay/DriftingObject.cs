@@ -31,7 +31,7 @@ namespace StarlitTides
         [Tooltip("1 = ride the waves fully, 0 = stay at a fixed height.")]
         [Range(0f, 1f)] public float followWaves = 1f;
 
-        protected float SpawnTime { get; private set; }
+        public float SpawnTime { get; private set; }
         // A random number per object, so they don't all bob in sync.
         protected float Seed { get; private set; }
 

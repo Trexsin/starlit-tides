@@ -1,8 +1,9 @@
 // HighScoreManager: saved high score and run stats.
 //
 // When a run ends we record its stats and compare them with the saved bests.
-// Everything is stored with PlayerPrefs (Unity's small save system), so it
-// survives closing the game. The Game Over screen reads LastRun and the Best values.
+// The bests are kept in the SaveVault, so they survive closing the game and can't be
+// edited from outside. The Game Over screen reads LastRun and the Best values.
+// Runs that don't count (RunGuard: testing shortcuts, a changed game) set no records.
 
 using System;
 using UnityEngine;
@@ -30,11 +31,11 @@ namespace StarlitTides
         public RunStats LastRun { get; private set; }
         public bool LastRunWasBest { get; private set; }
 
-        public int BestScore { get { return PlayerPrefs.GetInt("ST_BestScore", 0); } }
-        public int BestDistance { get { return PlayerPrefs.GetInt("ST_BestDistance", 0); } }
-        public int BestCombo { get { return PlayerPrefs.GetInt("ST_BestCombo", 0); } }
-        public int TotalRuns { get { return PlayerPrefs.GetInt("ST_TotalRuns", 0); } }
-        public int TotalOrbs { get { return PlayerPrefs.GetInt("ST_TotalOrbs", 0); } }
+        public int BestScore { get { return SaveVault.GetInt("ST_BestScore", 0); } }
+        public int BestDistance { get { return SaveVault.GetInt("ST_BestDistance", 0); } }
+        public int BestCombo { get { return SaveVault.GetInt("ST_BestCombo", 0); } }
+        public int TotalRuns { get { return SaveVault.GetInt("ST_TotalRuns", 0); } }
+        public int TotalOrbs { get { return SaveVault.GetInt("ST_TotalOrbs", 0); } }
 
         // The name used for the online leaderboard (remembered between sessions).
         public string PlayerName
@@ -77,13 +78,16 @@ namespace StarlitTides
             run.nearMisses = score.NearMisses;
             LastRun = run;
 
-            LastRunWasBest = run.score > BestScore;
-            if (LastRunWasBest) PlayerPrefs.SetInt("ST_BestScore", run.score);
-            PlayerPrefs.SetInt("ST_BestDistance", Mathf.Max(BestDistance, run.distance));
-            PlayerPrefs.SetInt("ST_BestCombo", Mathf.Max(BestCombo, run.bestCombo));
-            PlayerPrefs.SetInt("ST_TotalRuns", TotalRuns + 1);
-            PlayerPrefs.SetInt("ST_TotalOrbs", TotalOrbs + run.orbs);
-            PlayerPrefs.Save();
+            LastRunWasBest = RunGuard.Counts && run.score > BestScore;
+            if (RunGuard.Counts)
+            {
+                if (LastRunWasBest) SaveVault.SetInt("ST_BestScore", run.score);
+                SaveVault.SetInt("ST_BestDistance", Mathf.Max(BestDistance, run.distance));
+                SaveVault.SetInt("ST_BestCombo", Mathf.Max(BestCombo, run.bestCombo));
+                SaveVault.SetInt("ST_TotalRuns", TotalRuns + 1);
+                SaveVault.SetInt("ST_TotalOrbs", TotalOrbs + run.orbs);
+                SaveVault.Save();
+            }
 
             if (OnRunRecorded != null) OnRunRecorded(LastRunWasBest);
         }
@@ -93,8 +97,8 @@ namespace StarlitTides
         public void ResetAll()
         {
             foreach (string key in new[] { "ST_BestScore", "ST_BestDistance", "ST_BestCombo", "ST_TotalRuns", "ST_TotalOrbs" })
-                PlayerPrefs.DeleteKey(key);
-            PlayerPrefs.Save();
+                SaveVault.DeleteKey(key);
+            SaveVault.Save();
         }
     }
 }

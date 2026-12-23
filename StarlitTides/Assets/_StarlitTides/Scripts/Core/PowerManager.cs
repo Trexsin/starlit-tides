@@ -107,6 +107,14 @@ namespace StarlitTides
             double hz = Screen.currentResolution.refreshRateRatio.value;
             if (hz < 1.0) hz = 60.0;
             int fps = choice == SettingsManager.FrameRate30 ? 30 : choice == SettingsManager.FrameRate60 ? 60 : 0;
+            if (Application.isMobilePlatform)
+            {
+                // Phones and tablets ignore vSyncCount and run at 30 fps unless asked for more.
+                // "Match display" is 60 there: a 120 Hz phone at 120 runs hot and throttles.
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = choice == SettingsManager.FrameRate30 ? 30 : Mathf.Min(60, Mathf.RoundToInt((float)hz));
+                return;
+            }
             if (fps >= hz - 1.5) fps = 0;   // 60 on a 50 Hz screen: the display's rate is the most it can show
             if (fps == 0 || System.Math.Abs(hz - fps) < 1.5)
             {

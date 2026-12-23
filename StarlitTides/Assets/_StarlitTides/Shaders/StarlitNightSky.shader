@@ -204,7 +204,7 @@ Shader "Skybox/StarlitNight"
             float3 Aurora(float3 dir)
             {
                 float3 acc = 0;
-                if (dir.y < 0.01) return acc;
+                if (dir.y < 0.01 || dir.y > 0.95) return acc;   // (outside the band it fades to nothing)
                 // 12 slices (8 on Low).
             #if defined(STARLIT_QUALITY_LOW)
                 const int STEPS = 8;
@@ -222,6 +222,7 @@ Shader "Skybox/StarlitNight"
                                + (SN_Noise2(float2(p.x * 0.5, t * 0.04)) - 0.5) * 2.2;
                     float distToRibbon = p.y - _AuroraDistance - wave;
                     float ribbon = exp(-distToRibbon * distToRibbon * 2.5);
+                    if (ribbon < 0.003) continue;   // far from this slice's ribbon: skip its rays
                     float rays = 0.35 + 0.65 * SN_Noise2(float2(p.x * 9.0 + t * 0.25, fi * 1.5 + t * 0.05));
                     float3 c = lerp(_AuroraColorA.rgb, _AuroraColorB.rgb, smoothstep(0.15, 0.95, fi));
                     acc += c * ribbon * rays * (1.0 - fi * 0.7);
@@ -272,6 +273,13 @@ Shader "Skybox/StarlitNight"
                     if (_LightningFlash > 0.002)
                         cloudCol += _LightningColor.rgb * _LightningFlash * SN_Fbm2(cuv * 0.5 + 11.0, 3) * (0.4 + cn);
                     sky = lerp(sky, sky * 0.45, _StormAmount);            // darker, heavier sky
+                    // Solid overcast: nothing behind it shows, so skip the stars, clouds and aurora.
+                    if (cloudCover > 0.995)
+                    {
+                        float3 overcast = cloudCol + _LightningColor.rgb * _LightningFlash * 0.06 * _StormAmount;
+                        float fogHere = (1.0 - smoothstep(0.0, _HorizonFogHeight, abs(y))) * _HorizonFogStrength;
+                        return half4(lerp(overcast, unity_FogColor.rgb, fogHere * (1.0 - _SunsetBlend * 0.6)), 1);
+                    }
                 }
 
                 // ---------- night clouds: drifting layers with moonlit silver linings ----------

@@ -294,8 +294,10 @@ namespace StarlitTides.EditorTools
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterials = materials;
             mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            // Not Batching Static: the whole bay slides away behind the boat during a run
+            // (VoyageDirector), and static batching would freeze these meshes in place.
             if (isStatic)
-                GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic);
+                GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ReflectionProbeStatic);
             return go;
         }
 
@@ -774,7 +776,7 @@ namespace StarlitTides.EditorTools
             _terrain.detailObjectDensity = 1f;
             _terrain.drawInstanced = true;
             _terrain.shadowCastingMode = ShadowCastingMode.On;
-            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic);
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ReflectionProbeStatic);   // moves with the coast
         }
 
         private static TerrainLayer MakeLayer(string name, Texture2D tex, float tile, float smoothness)
@@ -1255,7 +1257,7 @@ namespace StarlitTides.EditorTools
                     Mesh mesh = beach ? palms[_rng.Next(palms.Count)] : hills ? pines[_rng.Next(pines.Count)] : rounds[_rng.Next(rounds.Count)];
                     Material leaves = beach ? M("M_PalmLeaves") : hills ? M("M_PineLeaves") : M("M_RoundLeaves");
                     tree = MeshObject(beach ? "Palm" : hills ? "Pine" : "Tree", mesh, new[] { M("M_Bark"), leaves }, forest, new Vector3(x, gy - 0.1f, z), rot, false);
-                    GameObjectUtility.SetStaticEditorFlags(tree, StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic);
+                    GameObjectUtility.SetStaticEditorFlags(tree, StaticEditorFlags.ReflectionProbeStatic);
                 }
                 tree.transform.localScale = Vector3.one * scale;
                 placed++;

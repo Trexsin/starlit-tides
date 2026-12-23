@@ -48,7 +48,7 @@ namespace StarlitTides
             // Ease toward the target so orb pickups push the dark back smoothly.
             VoyageDirector voyage = VoyageDirector.Instance;
             if (voyage != null) darkness = Mathf.Max(darkness, voyage.Dark01 * risingDarkWeight);
-            darkness = Mathf.Max(darkness, EventDarkness);
+            darkness = Mathf.Max(darkness, Mathf.Max(EventDarkness, InkCloud.Darkness));
             float target = darkness * maxWeight;
             currentWeight = Mathf.MoveTowards(currentWeight, target, Time.unscaledDeltaTime * 1.5f);
             darknessVolume.weight = currentWeight;

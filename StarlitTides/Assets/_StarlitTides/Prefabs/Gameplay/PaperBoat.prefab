@@ -190,7 +190,7 @@ MonoBehaviour:
   edgeBumpSpeed: 6
   dashSpeed: 24
   dashDuration: 0.18
-  dashCooldown: 2.5
+  dashCooldown: 3.5
   dashInvulnerability: 0.2
   hitInvulnerability: 1
   blinkRenderers:

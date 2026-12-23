@@ -1,15 +1,18 @@
 // LevelSystem: orbs are XP too.
 //
 // Every orb still refills light, and also gives XP:
-//   1 XP per orb (half for orbs a stunned creature drops), more on a big combo
-//   (+0.5 per step of the combo multiplier), +2 for a secret orb found in the
-//   lighthouse beam, double during Starburst, times RunModifiers.XpMul.
-//   A Perfect Chain gives +4 (OrbSpawner); activities and calmed bosses give a
-//   whole level (ActivityDirector.FreeLevel).
-// XP needed for the next level: 30, then 50, 70, 90 ... (+20 a level). The
-// first level comes about two minutes in; a steady run reaches about level 2-3
-// by the end of Lantern Bay and 11 by the end of Aurora Deep, a skilled one
-// about 13, so each level is earned and every pick counts.
+//   0.5 XP per orb (half that for orbs a stunned creature drops), a little more
+//   on a big combo (+0.05 per step of the combo multiplier, so +0.5 at x6), +1
+//   for a secret orb found in the lighthouse beam, double during Starburst,
+//   times RunModifiers.XpMul. A Perfect Chain gives +1 (OrbSpawner); a
+//   completed activity gives 25% of a level, a calmed boss 50%
+//   (ActivityDirector.BonusXp).
+// XP needed for the next level grows exponentially: 30, then x1.4 each level
+// (30, 42, 59, 82, 115, 161, 226, 316, 442, 619 ...). The first level comes
+// about a minute in; a good run leaves Lantern Bay (boss included) at level
+// 3, a near-flawless one at 4; the end of Aurora Deep is about level 9, so
+// Mythic cards (level 10) are for long runs, and every level after that is a
+// real climb.
 //
 // A level-up is a moment: the run slows for a beat, a ring of light washes
 // over the sea, a chime climbs a little higher with each level, then the run
@@ -37,14 +40,14 @@ namespace StarlitTides
 
         [Header("XP curve")]
         public float firstLevelXp = 30f;
-        public float secondLevelXp = 50f;
-        public float extraXpPerLevel = 20f;
+        [Tooltip("Each level needs this many times the XP of the one before.")]
+        public float xpGrowth = 1.4f;
 
         [Header("XP from orbs")]
-        public float xpPerOrb = 1f;
+        public float xpPerOrb = 0.5f;
         [Tooltip("Extra XP per orb for each step of the combo multiplier above x1.")]
-        public float comboBonusPerStep = 0.5f;
-        public float secretOrbBonus = 2f;
+        public float comboBonusPerStep = 0.05f;
+        public float secretOrbBonus = 1f;
 
         [Header("Flow")]
         [Tooltip("Light given back when a new zone starts (after the first).")]
@@ -57,7 +60,7 @@ namespace StarlitTides
         public int Level { get; private set; } = 1;
         public float Xp { get; private set; }
         public int Pending { get; private set; }
-        public float XpToNext { get { return Level <= 1 ? firstLevelXp : secondLevelXp + extraXpPerLevel * (Level - 2); } }
+        public float XpToNext { get { return Mathf.Round(firstLevelXp * Mathf.Pow(xpGrowth, Level - 1)); } }
         public float Progress01 { get { return Mathf.Clamp01(Xp / Mathf.Max(1f, XpToNext)); } }
         /// <summary>The level the current card pick is for.</summary>
         public int PickingLevel { get; private set; }
@@ -128,7 +131,7 @@ namespace StarlitTides
             VoyageDirector v = VoyageDirector.Instance;
             GameManager game = GameManager.Instance;
             if (v == null || v.Stage == 0 || game == null || !game.IsPlaying || game.lightMeter == null) return;
-            game.lightMeter.Add(zoneLightRefill);
+            game.lightMeter.Add(zoneLightRefill + RunModifiers.ZoneRefillAdd);
         }
 
         void Update()
@@ -154,7 +157,7 @@ namespace StarlitTides
             while (t < levelBeat)
             {
                 GameManager g = GameManager.Instance;
-                if (g == null || g.State != GameState.Playing) break;
+                if (g == null || g.State != GameState.Playing || PhotoMode.IsActive) break;
                 t += Time.unscaledDeltaTime;
                 TimeEffects.Set(TimeEffect.LevelEase, Mathf.Lerp(0.6f, 0.15f, t / levelBeat));
                 yield return null;
@@ -162,7 +165,8 @@ namespace StarlitTides
             TimeEffects.Clear(TimeEffect.LevelEase);
             beat = null;
             GameManager game = GameManager.Instance;
-            if (game == null || game.State != GameState.Playing || Pending <= 0 || CardPickView.Instance == null
+            // (Photo mode opened during the beat: the cards wait until it closes.)
+            if (game == null || game.State != GameState.Playing || PhotoMode.IsActive || Pending <= 0 || CardPickView.Instance == null
                 || game.lightMeter == null || game.lightMeter.IsEmpty) yield break;
             game.BeginLevelUp();
             OpenPick();
@@ -205,11 +209,11 @@ namespace StarlitTides
             ease = StartCoroutine(EaseBackIn());
         }
 
-        // A burst of light from the boat and a ring washing over the sea; the chime climbs with the level.
+        // A burst of light from the boat and a ring washing over the sea, with a harp sweep.
         void Celebrate(int level)
         {
             if (AudioManager.Instance != null)
-                AudioManager.Instance.PlaySfx(AudioManager.Instance.zoneChime, 0.5f, Mathf.Pow(2f, Mathf.Min(level - 2, 12) / 24f));
+                AudioManager.Instance.PlayLevelUp(level);
             if (level == UnlockSlotLevel && HudView.Instance != null) HudView.Instance.Popup("A FOURTH ABILITY SLOT OPENS");
             BoatController boat = BoatController.Instance;
             if (boat == null) return;

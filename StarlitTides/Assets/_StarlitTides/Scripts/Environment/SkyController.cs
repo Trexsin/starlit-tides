@@ -106,6 +106,9 @@ namespace StarlitTides
         public Color eventFogColor = new Color(0.16f, 0.19f, 0.24f);
         [Tooltip("0 = normal, 1 = new moon: the moon sets below the horizon and the moonlight, ambient light and haze go dark (the New Moon event).")]
         [Range(0f, 1f)] public float eventDim = 0f;
+        [Tooltip("The same, but a gentle lasting one set by the zone (Kraken Hollow's moon sinks low). The deeper of the two wins.")]
+        [Range(0f, 1f)] public float moonDim = 0f;
+        float Dim { get { return Mathf.Max(eventDim, moonDim); } }
 
         float skyTime;
         Color lastAmbient = Color.clear;
@@ -158,11 +161,11 @@ namespace StarlitTides
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = Color.Lerp(look.fogColor, eventFogColor, eventFog * 0.6f) * (1f - eventDim * 0.6f);
+            RenderSettings.fogColor = Color.Lerp(look.fogColor, eventFogColor, eventFog * 0.6f) * (1f - Dim * 0.6f);
             RenderSettings.fogDensity = Mathf.Lerp(look.fogDensity, eventFogDensity, eventFog);
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            float dim = 1f - eventDim * 0.75f;
+            float dim = 1f - Dim * 0.75f;
             RenderSettings.ambientSkyColor = look.ambientSky * dim + Color.white * (lightning * 0.25f);
             RenderSettings.ambientEquatorColor = look.ambientEquator * dim;
             RenderSettings.ambientGroundColor = look.ambientGround * dim;
@@ -186,7 +189,7 @@ namespace StarlitTides
 
             RememberNightRotation();
             moonLight.color = look.lightColor;
-            moonLight.intensity = look.lightIntensity * (1f - eventDim * 0.85f) + lightning * 2.5f;
+            moonLight.intensity = look.lightIntensity * (1f - Dim * 0.85f) + lightning * 2.5f;
 
             if (Application.isPlaying)
             {
@@ -205,7 +208,7 @@ namespace StarlitTides
         void SendToAtmosphere(AtmospherePreset look)
         {
             Color haze = Color.Lerp(look.fogColor, eventFogColor, eventFog * 0.6f) * 0.85f;
-            Color moonGlow = look.lightColor * Mathf.Min(look.lightIntensity, 1.6f) * 0.11f * (1f - storm * 0.7f) * (1f - eventDim);
+            Color moonGlow = look.lightColor * Mathf.Min(look.lightIntensity, 1.6f) * 0.11f * (1f - storm * 0.7f) * (1f - Dim);
             Shader.SetGlobalColor("_AtmoColor", haze);
             Shader.SetGlobalColor("_AtmoMoonColor", moonGlow);
             Shader.SetGlobalVector("_AtmoParams", new Vector4(mistDensity * (1f + storm * 1.5f) * (1f + eventFog * 4f), mistFalloff, Mathf.Lerp(mistStart, 8f, eventFog), Mathf.Lerp(mistMax, 0.92f, eventFog)));
@@ -217,10 +220,10 @@ namespace StarlitTides
         void SendToSkyShader(Vector3 moonDirection)
         {
             // A new moon: the disc sets below the horizon.
-            if (eventDim > 0f)
+            if (Dim > 0f)
             {
                 Vector3 set = new Vector3(moonDirection.x, -0.25f, moonDirection.z).normalized;
-                moonDirection = Vector3.Slerp(moonDirection, set, eventDim);
+                moonDirection = Vector3.Slerp(moonDirection, set, Dim);
             }
             Shader.SetGlobalVector("_MoonDirection", moonDirection);
             Shader.SetGlobalVector("_SunDirection", sunDirection.normalized);

@@ -296,6 +296,8 @@ namespace StarlitTides
             if (drop < slapDrop || now < nextSlap || turnSpray == null) return;
             nextSlap = now + 0.45f;
             float k = Mathf.Clamp01((drop - slapDrop) / 1.5f);
+            // Seen, not heard: the hull's water loop carries the sound of the boat in the sea, and the splash
+            // recordings belong to the animals (a dolphin's splash on every wave sounded wrong).
             Transform t = boat.visual != null ? boat.visual : boat.transform;
             Vector3 right = t.right;
             int n = Mathf.RoundToInt(Mathf.Lerp(10f, 32f, k));
