@@ -828,7 +828,7 @@ namespace StarlitTides
             // creatures and the sea (before distance)
             { "splash_s", -26f }, { "splash_m", -24.5f }, { "splash_b", -23f }, { "whale_song", -22f }, { "whale_breach", -23f },
             { "whale_splashdown", -21.5f }, { "whale_warning", -22f }, { "bubble_net", -25f }, { "orca", -24.5f }, { "dolphin_blow", -26.5f }, { "orca_clicks", -31f },
-            { "breath", -25f }, { "wave_sweep", -23.5f }, { "thunder", -23f }, { "ring_flash", -26f }, { "jet", -25.5f },
+            { "breath", -25f }, { "wave_sweep", -23.5f }, { "thunder", -25.5f }, { "ring_flash", -26f }, { "jet", -25.5f },
             { "ink", -25f }, { "arm_rise", -24f }, { "slam", -21.5f }, { "eye_open", -22.5f },
             // menus
             { "click", -28f }, { "ui_hover", -34f }, { "ui_back", -28f }, { "ui_open", -26.5f }, { "ui_close", -27.5f },

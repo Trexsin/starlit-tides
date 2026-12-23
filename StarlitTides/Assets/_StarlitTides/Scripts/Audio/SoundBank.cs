@@ -750,12 +750,15 @@ namespace StarlitTides
             {
                 Noise nz = new Noise(seed * 3 + side);
                 OnePole lp1 = new OnePole(), lp2 = new OnePole();
-                lp1.Set(200f); lp2.Set(200f);
+                lp1.Set(260f); lp2.Set(260f);
+                // Rolls rather than booms: strikes come every few seconds and overlap, and the deep sub under
+                // ~70 Hz piled up into a constant weight that made the whole zone louder than its neighbours.
+                Svf sub = new Svf(); sub.Set(75f, 0.7f);
                 float brown = 0f;
                 for (int i = 0; i < n; i++)
                 {
                     brown = brown * 0.995f + nz.Next() * 0.05f;
-                    float v = lp2.Lp(lp1.Lp(brown)) * bump[i] * 6f;
+                    float v = sub.High(lp2.Lp(lp1.Lp(brown))) * bump[i] * 6f;
                     if (side == 0) m.PutStereo(i, v, 0f, 1f, 0.3f); else m.PutStereo(i, 0f, v, 1f, 0.3f);
                 }
             }
