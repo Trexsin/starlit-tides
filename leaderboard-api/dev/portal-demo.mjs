@@ -4,7 +4,7 @@ import './local-db.mjs';
 import { randomBytes } from 'node:crypto';
 
 const PORT = Number(process.env.PORT) || 4320;
-process.env.PORTAL_PASSWORD = 'starlit-demo';
+process.env.PORTAL_PASSWORD = 'on';
 
 const { sql, ensureSchema } = await import('../lib/db.js');
 const { serve } = await import('./serve.mjs');
