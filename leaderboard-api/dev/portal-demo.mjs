@@ -4,7 +4,7 @@ import './local-db.mjs';
 import { randomBytes } from 'node:crypto';
 
 const PORT = Number(process.env.PORT) || 4320;
-process.env.PORTAL_PASSWORD = 'on';
+process.env.PORTAL_PASSWORD = randomBytes(12).toString('base64url');   // a new one each time, printed below
 
 const { sql, ensureSchema } = await import('../lib/db.js');
 const { serve } = await import('./serve.mjs');

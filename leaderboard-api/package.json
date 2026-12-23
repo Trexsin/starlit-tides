@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test",
     "dev": "vercel dev",
     "portal:demo": "node dev/portal-demo.mjs"
   },
