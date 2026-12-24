@@ -22,6 +22,7 @@ import java.io.OutputStream;
 public final class StarlitUpdate {
     private static final String ACTION = "com.starlittidesteam.update.STATUS";
     private static volatile String answer = "";
+    private static volatile int current = -1;   // the session that counts: a dropped one still reports in, late
     private static BroadcastReceiver receiver;
 
     /** Empty while the install is under way, otherwise why it didn't happen. */
@@ -29,7 +30,8 @@ public final class StarlitUpdate {
 
     public static void install(final Activity activity, final String path) {
         answer = "";
-        listen(activity);
+        current = -1;
+        listen(activity.getApplicationContext());
         // (copying the file takes a second or two: not on the game's thread)
         new Thread(() -> {
             try { send(activity, new File(path)); }
@@ -39,11 +41,16 @@ public final class StarlitUpdate {
 
     private static void send(Activity activity, File apk) throws Exception {
         PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
+        // Earlier tries nobody answered still hold a copy of the whole game each.
+        for (PackageInstaller.SessionInfo earlier : installer.getMySessions()) {
+            try { installer.abandonSession(earlier.getSessionId()); } catch (Exception ignored) { }
+        }
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(activity.getPackageName());
         params.setSize(apk.length());
         if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         int id = installer.createSession(params);
+        current = id;
         try (PackageInstaller.Session session = installer.openSession(id)) {
             try (InputStream in = new FileInputStream(apk); OutputStream out = session.openWrite("game", 0, apk.length())) {
                 byte[] buffer = new byte[1 << 16];
@@ -61,14 +68,15 @@ public final class StarlitUpdate {
     }
 
     @SuppressWarnings("deprecation")
-    private static synchronized void listen(final Activity activity) {
+    private static synchronized void listen(final Context app) {
         if (receiver != null) return;
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
+                if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != current) return;
                 int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                 if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                     Intent ask = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-                    try { activity.startActivity(ask); }
+                    try { app.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
                     catch (Exception e) { answer = e.toString(); }
                 }
                 else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) answer = "cancelled";
@@ -78,7 +86,7 @@ public final class StarlitUpdate {
         };
         IntentFilter filter = new IntentFilter(ACTION);
         // Only this app and the system may send it.
-        if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        else activity.registerReceiver(receiver, filter);
+        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        else app.registerReceiver(receiver, filter);
     }
 }

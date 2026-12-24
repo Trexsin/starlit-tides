@@ -34,6 +34,9 @@ REPO=Trexsin/starlit-tides
 KEY="$HOME/.starlit-tides/update_key.pem"
 ANDROID_KEY="$HOME/.android/debug.keystore"
 UNITY_VERSION=$(sed -n 's/^m_EditorVersion: //p' "$PROJECT/ProjectSettings/ProjectVersion.txt")
+ANDROID_PLAYER="/Applications/Unity/Hub/Editor/$UNITY_VERSION/PlaybackEngines/AndroidPlayer"
+ANDROID_TOOLS=$(ls -d "$ANDROID_PLAYER"/SDK/build-tools/* 2>/dev/null | tail -1 || true)
+ANDROID_CERT=02b29208326c5872b3216841d510ee6ce569342367a9a9dfd3cab0ae5d56d57c   # who signed the first release
 UNITY="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
 
 # ---------------------------------------------------------------- checks, before anything slow
@@ -41,6 +44,7 @@ UNITY="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Un
 number() { local IFS=.; set -- $1; echo $((10#$1 * 10000 + 10#$2 * 100 + 10#$3)); }
 
 [ -x "$UNITY" ] || fail "Unity $UNITY_VERSION isn't installed"
+[ -x "$ANDROID_TOOLS/apksigner" ] || fail "the Android build tools aren't installed"
 [ -f "$KEY" ] || fail "the signing key is missing: $KEY"
 [ -f "$ANDROID_KEY" ] || fail "the Android key is missing: $ANDROID_KEY"
 # The game only trusts the key whose public half is in Updater.cs.
@@ -93,6 +97,22 @@ rsync -a --exclude '*_BackUpThisFolder_ButDontShipItWithYourGame' --exclude '*_B
 ditto -c -k --norsrc --noextattr --keepParent "$STAGE/StarlitTides" "$OUT/StarlitTides-Windows.zip"
 rm -rf "$STAGE"
 
+# ---------------------------------------------------------------- is it what installed games will accept?
+
+echo "Checking..."
+[ "$(plutil -extract CFBundleShortVersionString raw "$PROJECT/Builds/macOS/StarlitTides.app/Contents/Info.plist")" = "$VERSION" ] || fail "the Mac app isn't $VERSION"
+CHECK=$(mktemp -d)
+ditto -x -k "$OUT/StarlitTides-macOS.zip" "$CHECK/mac" && codesign --verify --deep --strict "$CHECK/mac/StarlitTides.app" || fail "the Mac app didn't survive the packing"
+ditto -x -k "$OUT/StarlitTides-Windows.zip" "$CHECK/windows" && diff -r "$PROJECT/Builds/Windows/StarlitTides_Data" "$CHECK/windows/StarlitTides/StarlitTides_Data" >/dev/null \
+    && [ -f "$CHECK/windows/StarlitTides/StarlitTides.exe" ] || fail "the Windows game didn't survive the packing"
+# The Windows updater can't place a file whose path is longer than this (Updater.Install.cs: LongestFolder).
+LONGEST=$(cd "$CHECK/windows/StarlitTides" && find . -type f | awk '{ if (length($0) - 2 > n) n = length($0) - 2 } END { print n }')
+[ "$LONGEST" -le 100 ] || fail "a Windows file has a path of $LONGEST letters: 100 is the most the updater can place"
+rm -rf "$CHECK"
+"$ANDROID_TOOLS/aapt2" dump badging "$OUT/StarlitTides-Android.apk" | grep "versionCode='$CODE' versionName='$VERSION'" >/dev/null || fail "the Android app isn't $VERSION"
+JAVA_HOME="$ANDROID_PLAYER/OpenJDK" "$ANDROID_TOOLS/apksigner" verify --print-certs "$OUT/StarlitTides-Android.apk" | grep "$ANDROID_CERT" >/dev/null \
+    || fail "the Android app is signed with another key: phones would refuse it"
+
 package() {   # name in latest.json, file
     printf '"%s":{"url":"https://github.com/%s/releases/download/v%s/%s","sha256":"%s","size":%s}' \
         "$1" "$REPO" "$VERSION" "$2" "$(shasum -a 256 "$OUT/$2" | cut -d' ' -f1)" "$(stat -f %z "$OUT/$2")"
@@ -126,5 +146,20 @@ echo "Publishing..."
 gh release create "v$VERSION" --repo $REPO --title "Starlit Tides $VERSION" --notes-file "$OUT/notes.md" --latest \
     "$OUT/StarlitTides-macOS.zip" "$OUT/StarlitTides-Windows.zip" "$OUT/StarlitTides-Android.apk" "$OUT/latest.json"
 DONE=1
+
+# What players get now has to be exactly what was made here.
+LIVE=$(mktemp -d)
+LIVE_OK=0
+for try in 1 2 3 4 5 6; do
+    if curl -fsSL --max-time 30 -o "$LIVE/latest.json" "https://github.com/$REPO/releases/latest/download/latest.json" \
+        && cmp -s "$LIVE/latest.json" "$OUT/latest.json"; then LIVE_OK=1; break; fi
+    sleep 5
+done
+rm -rf "$LIVE"
+[ $LIVE_OK = 1 ] || fail "$VERSION is published, but the live latest.json isn't the new one: look at https://github.com/$REPO/releases"
+for file in StarlitTides-macOS.zip StarlitTides-Windows.zip StarlitTides-Android.apk; do
+    gh release view "v$VERSION" --repo $REPO --json assets --jq '.assets[].digest' | grep "$(shasum -a 256 "$OUT/$file" | cut -d' ' -f1)" >/dev/null \
+        || fail "$VERSION is published, but $file isn't the one made here: installed games will refuse it"
+done
 echo "Version $VERSION is out. Installed games pick it up the next time they are opened."
 echo "Its version number is now in ProjectSettings.asset: commit that."

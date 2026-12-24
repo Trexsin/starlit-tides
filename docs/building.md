@@ -51,6 +51,19 @@ Installed games find the new version the next time they are opened (or within an
 | Android | Tap the plate. The first time, Android asks to allow installs from the game. On mobile data the game asks before downloading. |
 | iOS | Not possible from inside an app: use TestFlight or the App Store, which update by themselves. |
 
+When something goes wrong, the game keeps running as it is and:
+
+- **The connection drops or stalls:** it tries again after a minute, then after longer waits up to an hour. What was already downloaded is kept, even when the game is closed.
+- **The download is damaged, or can't be unpacked:** it tries once more, then the plate opens the download page instead. The same after three failed installs.
+- **The game is opened again before the install starts:** the install waits for the next time the game is closed.
+- **Two copies are open at once** (Mac, Windows): only one of them looks after the update.
+- **Android's install question is cancelled or left alone:** the plate offers the update again.
+- **A Windows install is cut short** (the PC was switched off, say): the next launch installs that version again, as long as the game still starts.
+
+The game's log has `[Starlit Update]` lines, and an install leaves `log.txt` in the `update` folder next to the save until the game's next check.
+
+The script checks the packages before publishing (version numbers, the Android signature, that they unpack properly), and afterwards checks that the live files are the ones it made. To take back a bad version, publish a fixed one with a higher number: games never go back to a lower one.
+
 Versions without the updater (0.2.0 and older) have to be replaced by hand once.
 
 Two files on the release computer decide who can update the game. Back both up, and never commit them: without them installed games refuse every later version.
