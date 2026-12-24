@@ -53,7 +53,7 @@ namespace StarlitTides
             if (v == null) return;
             if (v.ZoneIndex == Zone - 1 || v.ZoneIndex == Zone)
             {
-                if (AmbientSeaField.Instance != null) AmbientSeaField.Instance.EnsureRuntimeSet(HollowScenery.SetIndex);
+                if (AmbientSeaField.Instance != null) AmbientSeaField.Instance.PrepareRuntimeSet(HollowScenery.SetIndex);
             }
             if (v.ZoneIndex == Zone) { calmed = false; islandDone = false; }
         }

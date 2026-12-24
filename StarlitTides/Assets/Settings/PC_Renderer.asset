@@ -27,7 +27,8 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: 6310062982115191148}
   - {fileID: 1630190691493775281}
-  m_RendererFeatureMap: 6c69519fd9d89157b187a2facb999f16l
+  - {fileID: 4210938475610293847}
+  m_RendererFeatureMap: 6c69519fd9d89157b187a2facb999f1657c6c6a93b42703al
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3
@@ -88,3 +89,16 @@ MonoBehaviour:
   kind: 1
   passMaterial: {fileID: 2100000, guid: 4ac247e1cab88468c8eda6b19a6be996, type: 2}
   injectionPoint: 600
+--- !u!114 &4210938475610293847
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fbbcd1be6fb0412983a356c3d64dfb16, type: 3}
+  m_Name: Starlit Outlines
+  m_EditorClassIdentifier: Assembly-CSharp::StarlitTides.StarlitOutlineFeature
+  m_Active: 1

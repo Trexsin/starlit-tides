@@ -7,10 +7,19 @@ namespace StarlitTides
 {
     public class FaceCamera : MonoBehaviour
     {
+        // Looked up once a frame for all of them (a few hundred glows can be out at once).
+        static Transform view;
+        static int viewFrame = -1;
+
         void LateUpdate()
         {
-            Camera cam = Camera.main;
-            if (cam != null) transform.rotation = cam.transform.rotation;
+            if (viewFrame != Time.frameCount)
+            {
+                viewFrame = Time.frameCount;
+                Camera cam = Camera.main;
+                view = cam != null ? cam.transform : null;
+            }
+            if (view != null) transform.rotation = view.rotation;
         }
     }
 }

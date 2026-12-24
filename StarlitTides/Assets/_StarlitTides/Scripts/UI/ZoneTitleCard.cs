@@ -27,7 +27,12 @@
 // The clock holds while paused or picking a card. A zone without a wordmark
 // falls back to HudView's banner (CanShow). ComboHud steps aside while this
 // shows (Alpha), since both sit in the upper middle of the screen.
+//
+// What a title needs is made ready ahead of time (GetReady): the hills' outlines on the menu, the next
+// zone's wordmark and Kraken Hollow's arm while the zone before is still on. Anything not ready in time
+// is simply made on the spot.
 
+using System.Collections;
 using UnityEngine;
 
 namespace StarlitTides
@@ -74,6 +79,7 @@ namespace StarlitTides
         TentacleRig arm;
         float armScale, armX;
         const float ArmLength = 40f;
+        const string ArmZone = "Kraken Hollow";
         float sailingSince = -1f;
 
         static readonly int TintId = Shader.PropertyToID("_Tint");
@@ -92,12 +98,32 @@ namespace StarlitTides
             if (material != null) Destroy(material);
             if (armMount != null) Destroy(armMount.gameObject);
         }
+        IEnumerator Start()
+        {
+            EnsureQuad();
+            StartCoroutine(GetReady(VoyageDirector.Instance != null ? VoyageDirector.Instance.Current : null));
+            for (int i = 0; i < Hills.Length; i++) { yield return null; OutlineOf(i); }
+        }
+
         void OnEnable() { VoyageDirector.OnZoneStarted += HandleZone; }
         void OnDisable() { VoyageDirector.OnZoneStarted -= HandleZone; }
 
+        static string WordmarkPath(VoyageDirector.Zone zone) { return "Wordmarks/" + zone.name.ToLowerInvariant().Replace(' ', '_'); }
+
         static Texture2D Wordmark(VoyageDirector.Zone zone)
         {
-            return zone == null ? null : Resources.Load<Texture2D>("Wordmarks/" + zone.name.ToLowerInvariant().Replace(' ', '_'));
+            return zone == null ? null : Resources.Load<Texture2D>(WordmarkPath(zone));
+        }
+
+        Texture2D next;             // the coming zone's wordmark, held so it stays loaded
+
+        IEnumerator GetReady(VoyageDirector.Zone zone)
+        {
+            if (zone == null) yield break;
+            ResourceRequest load = Resources.LoadAsync<Texture2D>(WordmarkPath(zone));
+            yield return load;
+            next = load.asset as Texture2D;
+            if (zone.name == ArmZone) { yield return null; EnsureArm(); }
         }
 
         /// <summary>True when this zone has a wordmark to put on the horizon.</summary>
@@ -111,8 +137,9 @@ namespace StarlitTides
             Texture2D art = Wordmark(zone);
             if (art == null || !EnsureQuad()) return;
             pending = art;
-            pendingArm = zone.name == "Kraken Hollow";
+            pendingArm = zone.name == ArmZone;
             clock = Duration;
+            if (VoyageDirector.Instance != null) StartCoroutine(GetReady(VoyageDirector.Instance.Upcoming));
         }
 
         void Show(Texture2D art)
@@ -128,20 +155,24 @@ namespace StarlitTides
 
         // One giant arm, as tall as the title, standing off its right-hand side a little behind it. Its base
         // stays deep under the sea, so only a whole arm ever rises out of the water.
+        void EnsureArm()
+        {
+            if (armMount != null) return;
+            armMount = new GameObject("Title Arm").transform;
+            var shape = new TentacleRig.Shape
+            {
+                length = ArmLength, baseRadius = 2.2f, tipRadius = 0.2f, taper = 0.8f, joints = 40, sides = 12,
+                suckerSize = 0.45f, suckerSpacing = 2.6f, suckerTo = 0.86f, webWidth = 0f, seed = 919,
+            };
+            arm = TentacleRig.Create(armMount, shape, OctopusKit.MaterialFor(OctopusKit.Kraken), "Title Arm");
+            if (arm.Renderer != null) arm.Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ShowArm(false);
+        }
+
         bool PlaceArm()
         {
-            if (armMount == null)
-            {
-                armMount = new GameObject("Title Arm").transform;
-                var shape = new TentacleRig.Shape
-                {
-                    length = ArmLength, baseRadius = 2.2f, tipRadius = 0.2f, taper = 0.8f, joints = 40, sides = 12,
-                    suckerSize = 0.45f, suckerSpacing = 2.6f, suckerTo = 0.86f, webWidth = 0f, seed = 919,
-                };
-                arm = TentacleRig.Create(armMount, shape, OctopusKit.MaterialFor(OctopusKit.Kraken), "Title Arm");
-                if (arm == null) return false;
-                if (arm.Renderer != null) arm.Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
+            EnsureArm();
+            if (arm == null) return false;
             float width = quad.localScale.x;
             armScale = height * 1.25f / (ArmLength * 0.7f);
             armX = basePos.x + width * 0.36f;
@@ -277,8 +308,8 @@ namespace StarlitTides
             for (int i = 0; i < Bins; i++) top[i] = float.NegativeInfinity;
             VoyageDirector voyage = VoyageDirector.Instance;
             bool inBay = voyage == null || voyage.ZoneIndex == 0;
-            foreach (Hill h in Hills)
-                if (inBay || !h.bay) AddSkyline(h, eye, halfWidth, top);
+            for (int i = 0; i < Hills.Length; i++)
+                if (inBay || !Hills[i].bay) AddSkyline(i, eye, halfWidth, top);
 
             var middle = new System.Collections.Generic.List<float>();
             var all = new System.Collections.Generic.List<float>();
@@ -293,11 +324,14 @@ namespace StarlitTides
             return Mathf.Max(use.ToArray());
         }
 
-        // Adds one hill's outline to the skyline bins.
-        void AddSkyline(Hill h, Vector3 eye, float halfWidth, float[] top)
+        // Each hill's shape and place in the scene. The shape takes a few milliseconds to make, so it is kept.
+        readonly Vector3[][] outlines = new Vector3[Hills.Length][];
+        readonly Transform[] hills = new Transform[Hills.Length];
+
+        Vector3[] OutlineOf(int index)
         {
-            GameObject go = GameObject.Find(h.name);
-            if (go == null) return;
+            if (outlines[index] != null) return outlines[index];
+            Hill h = Hills[index];
             float w = h.xMax - h.xMin;
             System.Func<float, float> envelope = h.bay
                 ? (System.Func<float, float>)RidgeEnvelope
@@ -305,8 +339,20 @@ namespace StarlitTides
             Mesh mesh = ProcMesh.MountainRidge(h.seed, h.xMin, h.xMax, h.peak, h.depth, h.points, envelope);
             Vector3[] verts = mesh.vertices;
             Destroy(mesh);
+            return outlines[index] = verts;
+        }
 
-            Matrix4x4 toWorld = go.transform.localToWorldMatrix;
+        // Adds one hill's outline to the skyline bins.
+        void AddSkyline(int index, Vector3 eye, float halfWidth, float[] top)
+        {
+            if (hills[index] == null || !hills[index].gameObject.activeInHierarchy)
+            {
+                GameObject go = GameObject.Find(Hills[index].name);
+                if (go == null) return;
+                hills[index] = go.transform;
+            }
+            Vector3[] verts = OutlineOf(index);
+            Matrix4x4 toWorld = hills[index].localToWorldMatrix;
             for (int i = 0; i < verts.Length; i++)
             {
                 Vector3 p = toWorld.MultiplyPoint3x4(verts[i]);

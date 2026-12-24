@@ -174,6 +174,8 @@ namespace StarlitTides
         /// <summary>Metres sailed in this zone (throttle and dash included).</summary>
         public float ZoneDistance { get; private set; }
         public Zone Current { get { return zones[ZoneIndex]; } }
+        /// <summary>The zone after this one, for whatever is made ready ahead of time.</summary>
+        public Zone Upcoming { get { return zones[NextIndex()]; } }
         public float ZoneLength { get { return Mathf.Max(100f, Current.length); } }
         /// <summary>0 at the zone's start, 1 at its end.</summary>
         public float ZoneProgress { get { return Mathf.Clamp01(ZoneDistance / ZoneLength); } }

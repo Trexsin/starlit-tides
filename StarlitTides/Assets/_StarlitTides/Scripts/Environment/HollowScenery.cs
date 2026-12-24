@@ -9,6 +9,7 @@
 // The near and mid pieces reuse the course pieces' looks (ObstacleKit), copied without their
 // colliders or behaviour onto plain SeaDecor scenery.
 
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -30,27 +31,35 @@ namespace StarlitTides
             }
         }
 
-        public static AmbientSeaField.ScenerySet Build(AmbientSeaField field)
+        /// <summary>Builds the set, stopping after each piece so the work can be spread over frames.</summary>
+        public static IEnumerator Build(AmbientSeaField field, System.Action<AmbientSeaField.ScenerySet> done)
         {
             var near = new List<GameObject>();
             var mid = new List<GameObject>();
+            foreach (Piece p in new[] { Piece.Argonaut, Piece.DenRock, Piece.Hull, Piece.WrappedHull, Piece.DenIslet }) { ObstacleKit.Template(p); yield return null; }
             Add(near, FromPiece("Hollow Den Rock", Piece.DenRock, 1.7f, new Vector2(0.8f, 1.25f), false));
+            yield return null;
             Add(near, FromPiece("Hollow Den Rock", Piece.DenRock, 1.7f, new Vector2(0.8f, 1.25f), false));
+            yield return null;
             Add(near, FromPiece("Hollow Argonaut", Piece.Argonaut, 1.5f, new Vector2(0.85f, 1.15f), true, 6f));
+            yield return null;
             GameObject plankton = Borrow(field, "Cyan") ?? Borrow(field, "Mint");
             Add(near, plankton);
             Add(mid, FromPiece("Hollow Wrapped Hull", Piece.WrappedHull, 1.8f, new Vector2(0.85f, 1.2f), true));
+            yield return null;
             Add(mid, Flotilla());
+            yield return null;
             Add(mid, FromPiece("Hollow Den Islet", Piece.DenIslet, 1.6f, new Vector2(0.8f, 1.2f), false));
             Add(mid, plankton);
-            if (near.Count == 0 && mid.Count == 0) return null;
+            if (near.Count == 0 && mid.Count == 0) yield break;
+            yield return null;
             GameObject giant = GiantArmDecor.Template(Root);
 
             AmbientSeaField.Band B(string n, List<GameObject> p, float from, float to, float spacing, float z)
             {
                 return new AmbientSeaField.Band { name = n, prefabs = p.ToArray(), distance = new Vector2(from, to), spacing = spacing, spawnZ = z };
             }
-            return new AmbientSeaField.ScenerySet
+            done(new AmbientSeaField.ScenerySet
             {
                 name = "6 Kraken Hollow (built in code)",
                 bands = new[]
@@ -59,7 +68,7 @@ namespace StarlitTides
                     B("Mid: wrapped hulls, flotillas, den islets", mid, 55f, 95f, 30f, 230f),
                     B("Far: giant arms", new List<GameObject> { giant }, 100f, 150f, 90f, 280f),
                 },
-            };
+            });
         }
 
         static void Add(List<GameObject> list, GameObject go) { if (go != null) list.Add(go); }

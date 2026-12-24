@@ -41,6 +41,7 @@
 // Reacher's arm tests its own spine (TentacleRig.Hits), so what you see is
 // exactly what hits. Every attack path is marked in red (SeaEventDirector.Danger).
 
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -1154,15 +1155,34 @@ namespace StarlitTides
             return t;
         }
 
-        /// <summary>Builds the templates and a few pooled copies of each, so the first encounter doesn't stutter.</summary>
+        // How many of each wait in the pool (the Kraken sends four Reachers at once).
+        static readonly (Octopus.Kind kind, int count)[] ready =
+        {
+            (Octopus.Kind.Ringlet, 9), (Octopus.Kind.Reacher, 4), (Octopus.Kind.Inkjet, 4), (Octopus.Kind.Mimic, 3), (Octopus.Kind.Dumbo, 6),
+        };
+        static EncounterDirector filler;   // who fills the pool, or has filled it (gone after a scene load, like the pool)
+
+        /// <summary>Builds the templates and a few pooled copies of each, one octopus at a time (together they are
+        /// about 180 arms, a long frame if made at once). It happens once a scene, so call it whenever octopuses
+        /// may be near. One wanted before its turn is simply made then.</summary>
         public static void Prewarm()
         {
-            PoolManager.Prewarm(Template(Octopus.Kind.Ringlet), 9);
-            PoolManager.Prewarm(Template(Octopus.Kind.Reacher), 2);
-            PoolManager.Prewarm(Template(Octopus.Kind.Inkjet), 4);
-            PoolManager.Prewarm(Template(Octopus.Kind.Mimic), 3);
-            PoolManager.Prewarm(Template(Octopus.Kind.Dumbo), 6);
-            PoolManager.Prewarm(InkCloud.Template(), 3);
+            EncounterDirector host = EncounterDirector.Instance;
+            if (host == null || filler == host) return;
+            filler = host;
+            host.StartCoroutine(Fill());
+        }
+
+        static IEnumerator Fill()
+        {
+            var gap = new WaitForSeconds(0.1f);
+            foreach (var (kind, count) in ready)
+            {
+                GameObject t = Template(kind);
+                yield return gap;
+                for (int i = 0; i < count; i++) { PoolManager.AddCopy(t); yield return gap; }
+            }
+            for (int i = 0; i < InkCloud.MaxClouds; i++) { PoolManager.AddCopy(InkCloud.Template()); yield return gap; }
         }
 
         /// <summary>One octopus of a kind from the pool, at p (call its Begin... next).</summary>

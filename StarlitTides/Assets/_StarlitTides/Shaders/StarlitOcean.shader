@@ -400,6 +400,8 @@ Shader "StarlitTides/Ocean"
                 [unroll] for (int i = 0; i < count; i++)
                 {
                     float3 w = kDetail[i];
+                    // Longest first: once one is too fine for these pixels (aa below is 0) so are the rest.
+                    if (w.x <= 3.0 * footprint) break;
                     float2 d = wind * cos(w.y) + side * sin(w.y);
                     float k = TWO_PI / w.x;
                     float f = k * dot(d, p) - sqrt(9.8 * k) * t + i * 2.39996;
@@ -409,13 +411,16 @@ Shader "StarlitTides/Ocean"
                 slope *= rough * 2.0;
             #if !defined(STARLIT_QUALITY_LOW)
                 // Fine noise: the crisp sparkle of close water, faded out with distance.
-                float2 pf = flowXZ * (_RippleScale * 4.3) + float2(t * 0.66, -t * 0.48);
-                float ef = 0.2;
-                float f0 = SN_Fbm2(pf, 2);
-                float fx = SN_Fbm2(pf + float2(ef, 0), 2);
-                float fz = SN_Fbm2(pf + float2(0, ef), 2);
-                slope += float2(fx - f0, fz - f0) / ef * _MicroRipple * rough * 0.6 * distanceFade
-                       * smoothstep(4.0, 10.0, 0.23 / footprint);
+                float fine = smoothstep(4.0, 10.0, 0.23 / footprint);
+                if (fine > 0.0)   // (most of the sea on screen is too far away for it)
+                {
+                    float2 pf = flowXZ * (_RippleScale * 4.3) + float2(t * 0.66, -t * 0.48);
+                    float ef = 0.2;
+                    float f0 = SN_Fbm2(pf, 2);
+                    float fx = SN_Fbm2(pf + float2(ef, 0), 2);
+                    float fz = SN_Fbm2(pf + float2(0, ef), 2);
+                    slope += float2(fx - f0, fz - f0) / ef * _MicroRipple * rough * 0.6 * distanceFade * fine;
+                }
             #endif
                 slope *= _RippleStrength * distanceFade;
                 return normalize(float3(-slope.x, 1, -slope.y));
@@ -737,13 +742,15 @@ Shader "StarlitTides/Ocean"
                 #endif
 
                 // ---- foam ----
-                float foamNoise = SN_Fbm2(IN.flowXZ * _FoamScale + float2(_OceanTime * 0.1, 0), 3);
                 float edge = saturate(1.0 - waterDepth / _FoamDistance);                // 1 where water meets land
                 // No foam or glow where the water touches things: any contact foam, however soft, drew a
                 // bright outline around every rock, buoy, log and post.
                 float shoreFoam = 0.0;
                 float crest = saturate((IN.waveHeight - _CrestFoamThreshold * _WaveScale) / (0.3 * _WaveScale + 0.01));
                 crest *= crest;                                                          // thin, sharp crest lines
+                float foamNoise = 0.5;
+                if (crest > 0.0 || _Fantasy > 0.0)   // (only crest foam and the fantasy tint read it)
+                    foamNoise = SN_Fbm2(IN.flowXZ * _FoamScale + float2(_OceanTime * 0.1, 0), 3);
                 float crestFoam = crest * smoothstep(0.45, 0.85, foamNoise + crest * 0.3) * _CrestFoamAmount;
                 // Crest foam as soft flowing lines (noise contours) instead of speckle
                 float foamContour = 1.0 - abs(frac(foamNoise * 3.0 + _OceanTime * 0.04) * 2.0 - 1.0);
@@ -778,7 +785,9 @@ Shader "StarlitTides/Ocean"
                 float sparkle = PlanktonSparkle(IN.flowXZ, _SparkleScale, _SparkleDensity) * nearFade;
                 float plankton = 0.6 + 0.4 * SN_Fbm2(IN.flowXZ * 0.08 + _OceanTime * 0.03, 2);   // patchy blooms
                 // large drifting "bloom" patches break up the regular wave pattern
-                float bloomPatch = smoothstep(0.35, 0.75, SN_Fbm2(IN.flowXZ * 0.025 + 5.0, 3));
+                float bloomPatch = 0;
+                if (crest > 0.0 || _SeaGlowBoost > 0.0)   // (only the crests' glow and the starburst read it)
+                    bloomPatch = smoothstep(0.35, 0.75, SN_Fbm2(IN.flowXZ * 0.025 + 5.0, 3));
                 float glow = _BioAmbient * plankton
                            + crest * _BioCrest * (0.25 + plankton) * (0.15 + bloomPatch * 1.6)   // glow gathers in drifting blooms, the open sea stays dark
                            + shoreFoam * _BioShore * plankton * 0.25
@@ -816,7 +825,8 @@ Shader "StarlitTides/Ocean"
                 }
                 // The boat's glowing wake, with a slow swirl in it
                 #if !defined(STARLIT_QUALITY_LOW)   // the wake loops over 28 segments per pixel near the boat
-                    float wake = WakeGlow(IN.flowXZ) * (0.6 + 0.8 * SN_Noise2(IN.flowXZ * 1.3 + _OceanTime * 0.35));
+                    float wake = WakeGlow(IN.flowXZ);
+                    if (wake > 0.0) wake *= 0.6 + 0.8 * SN_Noise2(IN.flowXZ * 1.3 + _OceanTime * 0.35);
                     bioLight += wake * _TrailStrength * _TrailColor.rgb * _SeaNightGlow;
                 #endif
 

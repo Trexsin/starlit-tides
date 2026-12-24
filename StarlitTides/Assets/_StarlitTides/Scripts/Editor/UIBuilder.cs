@@ -880,6 +880,7 @@ namespace StarlitTides.EditorTools
                 if (downsample != null) downsample.intValue = i == 0 ? 1 : 0;
                 so.ApplyModifiedPropertiesWithoutUndo();
                 AddSharpenPass(a);
+                AddOutlinePass(a);
                 EditorUtility.SetDirty(a);
                 assets[i] = a;
             }
@@ -927,6 +928,20 @@ namespace StarlitTides.EditorTools
                 StarlitFullScreenFeature.Kind.Sharpen, RenderPassEvent.AfterRenderingPostProcessing);
         }
 
+        // Without this feature nothing draws the ink outlines (StarlitOutlineFeature).
+        static void AddOutlinePass(UniversalRenderPipelineAsset asset)
+        {
+            SerializedProperty list = new SerializedObject(asset).FindProperty("m_RendererDataList");
+            for (int r = 0; r < list.arraySize; r++)
+            {
+                ScriptableRendererData data = list.GetArrayElementAtIndex(r).objectReferenceValue as ScriptableRendererData;
+                if (data == null || data.rendererFeatures.Exists(f => f is StarlitOutlineFeature)) continue;
+                StarlitOutlineFeature feature = ScriptableObject.CreateInstance<StarlitOutlineFeature>();
+                feature.name = "Starlit Outlines";
+                AddFeature(data, feature);
+            }
+        }
+
         // Adds (or updates) one StarlitFullScreenFeature. A URP "Full Screen Pass"
         // feature of the same name is replaced: it copies the whole picture before
         // drawing, multisampled when MSAA is on.
@@ -971,18 +986,23 @@ namespace StarlitTides.EditorTools
                 feature.kind = kind;
                 feature.passMaterial = material;
                 feature.injectionPoint = injection;
-                AssetDatabase.AddObjectToAsset(feature, data);
-                data.rendererFeatures.Add(feature);
-
-                SerializedObject dataSo = new SerializedObject(data);
-                SerializedProperty map = dataSo.FindProperty("m_RendererFeatureMap");
-                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out string guid, out long localId);
-                map.arraySize = data.rendererFeatures.Count;
-                map.GetArrayElementAtIndex(map.arraySize - 1).longValue = localId;
-                dataSo.ApplyModifiedPropertiesWithoutUndo();
-                data.SetDirty();
-                EditorUtility.SetDirty(data);
+                AddFeature(data, feature);
             }
+        }
+
+        static void AddFeature(ScriptableRendererData data, ScriptableRendererFeature feature)
+        {
+            AssetDatabase.AddObjectToAsset(feature, data);
+            data.rendererFeatures.Add(feature);
+
+            SerializedObject dataSo = new SerializedObject(data);
+            SerializedProperty map = dataSo.FindProperty("m_RendererFeatureMap");
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out string guid, out long localId);
+            map.arraySize = data.rendererFeatures.Count;
+            map.GetArrayElementAtIndex(map.arraySize - 1).longValue = localId;
+            dataSo.ApplyModifiedPropertiesWithoutUndo();
+            data.SetDirty();
+            EditorUtility.SetDirty(data);
         }
 
         static void SetIfExists(SerializedProperty parent, string name, int value)

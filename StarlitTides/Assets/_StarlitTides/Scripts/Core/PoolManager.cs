@@ -109,6 +109,18 @@ namespace StarlitTides
             GetStack(tag.prefab).Push(obj);
         }
 
+        /// <summary>Makes one more switched-off copy, however many are waiting (to fill a pool a little at a time).</summary>
+        public static void AddCopy(GameObject prefab)
+        {
+            if (prefab == null) return;
+            Stack<GameObject> waiting = GetStack(prefab);
+            pools.Remove(prefab);   // nothing waiting, so Spawn makes a new one
+            // Far away: an obstacle clears the orbs around the spot where it appears.
+            GameObject obj = Spawn(prefab, new Vector3(0f, -500f, -5000f), Quaternion.identity);
+            pools[prefab] = waiting;
+            Despawn(obj);
+        }
+
         // Makes some copies at the start so the first spawns don't stutter.
         public static void Prewarm(GameObject prefab, int count)
         {
