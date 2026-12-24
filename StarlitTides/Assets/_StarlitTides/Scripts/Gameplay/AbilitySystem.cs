@@ -7,7 +7,8 @@
 // they stun creatures (Obstacle.Stun), which stops an attack mid-strike and
 // leaves orbs (light and XP) behind. A stun costs a hunter one attempt; one
 // with attempts left recovers, stays wary of light for a few seconds and comes
-// back, so abilities buy breathing room and dodging still ends a hunt.
+// back, so abilities buy breathing room and dodging still ends a hunt (only
+// Whale Song sends hunters away for good).
 // Cooldowns are long on purpose: they are a safety net, not a shield.
 //
 //   Active
@@ -70,13 +71,13 @@ namespace StarlitTides
             Add(new Moonbeam(this));
             Add(new Starcall(this));
             Add(new GlowTrail(this));
+            Add(new WhaleSong(this));    // before the other blockers: a hit the whale takes costs neither of them
             Add(new Breakwater(this));   // before the bubble: a rock it can burst doesn't cost a charge
             Add(new BubbleShield(this));
             Add(new FireflyLure(this));
             Add(new PaperCranes(this));
             Add(new SirenSong(this));
             Add(new LotusBloom(this));
-            Add(new WhaleSong(this));
         }
 
         void Add(Ability a) { abilities.Add(a); byId[a.Id] = a; }

@@ -136,6 +136,7 @@ namespace StarlitTides.EditorTools
             // No Unity splash: the game opens straight onto its own menu.
             PlayerSettings.SplashScreen.show = false;
             PlayerSettings.SplashScreen.showUnityLogo = false;
+            PlayerSettings.SplashScreen.backgroundColor = new Color(0.012f, 0.018f, 0.055f);   // the phone's launch screen: LoadingScreen's night colour
             if (group == BuildTargetGroup.Standalone) ChooseBackend(target);
 
             Directory.CreateDirectory(Path.GetDirectoryName(path));

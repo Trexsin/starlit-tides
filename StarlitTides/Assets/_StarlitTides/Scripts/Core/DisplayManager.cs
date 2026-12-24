@@ -97,7 +97,11 @@ namespace StarlitTides
             // pick), and the 3D starts at the size it last held 60 fps at.
             if (Application.isMobilePlatform) DisplayIndex = 0;
             RenderIndex = Mathf.Clamp(PlayerPrefs.GetInt(RenderKey, SettingsManager.Preset(SettingsManager.SavedQuality).render), 0, RenderFractions.Length - 1);
-            if (PhoneProfile.Active) DynamicStep = Mathf.Clamp(PlayerPrefs.GetInt(DynamicKey, PhoneOptions[PhoneStartOption].y), 0, LastDynamicStep);
+            if (PhoneProfile.Active)
+            {
+                DynamicStep = Mathf.Clamp(PlayerPrefs.GetInt(DynamicKey, PhoneOptions[PhoneStartOption].y), 0, LastDynamicStep);
+                roomStep = Mathf.Clamp(PlayerPrefs.GetInt(RoomKey, DynamicStep), 0, DynamicStep);
+            }
             Status = "";
         }
 
@@ -427,7 +431,7 @@ namespace StarlitTides
         // can't work there. Instead this times the GPU's work per frame (FrameTimingManager)
         // for a few options, best first (a higher quality preset beats a sharper picture),
         // and keeps the best one that fits the budget:
-        // ~12.5 ms of a 60 fps frame's 16.7, leaving room for busy moments; when the phone warms
+        // ~12 ms of a 60 fps frame's 16.7, leaving room for busy moments; when the phone warms
         // up and slows down, the dynamic resolution takes the strain, not the quality. It starts at the phone's tier guess (PhoneProfile) and
         // walks up while the options fit, or down until one does. Once, on the first launch,
         // over the title screen (~10 s); Settings > Auto-detect runs it again.
@@ -444,7 +448,11 @@ namespace StarlitTides
             new Vector2Int(1, 2),   // Medium, 51%
             new Vector2Int(0, 0),   // Low, all of its 50%
         };
-        const float PhoneBudgetMs = 12.5f;
+        // More than that also runs too hot to last. (iPhone 16 Pro Max: High at 50% reads 13 ms and holds 60 fps,
+        // but two runs in three got so hot within a minute that iOS cut the game to 30 for over a minute.
+        // Medium at 60% reads 9.5 ms and held 60.0 for four minutes, even on the charger.)
+        const float PhoneShare = 0.72f;
+        const float PhoneBudgetMs = PhoneShare * 1000f / 60f;
 
         /// <summary>Where the phone detection starts: the tier's best guess.</summary>
         public static int PhoneStartOption { get { return PhoneProfile.Tier == PhoneProfile.Level.High ? 2 : PhoneProfile.Tier == PhoneProfile.Level.Mid ? 4 : 6; } }
@@ -458,10 +466,12 @@ namespace StarlitTides
             float bestMs = 0f;
             int[] tried = new int[PhoneOptions.Length];   // 0 untested, 1 fits, -1 too slow
             bool failed = false;
+            bool warm = PhoneHeat.Now > PhoneHeat.Level.Cool;
 
             for (int guard = 0; guard < PhoneOptions.Length + 1; guard++)
             {
                 SetPhoneOption(settings, option);
+                yield return LoadingScreen.Ready(PhoneOptions[option].x);   // the preset's GPU code is made first
                 SetStatus("Finding the best settings for this device: testing " + (settings != null ? settings.QualityName : "") + " at " + DrawnPercent + "%...");
                 float ms = -1f;
                 yield return MeasureGpu(result => ms = result);
@@ -479,17 +489,22 @@ namespace StarlitTides
             }
             if (best < 0) { best = PhoneOptions.Length - 1; if (!failed) bestMs = -1f; }
             if (failed && tried[best] == 0 && tried[PhoneStartOption] == 0) best = PhoneStartOption;   // no GPU timing on this phone: the tier guess
+            // A warm phone (just installed, on the charger, after another game) reads slower than it is. Such a
+            // reading never costs it the preset its tier should manage, and the next launch measures again.
+            warm |= PhoneHeat.Now > PhoneHeat.Level.Cool;
+            if (warm) while (best > PhoneStartOption && PhoneOptions[best].x < PhoneOptions[PhoneStartOption].x) best--;
             SetPhoneOption(settings, best);
 
             QualitySettings.vSyncCount = savedVSync;
             Application.targetFrameRate = savedTarget;
-            PlayerPrefs.SetInt(DetectedKey, DetectVersion);
+            if (!warm) PlayerPrefs.SetInt(DetectedKey, DetectVersion);
             PlayerPrefs.Save();
             Detecting = false;
             detectRoutine = null;
             PowerManager.Reapply();
             string picked = (settings != null ? settings.QualityName : "") + (DynamicStep > 0 ? ", drawn at " + DrawnPercent + "% to hold 60 fps" : "");
-            Debug.Log("[Starlit Tides] Phone auto-detect picked " + picked + (failed ? " (no GPU timing: the phone's tier guess)" : ""));
+            Debug.Log("[Starlit Tides] Phone auto-detect picked " + picked + (failed ? " (no GPU timing: the phone's tier guess)" : "")
+                      + (warm ? " (the phone was warm: measuring again next launch)" : ""));
             SetStatus("Auto-picked for this device: " + picked + (bestMs > 0f ? " (" + bestMs.ToString("0.0") + " ms a frame)" : ""));
         }
 
@@ -502,6 +517,7 @@ namespace StarlitTides
             float rows = PhoneProfile.AtLeast(0f, PhoneProfile.MinLines);
             while (step > 0 && baseScale * DynamicSteps[step] < rows - 0.001f) step--;
             KeepStep(step);
+            KeepRoom(step);
             ApplyRenderScale();
         }
 
@@ -711,6 +727,25 @@ namespace StarlitTides
         int missFrames, windowFrames, gpuFrames, struggleWindows;
         double gpuSum;
         const float UpWaitMin = 5f, UpWaitMax = 60f;
+        // Phones: the step measured to fit with room to spare (auto-detect, or the first jump after a new
+        // choice). Going past it because things look calm would run the phone flat out, and hot.
+        const string RoomKey = "ST_DynamicRoom";
+        int roomStep;
+        // Phones: when a warm one may be given its next step down, and until when it counts as warm.
+        float heatNext, restUntil;
+        const float HeatRest = 90f;
+        // How much of the screen is drawn then. (iPhone 16 Pro Max on High: at 50% it can go from warm to hot
+        // within a minute, at 44% it came back from hot and stayed at 60 fps.)
+        // Medium and Low cost less than that at their own size, so they only give way once it is hot.
+        static float HeatSize
+        {
+            get
+            {
+                bool hot = PhoneHeat.Now >= PhoneHeat.Level.Hot;
+                float size = PhoneProfile.Trim ? (hot ? 0.5f : 1f) : (hot ? 0.4f : 0.44f);
+                return PhoneProfile.AtLeast(size, PhoneProfile.DynamicMinLines);
+            }
+        }
 
         void ResetWindow()
         {
@@ -724,6 +759,14 @@ namespace StarlitTides
         {
             DynamicStep = step;
             if (PhoneProfile.Active) PlayerPrefs.SetInt(DynamicKey, step);
+            if (step == 0) KeepRoom(0);   // a new choice: not measured yet
+        }
+
+        void KeepRoom(int step)
+        {
+            if (!PhoneProfile.Active || step == roomStep) return;
+            roomStep = step;
+            PlayerPrefs.SetInt(RoomKey, step);
         }
 
         void SetDynamicStep(int step)
@@ -738,8 +781,28 @@ namespace StarlitTides
         // more than 60 (a 120 Hz screen showing 90 fps is still smooth, not a reason to blur).
         static float ProtectedRate()
         {
+            // (A hot iPhone shows 30 whatever is drawn: chasing 60 there would only blur the picture.)
+            if (PhoneHeat.HeldAt30) return 30f;
             float rate = Application.targetFrameRate > 0 ? Application.targetFrameRate : RefreshRate();
             return Mathf.Clamp(rate, 30f, 60f);
+        }
+
+        // A warm phone on High is drawn a step smaller at once and again while it stays warm, down to 44% of
+        // the screen (a step further once it is hot). That is less work and less heat, so it stays clear of the
+        // point where the phone itself cuts the frame rate. Only the resolution gives way, and it grows
+        // past that again once the phone has been cool for a while. (Warm is where a phone settles after half
+        // a minute of play, and it can stay there: a heavy moment's smaller picture still comes back to that size.)
+        void EaseHeat(float now)
+        {
+            PhoneHeat.Level heat = PhoneHeat.Now;
+            if (heat == PhoneHeat.Level.Cool) { heatNext = 0f; return; }
+            restUntil = now + HeatRest;
+            if (now < heatNext) return;
+            heatNext = now + (heat >= PhoneHeat.Level.Hot ? 8f : 25f);
+            int next = DynamicStep + 1;
+            if (next > LastDynamicStep || baseScale * DynamicSteps[next] < HeatSize - 0.001f) return;
+            SetDynamicStep(next);
+            lastChange = lastDown = now;
         }
 
         // Watches every frame during play. Down a step when more than 5% of frames in a
@@ -773,6 +836,7 @@ namespace StarlitTides
             float missRate = missFrames / (float)Mathf.Max(1, windowFrames);
             float gpuMs = gpuFrames >= windowFrames / 2 && gpuFrames > 10 ? (float)(gpuSum / gpuFrames) : -1f;
             ResetWindow();
+            if (PhoneProfile.Active) EaseHeat(now);
 
             if (missRate > 0.05f)
             {
@@ -780,7 +844,8 @@ namespace StarlitTides
                 int next = DynamicStep + 1;
                 float floor = PhoneProfile.Active ? PhoneProfile.AtLeast(PhoneProfile.DynamicFloor, PhoneProfile.DynamicMinLines) : 0.5f;
                 // Far over (just switched to High): straight to the size that fits, not a step at a time.
-                float fits = budget * 1000f * 0.9f;
+                // (Phones keep over a quarter of the frame free, as auto-detect does: flat out is hot.)
+                float fits = budget * 1000f * (PhoneProfile.Active ? PhoneShare : 0.9f);
                 if (gpuMs > 0f) while (next < LastDynamicStep && gpuMs * Mathf.Pow(DynamicSteps[next] / DynamicSteps[DynamicStep], 2f) > fits) next++;
                 else if (missRate > 0.5f) next = Mathf.Min(next + 1, LastDynamicStep);
                 while (next > DynamicStep + 1 && (next > LastDynamicStep || baseScale * DynamicSteps[next] < floor - 0.001f)) next--;
@@ -797,6 +862,7 @@ namespace StarlitTides
                 if (now - lastChange < 1.5f) return;
                 // The last step up didn't hold: wait longer before the next try.
                 if (now - lastUp < 6f) upWait = Mathf.Min(upWait * 2f, UpWaitMax);
+                if (roomStep == 0 && gpuMs > 0f) KeepRoom(next);
                 SetDynamicStep(next);
                 lastChange = lastDown = now;
                 return;
@@ -808,12 +874,14 @@ namespace StarlitTides
             if (now - lastDown > 90f) upWait = UpWaitMin;
             float calm = now - calmSince;
             if (calm < upWait) return;
+            if (now < restUntil && baseScale * DynamicSteps[DynamicStep - 1] > HeatSize + 0.015f) return;
+            bool atRoom = PhoneProfile.Active && DynamicStep <= roomStep;
             if (gpuMs > 0f)
             {
                 // Frame cost is close to proportional to the pixels drawn. (A GPU that clocks
                 // itself down when idle reads slow: after 4x the wait, try anyway.)
                 float grow = DynamicSteps[DynamicStep - 1] / DynamicSteps[DynamicStep];
-                if (gpuMs * grow * grow > budget * 1000f * 0.85f && calm < upWait * 4f) return;
+                if (gpuMs * grow * grow > budget * 1000f * (atRoom ? PhoneShare : 0.85f) && (atRoom || calm < upWait * 4f)) return;
             }
             SetDynamicStep(DynamicStep - 1);
             lastChange = lastUp = now;
@@ -822,7 +890,9 @@ namespace StarlitTides
         /// <summary>Drops the auto-detect result once the player picks something else.</summary>
         public void ClearStatus()
         {
-            if (!Detecting && !string.IsNullOrEmpty(Status)) SetStatus("");
+            if (Detecting) return;
+            PlayerPrefs.SetInt(DetectedKey, DetectVersion);   // the player's own choice: never measured over
+            if (!string.IsNullOrEmpty(Status)) SetStatus("");
         }
 
         void SetStatus(string text)

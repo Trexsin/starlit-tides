@@ -35,7 +35,7 @@ using UnityEngine;
 
 namespace StarlitTides
 {
-    public static class BossMoves
+    public static partial class BossMoves
     {
         public static readonly Color Gold = new Color(2.4f, 1.9f, 0.6f);
         public static readonly Color Spout = new Color(1.4f, 1.7f, 2f);
@@ -754,7 +754,7 @@ namespace StarlitTides
 
         protected int Rage { get { return BossDirector.Instance != null ? BossDirector.Instance.Rage : 0; } }
 
-        public override IEnumerator Intro(BossDirector d)
+        public override void Arrive(BossDirector d)
         {
             EncounterDirector enc = EncounterDirector.Instance;
             rig = BossMoves.Rig.Make(d, this, enc != null ? Prefab(enc) : null, Scale, Title, Glow, true);
@@ -764,8 +764,33 @@ namespace StarlitTides
             rig.yaw = 0f;   // (swimming the way the boat is going)
             rig.lean = 1f;
             if (enc != null) Extras(d, enc);
+            scripted = true;   // the entrance moves it, until Station
             d.StartCoroutine(Cruise(d));
-            yield return BossDirector.Pause(2.5f);
+        }
+
+        public override void Station(BossDirector d, bool snap)
+        {
+            rig.token++;
+            rig.thrash = 0f;
+            rig.lean = 1f;
+            rig.Show(true);
+            if (snap)
+            {
+                rig.pos = new Vector3(Mathf.Sin(Time.time * 0.3f) * BossKit.Lane * 0.5f, 0f, SeaEventDirector.BoatZ + 38f);
+                rig.yaw = rig.pitch = rig.roll = 0f;
+                rig.depth = CruiseDepth;
+            }
+            for (int i = 0; i < calves.Count; i++)
+            {
+                BossMoves.Rig c = calves[i];
+                c.token++;
+                c.escort = true;
+                if (!snap) continue;
+                c.pos = BossMoves.Flat(rig.pos) + EscortSpot(i);
+                c.yaw = c.pitch = c.roll = 0f;
+                c.depth = CruiseDepth + 0.8f;
+            }
+            scripted = false;
         }
 
         protected BossMoves.Rig Calf(BossDirector d, GameObject prefab, float scale, Color glow)
@@ -1024,7 +1049,7 @@ namespace StarlitTides
 
     // ------------------------------------------------------------------ Sunset Channel
 
-    public class MantaMatriarch : PuppetBoss
+    public partial class MantaMatriarch : PuppetBoss
     {
         public override string Title { get { return "The Manta Matriarch"; } }
         public override Color Tint { get { return new Color(1f, 0.7f, 0.45f); } }
@@ -1084,7 +1109,7 @@ namespace StarlitTides
 
     // ------------------------------------------------------------------ Orca Strait
 
-    public class Frostfin : PuppetBoss
+    public partial class Frostfin : PuppetBoss
     {
         public override string Title { get { return "Frostfin"; } }
         public override Color Tint { get { return new Color(0.75f, 0.9f, 1f); } }
@@ -1397,7 +1422,7 @@ namespace StarlitTides
 
     // ------------------------------------------------------------------ Storm Reach
 
-    public class StormSinger : PuppetBoss
+    public partial class StormSinger : PuppetBoss
     {
         public override string Title { get { return "The Storm Singer"; } }
         public override Color Tint { get { return new Color(0.65f, 0.8f, 1f); } }
@@ -1576,7 +1601,7 @@ namespace StarlitTides
 
     // ------------------------------------------------------------------ Aurora Deep
 
-    public class StarWhale : PuppetBoss
+    public partial class StarWhale : PuppetBoss
     {
         public override string Title { get { return "The Star Whale"; } }
         public override Color Tint { get { return new Color(0.55f, 1f, 0.8f); } }

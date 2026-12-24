@@ -65,11 +65,20 @@ namespace StarlitTides
             instance.StartCoroutine(instance.Warm(0.2f));
         }
 
+        /// <summary>True until the launch's own warm-up is done (LoadingScreen covers it on a phone).</summary>
+        public static bool Busy { get { return instance != null && !instance.started; } }
+
         bool started;
 
         IEnumerator Start()
         {
-            yield return Warm(1.5f);
+            if (LoadingScreen.Covering)
+            {
+                // Under the loading screen, before auto-detect measures anything.
+                while (LoadingScreen.Holding) yield return null;
+                yield return Warm(0f, false);
+            }
+            else yield return Warm(1.5f);
 #if UNITY_EDITOR
             RestoreAsync();
 #endif
@@ -80,11 +89,11 @@ namespace StarlitTides
             yield return RenderCheck();
         }
 
-        IEnumerator Warm(float delay)
+        IEnumerator Warm(float delay, bool afterDetect = true)
         {
             running = true;
-            yield return new WaitForSecondsRealtime(delay);
-            while (DisplayManager.Instance != null && DisplayManager.Instance.Detecting) yield return new WaitForSecondsRealtime(0.5f);
+            if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
+            while (afterDetect && DisplayManager.Instance != null && DisplayManager.Instance.Detecting) yield return new WaitForSecondsRealtime(0.5f);
             Camera main = Camera.main;
             if (main == null) { running = false; yield break; }
             float start = Time.realtimeSinceStartup;

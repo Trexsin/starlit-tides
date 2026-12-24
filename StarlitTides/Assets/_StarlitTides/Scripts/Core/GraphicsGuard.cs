@@ -33,7 +33,7 @@ namespace StarlitTides
         static readonly string[] GraphicsKeys =
         {
             "ST_Quality", "ST_AntiAliasing", "ST_Shadows", "ST_Reflections", "ST_ColorDepth",
-            "ST_DisplayWidth", "ST_RenderPercentIndex", "ST_FrameRate", "ST_AdaptiveResolution", "ST_DynamicStep",
+            "ST_DisplayWidth", "ST_RenderPercentIndex", "ST_FrameRate", "ST_AdaptiveResolution", "ST_DynamicStep", "ST_DynamicRoom",
         };
 
         static readonly string[] UnityScreenKeys =

@@ -1,6 +1,6 @@
 // TimeEffects: one place that decides the game speed during short time effects.
 //
-// Hit-stop, near-miss slow motion and the ease back in after a level-up each ask
+// Hit-stop, near-miss slow motion, the ease back in after a level-up and the boss films each ask
 // for a time scale on their own channel. The slowest request wins, and when every
 // effect has let go the game runs at full speed again. Effects can overlap without
 // one of them putting back a stale speed after another has finished.
@@ -12,11 +12,11 @@ using UnityEngine;
 
 namespace StarlitTides
 {
-    public enum TimeEffect { HitStop, NearMiss, LevelEase }
+    public enum TimeEffect { HitStop, NearMiss, LevelEase, Cinematic }
 
     public static class TimeEffects
     {
-        const int Count = 3;
+        const int Count = 4;
         static readonly float[] scales = new float[Count];
         static readonly bool[] active = new bool[Count];
 

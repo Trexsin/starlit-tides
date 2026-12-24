@@ -39,7 +39,7 @@ Abilities come in two kinds, and every ability card says which it is.
 - **Active** abilities wait for their key: Q, E, F, C, V (or 1-5), the gamepad's X, B, RB, LB, RT, or on a phone a button with the card's picture. Each held one keeps its key; a new one takes the first free key, or the key of the active ability it replaces. The key cap on the ability bar turns gold when casting now would catch a hunter. A press up to 0.35 s before it has recharged still counts; an earlier one only shakes the slot.
 - **Passive** abilities work by themselves. Those that fire wait until they're ready *and* a creature that still has an attack to make is in reach; one that is only passing doesn't set them off. On the bar they sit after the active ones, smaller and without a key.
 
-They all work with light: a **stunned** creature stops its attack (even mid-strike), dims and drifts, and the first time drops 1-4 orbs worth half an orb each. A stun costs it one attempt. If it has any left it regroups and hunts again, and for 4 s it can't be stunned a second time. So light buys time, but dodging is what ends a hunt. Bosses can't be stunned (the Kraken's eye is the one exception).
+They all work with light: a **stunned** creature stops its attack (even mid-strike), dims and drifts, and the first time drops 1-4 orbs worth half an orb each. A stun costs it one attempt. If it has any left it regroups and hunts again, and for 4 s it can't be stunned a second time. So light buys time, but dodging is what ends a hunt (Whale Song is the exception: it ends hunts outright). Bosses can't be stunned (the Kraken's eye is the one exception).
 
 There are 12 abilities, each with 5 ranks. Rarity goes by how much an ability does and how much of the time it is any use. In bot runs an active one pressed carelessly catches about a third of what a well-timed one does, so for its rarity it does more or recharges sooner than a passive one.
 
@@ -56,7 +56,7 @@ There are 12 abilities, each with 5 ranks. Rarity goes by how much an ability do
 | Breakwater | passive | Rare | the next loose rock, log or wreck to hit the boat bursts into orbs and costs no light; islands, gates, arches, moving traps and Kraken arms stand | 2 → 4 orbs, every 30 → 18 s |
 | Glow Trail | passive | Legendary | a dash with a hunter within 26 m leaves a wall of glowing plankton that keeps level with the boat; creatures that swim into it are stunned | lasts 6 → 8 s, 2.8 → 3.6 m, stun 1.5 → 2.1 s, every 16 → 10 s |
 | Bubble Shield | passive | Legendary | a bubble around the boat blocks the next hit that would cost light, then grows back | regrows in 40 → 24 s |
-| Whale Song | active | Legendary | a whale surfaces and sings, stunning every creature around and, for a few seconds after, any that come near | 18 → 24 m, stun 2 → 2.8 s, song lasts 3 → 5 s, every 30 → 24 s |
+| Whale Song | active | Legendary | a whale swims beside the boat and takes every hit, from rocks and bosses too; its song sends every creature within 22 m away for good, however many attacks it had left | stays 4 → 6 s, every 36 → 28 s |
 
 ### Evolutions
 
@@ -75,7 +75,7 @@ An ability at rank 5, while you hold its partner blessing, can evolve. The evolu
 | Icebreaker | Breakwater + Thick Paper | twice as often, the chunks stun creatures within 7 m, and a dash into a rock always smashes it |
 | Full Moon | Moonbeam + Bright Wake | two 30% wider beams sweep in from both sides, cross, and sweep back |
 | Comet Tail | Glow Trail + Tidewalker | the boat always leaves plankton behind it; dash trails are 20% wider and last 9 s |
-| Sky Whale | Whale Song + Echo Lantern | 25% more often, and for 15 s after the song a star falls on each of the next five attackers |
+| Sky Whale | Whale Song + Echo Lantern | recharges in 21 s, and for 15 s after the whale leaves a star falls on each of the next five attackers |
 
 The cards you hold also tint the boat's lantern (its light and the glow through the paper) toward their colours, weighted by rank, so a build shows on the boat.
 
@@ -223,6 +223,20 @@ When the boat reaches the end of a zone with a boss, the zone holds (`VoyageDire
 When the meter is full the boss leaves, the light refills, you score 1500 points (+25% per zone crossed, doubled for a flawless fight), earn a pearl (two if flawless) and half a level of XP, and the next zone begins.
 
 Bosses are immune to stuns: abilities pass them by, and only dodging counts. Apart from Old Bull they also send ring strikes at the boat between their own attacks, every 4.5 s down to 2 s as the voyage heats up. Those wait while one of the boss's big attacks is under way, so there is one danger to read at a time. A single hit never costs more than about 40% of the light from Old Bull, 49% from the others and 55% from the Kraken.
+
+Every boss arrives in a short film of its own (`BossCinematic`, `BossEntrances.cs`): about five seconds, skipped with dash, Enter or a tap. Each boss has three, and each can be filmed from the left or the right. A boss shows all three, in a random order remembered between runs, before one comes back, and never the same one twice in a row.
+
+| Boss | Films |
+|---|---|
+| Old Bull | He leaps across the bow in slow motion. His crown breaks the surface first and the camera circles him. The camera runs along his pod to its leader. |
+| The Jelly Queen | From straight above, winding out until the boat is in view. Her bell rises in front of a lens on the water. Over her shoulder, her court lighting up round her. |
+| The Manta Matriarch | Her shadow passes under the boat. She leaps over the camera. One wing stands out of the sea like a sail, then she rolls through the air. |
+| Frostfin | Her fin comes straight at the lens and she passes beneath the boat. She stands up in front of the bow. Her tail rises, hangs and comes down. |
+| The Storm Singer | A breach lit by lightning. Her calves blow, then the sea ahead turns out to be her. Her flukes lift past the boat and slide under. |
+| The Star Whale | She carries the camera up into the aurora. Along the whole of her side, then far out. Her family among hanging stars, from high up. |
+| The Kraken | One closed eye, and it opens. Its arms rise round the boat. Over its head at the little boat. |
+
+During a film the boat can't steer or be hit (nor for 1.4 s after), the light doesn't drain, the combo waits, nothing spawns, and any creatures and rocks still about are cleared. Orbs, buoys and beacons are only hidden until the sailing view is back. The films never draw from `GameRandom`, so a daily run's sea stays the same.
 
 | Zone | Boss | Phases (calm share) |
 |---|---|---|

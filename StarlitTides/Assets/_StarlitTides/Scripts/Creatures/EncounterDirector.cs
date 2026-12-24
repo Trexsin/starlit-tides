@@ -139,6 +139,14 @@ namespace StarlitTides
             if (state != GameState.Playing && state != GameState.Paused && state != GameState.LevelUp) StopEncounter();
         }
 
+        /// <summary>A boss is arriving: whatever creatures were still to come are called off.</summary>
+        public void GiveWay()
+        {
+            if (running == null) return;
+            StopEncounter();
+            timer = firstEncounterDelay;
+        }
+
         void StopEncounter()
         {
             if (running != null) StopCoroutine(running);

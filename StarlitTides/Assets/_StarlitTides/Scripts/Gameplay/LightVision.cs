@@ -49,6 +49,7 @@ namespace StarlitTides
             VoyageDirector voyage = VoyageDirector.Instance;
             if (voyage != null) darkness = Mathf.Max(darkness, voyage.Dark01 * risingDarkWeight);
             darkness = Mathf.Max(darkness, Mathf.Max(EventDarkness, InkCloud.Darkness));
+            if (BossCinematic.Playing) darkness *= 0.3f;   // a boss's entrance can be seen even with the light nearly gone
             float target = darkness * maxWeight;
             currentWeight = Mathf.MoveTowards(currentWeight, target, Time.unscaledDeltaTime * 1.5f);
             darknessVolume.weight = currentWeight;

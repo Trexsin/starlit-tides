@@ -34,6 +34,32 @@ ditto -c -k --norsrc --noextattr --keepParent StarlitTides/Builds/macOS/StarlitT
 
 Builds are published as GitHub Releases rather than committed.
 
+## Releasing an update
+
+```bash
+tools/release.sh 0.3.0 "What is new, in a line or two"
+```
+
+This builds the Mac, Windows and Android versions from the project folder as it is, signs them and publishes a GitHub release. Close Unity first. Add `--dry-run` to do everything except publishing; the files land in `StarlitTides/Builds/Release/`.
+
+Installed games find the new version the next time they are opened (or within an hour), and download it by themselves:
+
+| System | How it gets installed |
+|---|---|
+| macOS | When the game is closed, or at once with the plate on the main menu. The app has to be in Applications or another folder it can change, not run straight from Downloads. |
+| Windows | The same. The game's folder has to be writable, so not `Program Files`. |
+| Android | Tap the plate. The first time, Android asks to allow installs from the game. On mobile data the game asks before downloading. |
+| iOS | Not possible from inside an app: use TestFlight or the App Store, which update by themselves. |
+
+Versions without the updater (0.2.0 and older) have to be replaced by hand once.
+
+Two files on the release computer decide who can update the game. Back both up, and never commit them: without them installed games refuse every later version.
+
+- `~/.starlit-tides/update_key.pem` signs `latest.json`. Its public half is in `Updater.cs`.
+- `~/.android/debug.keystore` signs the Android app.
+
+To try the updater without publishing, build with `-diagnostics` and start the game with `-starlitUpdate file:///path/to/latest.json`, a note signed with the same key.
+
 ## Phones
 
 The phone builds are the same game in landscape, with touch controls (`TouchControls`) and their own graphics choices (`PhoneProfile`, see [rendering.md](rendering.md#performance)). No phone build has been released yet, and the Android one has not been tried on a real device.
@@ -55,6 +81,21 @@ To run it in the iOS Simulator on an Apple silicon Mac, pass `-iosSimulator` ins
 ```bash
 /Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity -batchmode -quit -projectPath StarlitTides -buildTarget iOS -executeMethod StarlitTides.EditorTools.GameBuilder.BuildIOS -iosSimulator
 ```
+
+### Recording the GPU code
+
+Phones prepare the game's GPU code behind the loading screen at first launch (`LoadingScreen`), from the recordings in `Assets/_StarlitTides/Resources/GpuCode`. Record them again after changing shaders, materials, quality settings or render passes. An old recording breaks nothing, but the setups it misses are made when they are first drawn, which can pause the game for a moment.
+
+1. Make a simulator build with `-iosSimulator -diagnostics` and install it in the iOS Simulator. Use a test install: the recorder changes the saved quality. (Recording on a real iPhone gave an empty file; recordings from the simulator work on the iPhone.)
+2. Start it once for each preset (`High`, `Medium`, `Low`) with the environment variable `STARLIT_RECORD_GPU`. It goes through the menus, every zone, sea event and boss by itself, saves a file and quits after about 2.5 minutes.
+
+   ```bash
+   SIMCTL_CHILD_STARLIT_RECORD_GPU=High xcrun simctl launch booted APP_ID
+   ```
+
+3. Copy `iOS_High.graphicsstate` and the others from the app's Documents folder into `Resources/GpuCode`, replacing the old ones.
+
+Android recordings would be named `Android_High.graphicsstate` and so on; none has been made or tried yet.
 
 ## Diagnostics in builds
 

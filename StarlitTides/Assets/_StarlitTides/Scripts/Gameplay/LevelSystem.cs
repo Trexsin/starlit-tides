@@ -142,7 +142,7 @@ namespace StarlitTides
             // Hold the freeze: short hit-stops and slow motions restore the time scale when they end.
             if (game.State == GameState.LevelUp) { Time.timeScale = 0f; return; }
 
-            if (Pending > 0 && beat == null && game.State == GameState.Playing && !PhotoMode.IsActive
+            if (Pending > 0 && beat == null && game.State == GameState.Playing && !PhotoMode.IsActive && !BossCinematic.Playing
                 && game.lightMeter != null && !game.lightMeter.IsEmpty && CardPickView.Instance != null)
                 beat = StartCoroutine(LevelBeat());
         }
