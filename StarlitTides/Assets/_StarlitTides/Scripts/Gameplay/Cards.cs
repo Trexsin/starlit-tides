@@ -197,7 +197,7 @@ namespace StarlitTides
             new Card
             {
                 id = "whale_song", name = "Whale Song", kind = CardKind.Ability, rarity = Rarity.Legendary, active = true, maxRank = 5, glyph = "WS", color = C(0.55f, 0.8f, 1f),
-                describe = r => "A spirit whale breaches beside you and stuns every creature within " + At(r, 18f, 19.5f, 21f, 22.5f, 24f) + " m for " + Sec(At(r, 2f, 2.2f, 2.4f, 2.6f, 2.8f)) + ", and any that come near in the next " + Sec(At(r, 3f, 3.5f, 4f, 4.5f, 5f)) + ". Every " + Sec(At(r, 30f, 28.5f, 27f, 25.5f, 24f)) + ".",
+                describe = r => "A spirit whale swims beside you for " + Sec(At(r, 4f, 4.5f, 5f, 5.5f, 6f)) + " and takes every hit. Its song sends all creatures within 22 m away for good. Every " + Sec(At(r, 36f, 34f, 32f, 30f, 28f)) + ".",
                 apply = r => { },
             },
 
@@ -395,7 +395,7 @@ namespace StarlitTides
             {
                 id = "sky_whale", name = "Sky Whale", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "SW", color = C(0.65f, 0.85f, 1f),
                 requiresAbility = "whale_song", requiresBlessing = "echo_lantern",
-                describe = r => "Whale Song comes 25% more often, and the whale swims up into the sky and drops a star on each of the next five attackers.",
+                describe = r => "Whale Song recharges in 21 s. When the whale leaves, it swims up into the sky and drops a star on each of the next five attackers.",
                 apply = r => { },
             },
         };

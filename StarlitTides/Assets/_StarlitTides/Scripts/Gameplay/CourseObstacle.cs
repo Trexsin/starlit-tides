@@ -120,7 +120,17 @@ namespace StarlitTides
             SetColliders(true, false);
             if (beam != null) beam.localScale = Vector3.one;
             if (beamCollider != null) beamCollider.enabled = true;
+            OrbPlacement.MakeRoom(this);
         }
+
+        // (Its facing and motion come after the base class's part of the spawn.)
+        protected override bool PlacedOnSpawn { get { return false; } }
+
+        /// <summary>Slide: how far from where it is now it will be at 'phase' (0..1) of its swing.</summary>
+        public float SlideOffset(float phase) { return a * Mathf.Sin(phase * Mathf.PI * 2f) - lastSlide; }
+
+        /// <summary>Slide: how far from where it is now it will be in this many seconds.</summary>
+        public float SlideIn(float seconds) { return SlideOffset((Time.time + seconds) / Mathf.Max(0.5f, b) + c); }
 
         /// <summary>Sets what the piece does. Slide: a = amplitude (m), b = period (s), c = phase (0..1).
         /// Spin: a = degrees per second. Topple: a = seconds before the boat arrives that it falls,
@@ -144,6 +154,7 @@ namespace StarlitTides
                     Armed = false;
                     break;
             }
+            OrbPlacement.MakeRoom(this);   // a moving piece covers more (or less) water than a still one
         }
 
         float RiseDepth { get { return 7.5f; } }

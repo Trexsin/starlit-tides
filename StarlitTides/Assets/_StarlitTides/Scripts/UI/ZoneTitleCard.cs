@@ -1,18 +1,20 @@
 // ZoneTitleCard: announces each new zone with its wordmark standing on the far horizon.
 //
 //         sky          L A N T E R N           moon
-//                       ^^^/\B A Y/\^^^        <- first mountain ridge in front of its foot
+//                          B A Y
+//                      ^^^/\/\/\/\^^^        <- the hill tops, just under its foot
 //     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~    sea line: nothing is drawn below it
 //
 // The wordmark (Resources/Wordmarks/<zone id>.png, painted by
 // tools/wordmarks/generate_wordmarks.py: lantern, coral, sun, orca, lightning,
 // aurora built into the letters) goes on a quad far out on the horizon, facing the
-// camera and about three quarters of the screen wide. It stands down among the hills:
+// camera, as large as the sky above the hills allows (CameraAspectFit tilts the view up
+// and widens it meanwhile, so the whole name fits). It stands right on top of the hills:
 // Place reads the meshes of the hills in front of it (the far islands, and in the bay
 // the coast's mountain ridges), finds how high their tops reach across the title's span
 // as seen from the sailing camera, and sets the bottom of the lettering (LetterBottom;
-// the generator lines every wordmark up to it) a little below them, so the hill tops
-// cover the foot of the letters. It is depth-tested, so those hills, sea stacks and the
+// the generator lines every wordmark up to it) just above them, so the whole name
+// can be read. It is depth-tested, so those hills, sea stacks and the
 // lighthouse cliff stay in front, and it takes some of the scene fog
 // (StarlitHorizonTitle shader).
 // Only the zone's name is shown: no zone number, no subtitle.
@@ -25,7 +27,12 @@
 // The clock holds while paused or picking a card. A zone without a wordmark
 // falls back to HudView's banner (CanShow). ComboHud steps aside while this
 // shows (Alpha), since both sit in the upper middle of the screen.
+//
+// What a title needs is made ready ahead of time (GetReady): the hills' outlines on the menu, the next
+// zone's wordmark and Kraken Hollow's arm while the zone before is still on. Anything not ready in time
+// is simply made on the spot.
 
+using System.Collections;
 using UnityEngine;
 
 namespace StarlitTides
@@ -35,15 +42,15 @@ namespace StarlitTides
         public static ZoneTitleCard Instance { get; private set; }
         /// <summary>How visible the title is right now (0..1).</summary>
         public static float Alpha { get { return Instance != null ? Instance.shown : 0f; } }
-        /// <summary>From the title's start until it breaks up: a wide screen's camera opens up for it (CameraAspectFit).</summary>
+        /// <summary>From the title's start until it breaks up: the camera opens up for it (CameraAspectFit).</summary>
         public static bool WantsRoom { get { return Instance != null && Instance.quad != null && Instance.clock < OutroStart + 0.8f; } }
 
         [Tooltip("Metres out to the title: behind the bay's mountain ridges (640, 900 m) and the near horizon islands (640-780 m), in front of the far island (1150 m).")]
         public float distance = 1100f;
-        [Tooltip("Width as a share of the screen width (at the widest sailing lens). Kept so the lettering fits in the sky above the horizon, which the raised chase camera puts about a quarter down the screen.")]
+        [Tooltip("Largest width, as a share of the screen width (at the widest sailing lens). The sky above the hills usually makes it smaller.")]
         public float screenWidth = 0.6f;
-        [Tooltip("How much of the lettering's foot hides behind the mountain tops, as a share of the title's height.")]
-        public float tuck = 0.012f;
+        [Tooltip("How far the lettering stands clear above the mountain tops, as a share of the title's height.")]
+        public float clearance = 0.02f;
         [Tooltip("Only if the ridge can't be read: how far the quad's bottom sits below the sea line, as a share of its height.")]
         public float sink = -0.05f;
         [Range(0f, 1f)] public float fogAmount = 0.15f;
@@ -72,6 +79,7 @@ namespace StarlitTides
         TentacleRig arm;
         float armScale, armX;
         const float ArmLength = 40f;
+        const string ArmZone = "Kraken Hollow";
         float sailingSince = -1f;
 
         static readonly int TintId = Shader.PropertyToID("_Tint");
@@ -90,12 +98,32 @@ namespace StarlitTides
             if (material != null) Destroy(material);
             if (armMount != null) Destroy(armMount.gameObject);
         }
+        IEnumerator Start()
+        {
+            EnsureQuad();
+            StartCoroutine(GetReady(VoyageDirector.Instance != null ? VoyageDirector.Instance.Current : null));
+            for (int i = 0; i < Hills.Length; i++) { yield return null; OutlineOf(i); }
+        }
+
         void OnEnable() { VoyageDirector.OnZoneStarted += HandleZone; }
         void OnDisable() { VoyageDirector.OnZoneStarted -= HandleZone; }
 
+        static string WordmarkPath(VoyageDirector.Zone zone) { return "Wordmarks/" + zone.name.ToLowerInvariant().Replace(' ', '_'); }
+
         static Texture2D Wordmark(VoyageDirector.Zone zone)
         {
-            return zone == null ? null : Resources.Load<Texture2D>("Wordmarks/" + zone.name.ToLowerInvariant().Replace(' ', '_'));
+            return zone == null ? null : Resources.Load<Texture2D>(WordmarkPath(zone));
+        }
+
+        Texture2D next;             // the coming zone's wordmark, held so it stays loaded
+
+        IEnumerator GetReady(VoyageDirector.Zone zone)
+        {
+            if (zone == null) yield break;
+            ResourceRequest load = Resources.LoadAsync<Texture2D>(WordmarkPath(zone));
+            yield return load;
+            next = load.asset as Texture2D;
+            if (zone.name == ArmZone) { yield return null; EnsureArm(); }
         }
 
         /// <summary>True when this zone has a wordmark to put on the horizon.</summary>
@@ -109,8 +137,9 @@ namespace StarlitTides
             Texture2D art = Wordmark(zone);
             if (art == null || !EnsureQuad()) return;
             pending = art;
-            pendingArm = zone.name == "Kraken Hollow";
+            pendingArm = zone.name == ArmZone;
             clock = Duration;
+            if (VoyageDirector.Instance != null) StartCoroutine(GetReady(VoyageDirector.Instance.Upcoming));
         }
 
         void Show(Texture2D art)
@@ -126,20 +155,24 @@ namespace StarlitTides
 
         // One giant arm, as tall as the title, standing off its right-hand side a little behind it. Its base
         // stays deep under the sea, so only a whole arm ever rises out of the water.
+        void EnsureArm()
+        {
+            if (armMount != null) return;
+            armMount = new GameObject("Title Arm").transform;
+            var shape = new TentacleRig.Shape
+            {
+                length = ArmLength, baseRadius = 2.2f, tipRadius = 0.2f, taper = 0.8f, joints = 40, sides = 12,
+                suckerSize = 0.45f, suckerSpacing = 2.6f, suckerTo = 0.86f, webWidth = 0f, seed = 919,
+            };
+            arm = TentacleRig.Create(armMount, shape, OctopusKit.MaterialFor(OctopusKit.Kraken), "Title Arm");
+            if (arm.Renderer != null) arm.Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ShowArm(false);
+        }
+
         bool PlaceArm()
         {
-            if (armMount == null)
-            {
-                armMount = new GameObject("Title Arm").transform;
-                var shape = new TentacleRig.Shape
-                {
-                    length = ArmLength, baseRadius = 2.2f, tipRadius = 0.2f, taper = 0.8f, joints = 40, sides = 12,
-                    suckerSize = 0.45f, suckerSpacing = 2.6f, suckerTo = 0.86f, webWidth = 0f, seed = 919,
-                };
-                arm = TentacleRig.Create(armMount, shape, OctopusKit.MaterialFor(OctopusKit.Kraken), "Title Arm");
-                if (arm == null) return false;
-                if (arm.Renderer != null) arm.Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
+            EnsureArm();
+            if (arm == null) return false;
             float width = quad.localScale.x;
             armScale = height * 1.25f / (ArmLength * 0.7f);
             armX = basePos.x + width * 0.36f;
@@ -216,10 +249,10 @@ namespace StarlitTides
 
             Vector3 ground = new Vector3(camPos.x, SeaLevel, camPos.z) + forward * distance;
 
-            // A phone's screen is wide and low: sized by the width, the lettering would run off the
-            // top. There the sky sets the size (CameraAspectFit opens the view up meanwhile).
-            CameraAspectFit view = CameraAspectFit.OpensForTitle(aspect) ? FindAnyObjectByType<CameraAspectFit>() : null;
-            float letters = LetterBottom - LetterTop(art.name) - tuck;      // the lettering above the hills, as a share of the height
+            // Sized by the width alone, the lettering would run off the top of the screen: the sky
+            // sets the size (CameraAspectFit opens the view up meanwhile).
+            CameraAspectFit view = FindAnyObjectByType<CameraAspectFit>();
+            float letters = LetterBottom - LetterTop(art.name) + clearance;      // the lettering above the hills, as a share of the height
             float skyTop = view != null ? view.TitleTopSlope(aspect, 0.09f) : 0f;
             if (view != null)
             {
@@ -235,7 +268,7 @@ namespace StarlitTides
             }
             float centreY = float.IsNaN(ridge)
                 ? SeaLevel + height * (0.5f - sink)
-                : camPos.y + ridge * distance - tuck * height + height * (LetterBottom - 0.5f);
+                : camPos.y + ridge * distance + clearance * height + height * (LetterBottom - 0.5f);
             basePos = new Vector3(ground.x, centreY, ground.z);
             quad.rotation = Quaternion.LookRotation(forward, Vector3.up);
             quad.localScale = new Vector3(width, height, 1f);
@@ -267,7 +300,7 @@ namespace StarlitTides
 
         // How high the hills in front of the title reach, as a slope (rise over distance) seen
         // from the eye point. Taken under the middle of the title, where the small second word
-        // sits, so the hills only cover its feet; the tall first word stands above them.
+        // sits, so no hill covers it; the tall first word stands above them.
         // NaN when there are no hills in front.
         float SkylineSlope(Vector3 eye, float halfWidth)
         {
@@ -275,8 +308,8 @@ namespace StarlitTides
             for (int i = 0; i < Bins; i++) top[i] = float.NegativeInfinity;
             VoyageDirector voyage = VoyageDirector.Instance;
             bool inBay = voyage == null || voyage.ZoneIndex == 0;
-            foreach (Hill h in Hills)
-                if (inBay || !h.bay) AddSkyline(h, eye, halfWidth, top);
+            for (int i = 0; i < Hills.Length; i++)
+                if (inBay || !Hills[i].bay) AddSkyline(i, eye, halfWidth, top);
 
             var middle = new System.Collections.Generic.List<float>();
             var all = new System.Collections.Generic.List<float>();
@@ -288,15 +321,17 @@ namespace StarlitTides
             }
             var use = middle.Count >= 2 ? middle : all;
             if (use.Count == 0) return float.NaN;
-            use.Sort();
-            return use[Mathf.Clamp(Mathf.RoundToInt((use.Count - 1) * 0.85f), 0, use.Count - 1)];
+            return Mathf.Max(use.ToArray());
         }
 
-        // Adds one hill's outline to the skyline bins.
-        void AddSkyline(Hill h, Vector3 eye, float halfWidth, float[] top)
+        // Each hill's shape and place in the scene. The shape takes a few milliseconds to make, so it is kept.
+        readonly Vector3[][] outlines = new Vector3[Hills.Length][];
+        readonly Transform[] hills = new Transform[Hills.Length];
+
+        Vector3[] OutlineOf(int index)
         {
-            GameObject go = GameObject.Find(h.name);
-            if (go == null) return;
+            if (outlines[index] != null) return outlines[index];
+            Hill h = Hills[index];
             float w = h.xMax - h.xMin;
             System.Func<float, float> envelope = h.bay
                 ? (System.Func<float, float>)RidgeEnvelope
@@ -304,8 +339,20 @@ namespace StarlitTides
             Mesh mesh = ProcMesh.MountainRidge(h.seed, h.xMin, h.xMax, h.peak, h.depth, h.points, envelope);
             Vector3[] verts = mesh.vertices;
             Destroy(mesh);
+            return outlines[index] = verts;
+        }
 
-            Matrix4x4 toWorld = go.transform.localToWorldMatrix;
+        // Adds one hill's outline to the skyline bins.
+        void AddSkyline(int index, Vector3 eye, float halfWidth, float[] top)
+        {
+            if (hills[index] == null || !hills[index].gameObject.activeInHierarchy)
+            {
+                GameObject go = GameObject.Find(Hills[index].name);
+                if (go == null) return;
+                hills[index] = go.transform;
+            }
+            Vector3[] verts = OutlineOf(index);
+            Matrix4x4 toWorld = hills[index].localToWorldMatrix;
             for (int i = 0; i < verts.Length; i++)
             {
                 Vector3 p = toWorld.MultiplyPoint3x4(verts[i]);

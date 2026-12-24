@@ -12,7 +12,14 @@
 // darkens it into night as the run goes on) and wakes up the plankton
 // (OceanController.nightGlow 0 -> 1).
 // Press Space, Enter or Esc to skip. When it ends, the run starts.
+//
+// The handover: the Timeline only borrows the camera, so the moment it stops the picture would jump
+// to whatever camera has the highest priority. The last shot is given that priority while the intro
+// plays, and gives it up when the run starts: the camera glides from it to the sailing view.
+// A skip can come in any shot, so it goes through a blink of black.
 
+using System.Collections;
+using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.Playables;
 
@@ -27,6 +34,11 @@ namespace StarlitTides
         public bool playOnStart = true;
 
         public bool IsPlaying { get; private set; }
+
+        const float Glide = 1.7f, SkipOut = 0.18f, SkipIn = 0.45f;
+        const int LastShotPriority = 30;   // over the sailing camera (10), under a boss film (40)
+        CinemachineCamera lastShot;
+        bool skipping;
 
         void Awake()
         {
@@ -63,6 +75,9 @@ namespace StarlitTides
 
             if (GameManager.Instance != null) GameManager.Instance.SetState(GameState.Intro);
             IsPlaying = true;
+            skipping = false;
+            if (lastShot == null) lastShot = FindLastShot();
+            if (lastShot != null) lastShot.Priority.Value = LastShotPriority;
             director.time = 0;
             director.Play();
         }
@@ -70,7 +85,45 @@ namespace StarlitTides
         void Update()
         {
             if (!IsPlaying) return;
-            if (StarlitInput.Instance != null && StarlitInput.Instance.SkipPressed) director.Stop();
+            if (!skipping && StarlitInput.Instance != null && StarlitInput.Instance.SkipPressed) StartCoroutine(Skip());
+        }
+
+        IEnumerator Skip()
+        {
+            skipping = true;
+            ScreenFader fader = FindAnyObjectByType<ScreenFader>();
+            if (fader != null) yield return fader.FadeOut(SkipOut);
+            // Behind the black: straight to the sailing view.
+            if (lastShot != null) lastShot.Priority.Value = 0;
+            yield return null;   // (Cinemachine only notices a new priority on the next frame)
+            CinemachineBrain brain = Camera.main != null ? Camera.main.GetComponent<CinemachineBrain>() : null;
+            if (IsPlaying) director.Stop();
+            if (brain != null) brain.ResetState();   // no blend from the shot it left
+            yield return null;
+            yield return null;
+            if (fader != null) yield return fader.FadeIn(SkipIn);
+            skipping = false;
+        }
+
+        // The brain's usual blend is slower: the boat already answers the helm, so the view has to be there soon.
+        IEnumerator GlideToBoat()
+        {
+            CinemachineBrain brain = Camera.main != null ? Camera.main.GetComponent<CinemachineBrain>() : null;
+            if (brain == null) yield break;
+            CinemachineBlendDefinition usual = brain.DefaultBlend;
+            brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, Glide);
+            yield return null;   // (the blend starts, with this length, when the brain next looks)
+            yield return null;
+            brain.DefaultBlend = usual;
+        }
+
+        // The shot that starts last on the Timeline (its camera drifts from that time).
+        CinemachineCamera FindLastShot()
+        {
+            CameraDrift last = null;
+            foreach (CameraDrift drift in GetComponentsInChildren<CameraDrift>(true))
+                if (last == null || drift.startTime > last.startTime) last = drift;
+            return last != null ? last.GetComponent<CinemachineCamera>() : null;
         }
 
         // Called by the director when the Timeline finishes or is skipped.
@@ -83,6 +136,11 @@ namespace StarlitTides
         void StartGame()
         {
             IsPlaying = false;
+            if (lastShot != null)
+            {
+                lastShot.Priority.Value = 0;
+                StartCoroutine(GlideToBoat());
+            }
             if (GameManager.Instance != null) GameManager.Instance.StartRun();
         }
     }

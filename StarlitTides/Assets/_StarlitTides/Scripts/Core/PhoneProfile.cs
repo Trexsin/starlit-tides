@@ -6,7 +6,8 @@
 //   - the first launch measures the phone and picks the quality and 3D resolution
 //     (DisplayManager.PhoneDetectRoutine), preferring the higher quality preset over a
 //     sharper picture; the phone's TIER (below) is only where that search starts
-//   - the dynamic resolution keeps 60 fps in heavy moments by drawing fewer pixels
+//   - the dynamic resolution keeps 60 fps in heavy moments by drawing fewer pixels, and keeps
+//     the phone from getting so hot that it cuts the frame rate itself (PhoneHeat)
 //   - HIGH quality is never trimmed: every option at its most, as on a desktop (100% 3D
 //     resolution, MSAA 4x, Ultra shadows and reflections, full bloom, FSR when the dynamic
 //     resolution is at work). Only that resolution gives way, never the effects.

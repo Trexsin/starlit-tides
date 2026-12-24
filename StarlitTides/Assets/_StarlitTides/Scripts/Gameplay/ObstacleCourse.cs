@@ -100,6 +100,9 @@ namespace StarlitTides
         // The ways through each band (its channels, side openings and cracks): nothing that isn't part of the
         // formation may spawn in one (loose pieces, the classic filler, sea-event floes). Same layout as a Block.
         readonly List<Block> openings = new List<Block>();
+        // Water kept for something the player is asked to sail to (a gate, a lantern, a beacon): no obstacle may
+        // spawn there. Unlike the openings these outlive a dropped formation.
+        readonly List<Block> reserved = new List<Block>();
         readonly List<Spot> plan = new List<Spot>();
         float cursor, planUntil, planBase;
         bool planSet;
@@ -190,7 +193,7 @@ namespace StarlitTides
 
         void ResetCourse()
         {
-            queue.Clear(); blocks.Clear(); openings.Clear();
+            queue.Clear(); blocks.Clear(); openings.Clear(); reserved.Clear();
             cursor = 0f; planUntil = R(35f, 60f);   // the run opens with the classic scattered rocks
             fillerOffFrom = fillerOffUntil = -1f;
             classicPieces = formationPieces = 0;
@@ -219,6 +222,8 @@ namespace StarlitTides
                 if (blocks[i].cz < cursor - SpawnZ - 40f) blocks.RemoveAt(i);
             for (int i = openings.Count - 1; i >= 0; i--)
                 if (openings[i].cz < cursor - SpawnZ - 40f) openings.RemoveAt(i);
+            for (int i = reserved.Count - 1; i >= 0; i--)
+                if (reserved[i].cz < cursor - SpawnZ - 40f) reserved.RemoveAt(i);
 
             bool calm = difficulty != null && difficulty.Calm;
             UpdateSetPiece(voyage, calm);
@@ -284,6 +289,27 @@ namespace StarlitTides
                 if (openings[i].cz > cursor) openings.RemoveAt(i);
         }
 
+        /// <summary>Keeps a stretch of water (2 x halfX by 2 x halfZ round p) free: no rock, log or loose piece spawns
+        /// in it, and the next formation starts beyond it. Ask before p comes into the spawn row (about 20 m past
+        /// SpawnZ): what is already out stays.</summary>
+        public void Reserve(Vector3 p, float halfX, float halfZ)
+        {
+            float cz = Cz(p.z);
+            reserved.Add(new Block { cz = cz, x0 = p.x - halfX, x1 = p.x + halfX, halfZ = halfZ });
+            planUntil = Mathf.Max(planUntil, cz + halfZ + 6f);
+        }
+
+        /// <summary>True if this row of the sea crosses a reserved stretch, wherever it lies across the lane.</summary>
+        public bool InReservedRow(float z, float radius)
+        {
+            float cz = Cz(z);
+            foreach (Block b in reserved) if (Mathf.Abs(b.cz - cz) < b.halfZ + radius) return true;
+            return false;
+        }
+
+        /// <summary>A sea event or gate run begins: the rest of a formation still on its way is called off.</summary>
+        public void StandDown() { if (setState != SetState.Running) DropPending(); }
+
         // ------------------------------------------------------------------ planning
 
         /// <summary>A sea event, a focused activity or a boss is on: only the classic rocks then.</summary>
@@ -292,7 +318,7 @@ namespace StarlitTides
             get
             {
                 return (SeaEventDirector.Instance != null && SeaEventDirector.Instance.Busy)
-                    || (ActivityDirector.Instance != null && ActivityDirector.Instance.HoldsEncounters)
+                    || (ActivityDirector.Instance != null && (ActivityDirector.Instance.HoldsEncounters || ActivityDirector.Instance.NeedsOpenSea))
                     || (BossDirector.Instance != null && BossDirector.Instance.Busy);
             }
         }
@@ -473,12 +499,14 @@ namespace StarlitTides
             openings.Add(new Block { cz = planBase + z, x0 = x0, x1 = x1, halfZ = halfZ });
         }
 
-        /// <summary>True if something 'radius' across at p would stand in one of a band's openings (or just in front
-        /// of or behind one): only the formation's own pieces may be there.</summary>
+        /// <summary>True if something 'radius' across at p would stand in reserved water, or in one of a band's openings
+        /// (or just in front of or behind one): only the formation's own pieces may be there.</summary>
         public bool InOpening(Vector3 p, float radius)
         {
             float cz = Cz(p.z);
             foreach (Block b in openings)
+                if (Mathf.Abs(b.cz - cz) < b.halfZ + radius && p.x + radius > b.x0 && p.x - radius < b.x1) return true;
+            foreach (Block b in reserved)
                 if (Mathf.Abs(b.cz - cz) < b.halfZ + radius && p.x + radius > b.x0 && p.x - radius < b.x1) return true;
             return false;
         }
@@ -1016,12 +1044,8 @@ namespace StarlitTides
             setState = SetState.None;
             if (current == null) return;
             if (OnSetPieceFinished != null) OnSetPieceFinished(setHits == 0);
-            if (setHits == 0)
-            {
-                ActivityDirector.BonusXp(0.2f);
-                SeaEventDirector.Reward(0.1f, 1200f, "<color=#FFD27A>" + current.title.ToUpper() + " CLEARED</color>  +10% light, bonus XP");
-            }
-            else SeaEventDirector.Reward(0f, Mathf.Max(0f, 600f - setHits * 200f), current.title + " passed  (" + setHits + (setHits == 1 ? " hit)" : " hits)"));
+            SeaEventDirector.Pay(SeaEventDirector.HitShare(setHits), 0.15f, 1500f, SeaEventDirector.EventXp,
+                setHits == 0 ? "<color=#FFD27A>" + current.title.ToUpper() + " CLEARED</color>" : current.title + " passed");
             current = null;
         }
 

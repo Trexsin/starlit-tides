@@ -165,14 +165,7 @@ namespace StarlitTides
                 radii[i] = RadiusAt(us[i]);
             }
 
-            var V = new System.Collections.Generic.List<Vector3>();
-            var Nn = new System.Collections.Generic.List<Vector3>();
-            var J = new System.Collections.Generic.List<int>();
-            var F = new System.Collections.Generic.List<float>();
-            var C = new System.Collections.Generic.List<Color>();
-            var UV = new System.Collections.Generic.List<Vector2>();
-            var UV1 = new System.Collections.Generic.List<Vector2>();
-            var T = new System.Collections.Generic.List<int>();
+            V.Clear(); Nn.Clear(); J.Clear(); F.Clear(); C.Clear(); UV.Clear(); UV1.Clear(); T.Clear(); vo_.Clear(); vn_.Clear();
             float seed = (s.seed * 0.137f) % 1f;
 
             // Pattern coordinate along the arm: cells shrink with the arm (up to 4x near the tip).
@@ -287,7 +280,6 @@ namespace StarlitTides
 
             verts = V.ToArray(); norms = Nn.ToArray();
             vj = J.ToArray(); vf = F.ToArray(); vo = vo_.ToArray(); vn = vn_.ToArray();
-            vo_.Clear(); vn_.Clear();
 
             mesh = new Mesh { name = name };
             mesh.indexFormat = verts.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
@@ -311,9 +303,14 @@ namespace StarlitTides
             Refresh(Time.time + timeOffset);
         }
 
-        // scratch lists for Build (offsets and normals in joint frames)
-        readonly System.Collections.Generic.List<Vector3> vo_ = new System.Collections.Generic.List<Vector3>();
-        readonly System.Collections.Generic.List<Vector3> vn_ = new System.Collections.Generic.List<Vector3>();
+        // Scratch lists for Build, shared by every arm: vertices, normals, joints and how far toward the next,
+        // colours, pattern and arm coordinates, triangles, and the offsets and normals in joint frames.
+        static readonly System.Collections.Generic.List<Vector3> V = new System.Collections.Generic.List<Vector3>(), Nn = new System.Collections.Generic.List<Vector3>(),
+            vo_ = new System.Collections.Generic.List<Vector3>(), vn_ = new System.Collections.Generic.List<Vector3>();
+        static readonly System.Collections.Generic.List<int> J = new System.Collections.Generic.List<int>(), T = new System.Collections.Generic.List<int>();
+        static readonly System.Collections.Generic.List<float> F = new System.Collections.Generic.List<float>();
+        static readonly System.Collections.Generic.List<Color> C = new System.Collections.Generic.List<Color>();
+        static readonly System.Collections.Generic.List<Vector2> UV = new System.Collections.Generic.List<Vector2>(), UV1 = new System.Collections.Generic.List<Vector2>();
 
         delegate void Adder(int j, float f, Vector3 o, Vector3 nrm, Color c, Vector2 uv, float along);
 
@@ -414,8 +411,47 @@ namespace StarlitTides
         {
             if (mesh == null) return;
             Solve(t);
-            Skin();
+            SetBounds();
+            if (!skinDue) { skinDue = true; due.Add(this); }
             if (blockDirty) ApplyBlock();
+        }
+
+        // Bending the skin is the costly part (every vertex, on the CPU), so it waits until the cameras are
+        // in their final place for the frame and is done only for the arms one of them can see.
+        static readonly System.Collections.Generic.List<TentacleRig> due = new System.Collections.Generic.List<TentacleRig>();
+        static readonly Plane[] planes = new Plane[6];
+        bool skinDue;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Hook()
+        {
+            due.Clear();
+            UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= SkinVisible;
+            UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += SkinVisible;
+        }
+
+        static void SkinVisible(UnityEngine.Rendering.ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
+        {
+            if (due.Count == 0) return;
+            foreach (Camera cam in cameras)
+            {
+                if (cam == null) continue;
+                GeometryUtility.CalculateFrustumPlanes(cam, planes);
+                for (int i = due.Count - 1; i >= 0; i--)
+                {
+                    TentacleRig rig = due[i];
+                    bool gone = rig == null || rig.mesh == null || rig.meshRenderer == null;
+                    if (!gone)
+                    {
+                        if (!rig.meshRenderer.enabled || !rig.meshRenderer.gameObject.activeInHierarchy) continue;
+                        if (!GeometryUtility.TestPlanesAABB(planes, rig.meshRenderer.bounds)) continue;
+                        rig.Skin();
+                        rig.skinDue = false;
+                    }
+                    due[i] = due[due.Count - 1];
+                    due.RemoveAt(due.Count - 1);
+                }
+            }
         }
 
         void Solve(float t)
@@ -474,7 +510,10 @@ namespace StarlitTides
             }
             mesh.SetVertices(verts);
             mesh.SetNormals(norms);
+        }
 
+        void SetBounds()
+        {
             Vector3 min = jp[0], max = jp[0];
             for (int i = 1; i < n; i++) { min = Vector3.Min(min, jp[i]); max = Vector3.Max(max, jp[i]); }
             float pad = shape.baseRadius * 1.6f + shape.webWidth;

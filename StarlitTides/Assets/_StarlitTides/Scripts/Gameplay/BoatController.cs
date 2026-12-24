@@ -137,7 +137,7 @@ namespace StarlitTides
         public float Throttle { get; private set; }
         /// <summary>1 right after a forward dash, fading to 0: a short burst of extra speed.</summary>
         public float Surge { get; private set; }
-        public bool IsInvulnerable { get { return Time.time < invulnerableUntil; } }
+        public bool IsInvulnerable { get { return Time.time < invulnerableUntil || BossCinematic.Safe; } }
 
         // ---- held by a tentacle (Kraken Hollow) ----
         /// <summary>Raised when a dash tears the boat out of a tentacle's grip.</summary>
@@ -488,7 +488,7 @@ namespace StarlitTides
             if (blinkRenderers == null) return;
 
             bool fromDash = Time.time - lastDashTime <= dashInvulnerability + RunModifiers.DashInvulnAdd;
-            bool blinking = IsInvulnerable && !IsDashing && !fromDash;
+            bool blinking = Time.time < invulnerableUntil && !BossCinematic.Playing && !IsDashing && !fromDash;
             bool visible = !blinking || Mathf.Repeat(Time.time * 12f, 1f) > 0.35f;
 
             foreach (Renderer r in blinkRenderers)

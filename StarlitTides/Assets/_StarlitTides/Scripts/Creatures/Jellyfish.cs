@@ -71,7 +71,10 @@ namespace StarlitTides
         static Material tentacleMat;
         MaterialPropertyBlock tentacleBlock;
         static readonly int TentacleColorId = Shader.PropertyToID("_Color");
-        float charge, chargeTime, attackCooldown, stunLeft;
+        float charge, chargeTime, attackCooldown;
+        float limpAge, limpSide = 1f, bubbleTimer;   // stunned: it tips over and sinks out of sight
+        const float LimpTime = 2.9f;
+        float LimpSink { get { return Mathf.Clamp01((limpAge - 0.5f) / 1.9f); } }
         float markTimer;
         Collider hitCollider;
         Renderer[] renderers;
@@ -164,6 +167,7 @@ namespace StarlitTides
                 Quaternion tip = speed > 0.05f
                     ? Quaternion.AngleAxis(Mathf.Min(28f, speed * 2.6f), Vector3.Cross(Vector3.up, flat / speed))
                     : Quaternion.identity;
+                if (stunned) tip = Quaternion.AngleAxis(limpSide * 75f * Mathf.SmoothStep(0f, 1f, limpAge / 1.3f), Vector3.forward) * tip;
                 visual.localRotation = tip * visualRot;
             }
             // The tentacles stream out the other way (object space, so the tilt is accounted for).
@@ -176,7 +180,7 @@ namespace StarlitTides
                 bellBlock.SetFloat(CycleId, cycle);
                 bellBlock.SetVector(TrailId, trail);
                 bellBlock.SetFloat(WarmId, stunned ? 0f : warmth);
-                bellBlock.SetFloat(DimId, stunned ? 1f : 0f);
+                bellBlock.SetFloat(DimId, stunned ? Mathf.Lerp(0.2f, 1f, LimpSink) : 0f);
                 bellBlock.SetFloat(FlashId, flash);
                 r.SetPropertyBlock(bellBlock);
             }
@@ -245,7 +249,8 @@ namespace StarlitTides
         {
             if (stunned || !isActiveAndEnabled) return;
             stunned = true;
-            stunLeft = Mathf.Max(0.3f, seconds);
+            limpAge = 0f; bubbleTimer = 0f;
+            limpSide = Random.value < 0.5f ? -1f : 1f;
             charging = false;
             step = Step.Leave;
             ReleaseToken();
@@ -269,7 +274,7 @@ namespace StarlitTides
             warmth = t;   // (the modelled body reads it in Animate)
             if (!hasBell || renderers == null) return;
             Color c = t > 0f ? Color.Lerp(baseBell, WarnBell, t) : baseBell;
-            if (stunned) c = baseBell * 0.25f;
+            if (stunned) c = baseBell * Mathf.Lerp(0.85f, 0.25f, LimpSink);
             foreach (Renderer r in renderers)
             {
                 if (r == null) continue;
@@ -550,15 +555,22 @@ namespace StarlitTides
             }
             if (stunned)
             {
-                // Dims, sinks and drifts away, then it's gone.
-                stunLeft -= dt;
-                floatOffset -= 0.6f * dt;
-                if (stunLeft <= -1.5f) { Despawn(); return; }
+                // Tips over, dims and sinks in a trail of bubbles; it's only gone once it is deep under.
+                limpAge += dt;
+                floatOffset -= Mathf.Lerp(0.2f, 3.2f, LimpSink) * Mathf.Clamp(radius / 1.5f, 1f, 1.8f) * dt;
+                if (limpAge >= LimpTime) { Despawn(); return; }
+                SetBellWarmth(0f);
+                bubbleTimer -= dt;
+                if (bubbleTimer <= 0f) { bubbleTimer = 0.16f; AbilityFx.Bubbles(transform.position, radius * 0.5f, 3); }
             }
             // Hunting jellies drive their own drift (darts, holding station); the rest drift with the current.
             bool hunted = hunting != Hunting.Drift && !stunned;
             if (!hunted) extraDrift = pattern == SwimPattern.Drift ? current : Vector3.zero;
-            if (stunned) extraDrift = current;
+            if (stunned)
+            {
+                current *= Mathf.Exp(-1.2f * dt);
+                extraDrift = current + new Vector3(0f, 0f, Tide * 0.45f);   // hangs in the water: seen sinking before the tide takes it past
+            }
             Vector3 position = transform.position;
 
             // The swim pattern. It moves the jelly by deltas, so a dart or a lash (which drive it
@@ -606,7 +618,7 @@ namespace StarlitTides
             // Pulse the light and water glow (0..1, same timing as the shader).
             float pulse = bells != null && bells.Length > 0 ? JellyModel.Pulse(Cycle) : 0.5f + 0.5f * Mathf.Sin(Time.time * pulseSpeed);
             float hot = charging ? 1f + 2f * Mathf.Clamp01(step == Step.Strike ? 1f : charge / Mathf.Max(0.05f, chargeTime)) : 1f;
-            if (stunned) hot = 0.25f;
+            if (stunned) hot = Mathf.Lerp(0.8f, 0.15f, LimpSink);
             if (glowLight != null) glowLight.intensity = Mathf.Lerp(glowLightBase * 0.5f, glowLightBase * 1.3f, pulse) * hot;
             if (waterGlow != null) waterGlow.strengthMultiplier = 0.6f + pulse * 0.8f;
 

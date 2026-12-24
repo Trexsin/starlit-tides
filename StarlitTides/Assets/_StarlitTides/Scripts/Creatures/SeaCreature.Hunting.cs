@@ -68,6 +68,7 @@ namespace StarlitTides
 
         static readonly Color WarnGlow = new Color(4.6f, 1.5f, 0.4f, 1f);
         static readonly Color StunGlow = new Color(0.12f, 0.2f, 0.45f, 1f);
+        static readonly Color DazedGlow = new Color(0.9f, 1.5f, 2.2f, 1f);
         static readonly int GlowColorId = Shader.PropertyToID("_GlowColor");
         static readonly int RimColorId = Shader.PropertyToID("_RimColor");
 
@@ -97,6 +98,12 @@ namespace StarlitTides
         float stunLeft, stunWaryUntil;
         Vector3 stunVelocity;
         bool droppedOrbs;
+        // Stunned: it goes limp, rolls over and sinks (see TickLimp).
+        Quaternion limpFrom = Quaternion.identity, limpPose = Quaternion.identity;
+        float limpAge, limpTime, limpExtra, limpSide = 1f, limpEase;
+        float limpDepth, limpHeight, limpFall;   // caught in the air: it drops back into the sea first
+        float bubbleTimer;
+        bool drowned, gentle;         // sinking for good / a calmed boss, which dives instead
         float markTimer;
         float yaw;
         float warmth;              // 0..1: the warning glow
@@ -159,6 +166,8 @@ namespace StarlitTides
             netWarn = false;
             stunLeft = 0f;
             stunWaryUntil = 0f;
+            limpEase = 0f; limpHeight = 0f;
+            drowned = gentle = false;
 
             if (materialInstance != null && materialInstance.HasProperty(GlowColorId))
             {
@@ -316,9 +325,18 @@ namespace StarlitTides
                 huntPos += stunVelocity * dt;
                 stunVelocity *= Mathf.Exp(-1.8f * dt);
                 huntPos.z -= tide * 0.5f * dt;
-                targetDepth = Mathf.Min(RestDepth(), -0.5f); depthRate = 1f;
+                if (gentle) { targetDepth = -bodyLength * 0.9f - 2f; depthRate = 3f; pitch = -22f * Mathf.Clamp01(stepTime / 0.7f); }
+                else TickLimp(dt, ref height);
                 stunLeft -= dt;
                 if (stunLeft <= 0f) RecoverFromStun();
+            }
+            else if (step == HuntStep.Flee && drowned)
+            {
+                // Out of attempts: it never rights itself, just goes on down.
+                huntPos.z -= tide * 0.5f * dt;
+                TickLimp(dt, ref height);
+                targetDepth = -bodyLength * 0.9f - 4f;
+                if (stepTime > 1.8f) { Despawn(); return; }
             }
             else if (step == HuntStep.Flee)
             {
@@ -358,18 +376,26 @@ namespace StarlitTides
             Vector3 swim = face.sqrMagnitude > 0.01f ? face.normalized * 10f
                          : (huntPos - before) / Mathf.Max(dt, 1e-4f) + new Vector3(0f, 0f, tide);
             swim.y = 0f;
-            if (!steered && swim.sqrMagnitude > 1f && step != HuntStep.Stunned)
+            if (!steered && swim.sqrMagnitude > 1f && step != HuntStep.Stunned && !drowned)
             {
                 float want = Mathf.Atan2(swim.x, swim.z) * Mathf.Rad2Deg;
                 float turnRate = step == HuntStep.Strike ? 380f : step == HuntStep.Windup ? 300f : 200f;
                 yaw = Mathf.MoveTowardsAngle(yaw, want, turnRate * dt);
             }
-            if (behaviour == Behaviour.OrcaHunt && step != HuntStep.Stunned)
+            if (behaviour == Behaviour.OrcaHunt && step != HuntStep.Stunned && !drowned)
             {
                 Vector3 through = (huntPos - before) / Mathf.Max(dt, 1e-4f) + new Vector3(0f, 0f, tide);
                 OrcaBody(dt, steered ? swimSpeed : through.magnitude, depthSpeed, ref pitch, ref roll);
             }
-            transform.rotation = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(-pitch, 0f, roll);
+            Quaternion pose = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(-pitch, 0f, roll);
+            if (IsLimp) pose = limpPose;
+            else if (limpEase > 0f)
+            {
+                // Coming round: it rolls upright again on its way back.
+                limpEase = Mathf.MoveTowards(limpEase, 0f, dt / 0.9f);
+                pose = Quaternion.Slerp(pose, limpPose, Mathf.SmoothStep(0f, 1f, limpEase));
+            }
+            transform.rotation = pose;
 
             if (hitCollider != null) hitCollider.enabled = solid && playing;
             if (solid && hitCollider != null && hitCollider.enabled) TrackClosest();
@@ -1092,7 +1118,8 @@ namespace StarlitTides
         {
             attemptsLeft = 0;
             stunWaryUntil = 0f;
-            stunImmune = false;   // sent away (a boss too): it turns and leaves
+            gentle = stunImmune;  // a calmed boss dives and leaves, it doesn't drown
+            stunImmune = false;
             if (!IsStunned) Stun(1.5f, from);   // already stunned: it leaves when the stun ends
         }
 
@@ -1104,12 +1131,63 @@ namespace StarlitTides
             attemptsMade++;
             stunWaryUntil = Time.time + StunWarySeconds;
             if (attemptsLeft <= 0 || hunt == HuntStyle.BowRider || huntTime > MaxHuntSeconds * 0.75f) { StartFlee(); return; }
-            regroupTime = 1.6f * Haste;
+            regroupTime = Mathf.Max(0.2f, 1.6f * Haste - limpExtra);   // the time it took to sink comes off the wait
             SetStep(HuntStep.Regroup);
+        }
+
+        /// <summary>Limp in the water: stunned, or sinking for good.</summary>
+        bool IsLimp { get { return hunt != HuntStyle.None && !gentle && (step == HuntStep.Stunned || drowned); } }
+        /// <summary>0 while it floats on the surface, to 1 when it has gone under.</summary>
+        float LimpSink { get { return Mathf.Clamp01((limpAge / Mathf.Max(0.1f, limpTime) - 0.3f) / 0.7f); } }
+
+        // Knocked senseless: it drops out of the air, rolls over at the surface, then its tail goes down
+        // and it slides under in a trail of bubbles, head last.
+        void TickLimp(float dt, ref float height)
+        {
+            limpAge += dt;
+            float u = LimpSink;
+            if (limpHeight > 0f)
+            {
+                limpFall += 16f * dt;
+                limpHeight -= limpFall * dt;
+                if (limpHeight <= 0f) { limpHeight = 0f; Splash(huntPos, 1f); }
+                height = limpHeight;
+            }
+            if (u <= 0f)
+            {
+                // One caught below comes up to the surface first, so it is seen going down.
+                targetDepth = 0.12f + bodyLength * 0.02f - floatOffset;   // its middle just clear of the water
+                depthRate = Mathf.Max(2.5f, 1.3f * (targetDepth - limpDepth) / Mathf.Max(0.1f, limpTime * 0.3f));
+            }
+            else
+            {
+                float deep = bodyLength * 0.5f + 1.6f;
+                targetDepth = -deep;
+                depthRate = 2f * u * deep / (limpTime * 0.7f);
+            }
+
+            // Mantas and turtles are flat: they tilt and slip under edge first. The rest roll onto their side.
+            float over = behaviour == Behaviour.MantaGlide ? 48f : behaviour == Behaviour.TurtlePaddle ? 125f : 95f;
+            float struggle = Mathf.Sin(limpAge * 8f) * 13f * (1f - u);
+            Quaternion rest = Quaternion.Euler(0f, yaw + limpSide * 14f * limpAge, 0f)
+                            * Quaternion.Euler(-Mathf.Lerp(4f, 42f, u) + struggle * 0.3f, 0f, limpSide * over + struggle);
+            limpPose = Quaternion.Slerp(limpFrom, rest, Mathf.SmoothStep(0f, 1f, limpAge / 0.6f));
+            limpEase = 1f;
+
+            bubbleTimer -= dt;
+            if (bubbleTimer <= 0f && limpHeight <= 0f)
+            {
+                bubbleTimer = 0.14f;
+                AbilityFx.Bubbles(huntPos, bodyLength * 0.16f + 0.2f, bodyLength >= 5f ? 5 : 3);
+                OceanController ocean = OceanController.Instance;
+                if (ocean != null && Random.value < 0.4f)
+                    ocean.AddRipple(new Vector3(huntPos.x, ocean.GetWaterHeight(huntPos), huntPos.z), 1f + bodyLength * 0.25f, 1.2f, 0.7f);
+            }
         }
 
         void StartFlee()
         {
+            drowned = step == HuntStep.Stunned && !gentle;
             ReleaseToken();
             if (telegraph != null && hunt != HuntStyle.None) telegraph.Stop();
             SetStep(HuntStep.Flee);
@@ -1120,16 +1198,29 @@ namespace StarlitTides
         public override void Stun(float seconds, Vector3 from)
         {
             if (!isActiveAndEnabled || !Stunnable) return;
+            // Exactly where and how it is right now: it goes limp from there, in the air or under water.
+            OceanController sea = OceanController.Instance;
+            float level = transform.position.y - (sea != null ? sea.GetWaterHeight(transform.position) : 0f) * followWaves - floatOffset;
+            limpFrom = transform.rotation;
             if (hunt == HuntStyle.None)
             {
                 // Not hunting (a lunging humpback, a crossing creature): take over its movement for the stun.
                 BeginHunting(HuntStyle.Breacher, transform.position.x >= 0f ? 1f : -1f, 0, 1);
-                depth = targetDepth = Mathf.Min(depth, 0f);
             }
+            depth = targetDepth = Mathf.Min(level, 0f);
+            limpDepth = depth;
+            limpHeight = Mathf.Max(level, 0f);
+            limpFall = -1.5f;
+            limpAge = 0f;
+            limpSide = Random.value < 0.5f ? -1f : 1f;
+            bubbleTimer = 0f;
             ReleaseToken();
             if (telegraph != null) telegraph.Stop();
             SetStep(HuntStep.Stunned);
-            stunLeft = Mathf.Max(0.2f, seconds);
+            // Long enough to be seen going under, however short the stun.
+            limpTime = gentle ? Mathf.Max(0.2f, seconds) : Mathf.Max(seconds, Mathf.Lerp(1.9f, 3f, Mathf.InverseLerp(2f, 14f, bodyLength)));
+            limpExtra = limpTime - Mathf.Max(0.2f, seconds);
+            stunLeft = limpTime;
             Vector3 away = huntPos - from; away.y = 0f;
             if (away.sqrMagnitude < 0.01f) away = new Vector3(waitSide, 0f, 0f);
             stunVelocity = away.normalized * 7f;
@@ -1148,16 +1239,20 @@ namespace StarlitTides
         void ApplyGlow(float dt)
         {
             if (step != HuntStep.Windup && step != HuntStep.Strike && !netWarn) warmth = Mathf.MoveTowards(warmth, 0f, dt * 2.5f);
-            bool stunned = hunt != HuntStyle.None && step == HuntStep.Stunned;
+            bool stunned = IsStunned || drowned;
+            float sink = !stunned ? 0f : gentle ? 1f : LimpSink;
+            // Its light flickers pale while it floats, then goes out as it sinks.
+            float dim = gentle ? 0.85f : 0.7f + 0.15f * Mathf.Sin(limpAge * 21f);
+            Color stunGlow = Color.Lerp(DazedGlow, StunGlow, sink);
 
             if (glowLight != null)
                 glowLight.intensity = baseLight * (0.8f + 0.2f * Mathf.Sin(Time.time * 1.6f + Seed)) * (1f + 2f * warmth)
-                                      * (stunned ? 0.3f : 1f) * (depth < -2f ? 0.5f : 1f);
+                                      * (stunned ? Mathf.Lerp(0.8f, 0.15f, sink) : 1f) * (depth < -2f ? 0.5f : 1f);
 
             if (!hasGlowColors || materialInstance == null) return;
             Color glow = Color.Lerp(baseGlowColor, WarnGlow, warmth);
             Color rim = Color.Lerp(baseRimColor, WarnGlow * 0.8f, warmth);
-            if (stunned) { glow = Color.Lerp(glow, StunGlow, 0.85f); rim = Color.Lerp(rim, StunGlow, 0.85f); }
+            if (stunned) { glow = Color.Lerp(glow, stunGlow, dim); rim = Color.Lerp(rim, stunGlow, dim); }
             materialInstance.SetColor(GlowColorId, glow);
             if (materialInstance.HasProperty(RimColorId)) materialInstance.SetColor(RimColorId, rim);
         }

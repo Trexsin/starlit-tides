@@ -89,7 +89,7 @@ namespace StarlitTides
             AttackDirector director = AttackDirector.Instance;
             Camera cam = Camera.main;
             GameManager game = GameManager.Instance;
-            bool show = director != null && cam != null && canvas != null && game != null && game.IsPlaying && !PhotoMode.IsActive;
+            bool show = director != null && cam != null && canvas != null && game != null && game.IsPlaying && !PhotoMode.IsActive && !BossCinematic.Playing;
 
             int used = 0;
             spots.Clear();

@@ -12,7 +12,8 @@
 // survive calms it (fully if you took no hit, less if you did); a round with no
 // hit calms it fully. Bosses are immune to stuns. When the Calm meter is
 // full the boss leaves, the light is refilled, and you get a free card pick;
-// then the next zone begins.
+// then the next zone begins. Each boss is introduced by a quick film first, a
+// different one every time (BossCinematic runs it, BossEntrances.cs has the takes).
 //
 //   Lantern Bay     Old Bull and his pod   (dolphins: a teaching boss)
 //   Glow Reef       The Jelly Queen        (a giant lion's mane)
@@ -46,7 +47,15 @@ namespace StarlitTides
         /// <summary>How much of the Calm meter the phase is worth when survived without a hit.</summary>
         public abstract float PhaseCalm(int phase);
         public abstract IEnumerator Phase(int phase, BossDirector d);
-        public virtual IEnumerator Intro(BossDirector d) { yield break; }
+        /// <summary>Builds the boss, ready to be filmed (BossCinematic) or put on its station.</summary>
+        public virtual void Arrive(BossDirector d) { }
+        /// <summary>How many different entrances it has (BossEntrances.cs).</summary>
+        public abstract int Takes { get; }
+        /// <summary>One of its entrances: moves the boss and the camera. It may be dropped part way (skipped).</summary>
+        public abstract IEnumerator Take(int take, BossDirector d, BossCinematic c);
+        /// <summary>The entrance is over: on to where the fight starts. 'snap': the screen is black, so be there
+        /// already; otherwise the camera is still on it, so swim there.</summary>
+        public virtual void Station(BossDirector d, bool snap) { }
         /// <summary>The boss leaves (it is calm).</summary>
         public virtual IEnumerator Outro(BossDirector d) { yield break; }
         public virtual void Cleanup(BossDirector d) { }
@@ -129,6 +138,7 @@ namespace StarlitTides
         {
             Instance = this;
             props = gameObject.AddComponent<EventProps>();
+            if (BossCinematic.Instance == null) gameObject.AddComponent<BossCinematic>();
             VoyageDirector.BossGate = Gate;
             VoyageDirector.BossAhead = Ahead;
         }
@@ -209,15 +219,14 @@ namespace StarlitTides
             if (v != null) v.HoldProgress = true;
             if (DifficultyManager.Instance != null) DifficultyManager.Instance.FillerScale = bossFiller;
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetBoss(b.Title.ToUpper(), b.Tint);
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#" + ColorUtility.ToHtmlStringRGB(b.Tint) + ">" + b.Title.ToUpper() + "</color>");
             if (OnBossStarted != null) OnBossStarted(b);
             fight = StartCoroutine(Fight(b));
         }
 
         IEnumerator Fight(Boss b)
         {
+            yield return BossCinematic.Instance.Run(this, b);
             Hint("Calm it: survive its attacks. Bosses shrug off stuns", 5f);
-            yield return b.Intro(this);
             if (b.Strikes) strikes = StartCoroutine(Strikes(b));
             VoyageDirector v = VoyageDirector.Instance;
             float loop = v != null && v.Voyage > 1 ? 0.85f : 1f;   // later voyages: a longer fight
@@ -331,6 +340,7 @@ namespace StarlitTides
             if (strikes != null) StopCoroutine(strikes);
             fight = phaseRoutine = strikes = null;
             phaseRunning = false;
+            if (BossCinematic.Instance != null) BossCinematic.Instance.Abort();
             End();
         }
 

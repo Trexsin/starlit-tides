@@ -23,6 +23,7 @@
 // drifts away behind the boat while the new set appears on the horizon.
 
 using System;
+using System.Collections;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
@@ -109,20 +110,47 @@ namespace StarlitTides
             foreach (Band b in ActiveBands) b.travelled = 0f;
         }
 
-        /// <summary>Builds a zone's scenery set that is made in code rather than by the editor builder
-        /// (Kraken Hollow's), the first time it is needed or asked for ahead of time.</summary>
-        public void EnsureRuntimeSet(int index)
+        // Kraken Hollow's set is made in code rather than by the editor builder. Made in one go it held a
+        // frame for 75 ms, so it is made a piece at a time while the zone before is still on.
+        IEnumerator making;
+
+        bool HasSet(int index) { return zoneSets != null && index < zoneSets.Length && zoneSets[index] != null && zoneSets[index].bands.Length > 0; }
+
+        /// <summary>Starts making a zone's code-made scenery set ahead of time, a piece at a time.</summary>
+        public void PrepareRuntimeSet(int index)
         {
-            if (index != HollowScenery.SetIndex) return;
-            if (zoneSets != null && index < zoneSets.Length && zoneSets[index] != null && zoneSets[index].bands.Length > 0) return;
+            if (index != HollowScenery.SetIndex || HasSet(index) || making != null) return;
+            making = MakeRuntimeSet(index);
+            StartCoroutine(Spread());
+        }
+
+        // Makes whatever is still missing of the set right now.
+        void EnsureRuntimeSet(int index)
+        {
+            PrepareRuntimeSet(index);
+            if (index == HollowScenery.SetIndex) while (!HasSet(index) && making != null && making.MoveNext()) { }
+        }
+
+        IEnumerator Spread()
+        {
+            var gap = new WaitForSeconds(0.1f);
+            while (making.MoveNext()) yield return gap;
+            making = null;
+        }
+
+        IEnumerator MakeRuntimeSet(int index)
+        {
+            ScenerySet set = null;
+            IEnumerator build = HollowScenery.Build(this, s => set = s);
+            while (build.MoveNext()) yield return null;
+            if (set == null) yield break;
             var list = new System.Collections.Generic.List<ScenerySet>(zoneSets ?? new ScenerySet[0]);
             while (list.Count <= index) list.Add(null);
-            ScenerySet set = HollowScenery.Build(this);
-            if (set == null) return;
             list[index] = set;
             zoneSets = list.ToArray();
             foreach (Band b in set.bands)
-                foreach (GameObject p in b.prefabs) if (p != null) PoolManager.Prewarm(p, 2);
+                foreach (GameObject p in b.prefabs)
+                    for (int i = 0; i < 2 && p != null; i++) { yield return null; PoolManager.AddCopy(p); }
         }
 
         void Start()

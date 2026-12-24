@@ -522,11 +522,11 @@ Shader "StarlitTides/BoatSkin"
         }
 
         // Ink outline (inverted hull), as on every Stylized prop. Off per material with
-        // material.SetShaderPassEnabled("SRPDefaultUnlit", false).
+        // material.SetShaderPassEnabled("StarlitOutline", false).
         Pass
         {
             Name "Outline"
-            Tags { "LightMode" = "SRPDefaultUnlit" }
+            Tags { "LightMode" = "StarlitOutline" }
             Cull Front
             ZWrite On
 

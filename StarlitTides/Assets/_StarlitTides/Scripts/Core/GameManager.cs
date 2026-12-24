@@ -47,7 +47,8 @@ namespace StarlitTides
         GuardedDouble runTime;
 
         public bool IsPlaying { get { return State == GameState.Playing; } }
-        public bool InGracePeriod { get { return IsPlaying && RunTime < gracePeriod; } }
+        /// <summary>No spawns and no light drain: the start of a run, and while a boss is being introduced.</summary>
+        public bool InGracePeriod { get { return IsPlaying && (RunTime < gracePeriod || BossCinematic.Playing); } }
 
         UIManager ui;
         bool gameOverSent;   // OnGameOver has gone out: the run is recorded and its screen is up

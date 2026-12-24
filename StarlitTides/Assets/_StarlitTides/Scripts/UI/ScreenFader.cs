@@ -10,6 +10,7 @@ namespace StarlitTides
     public class ScreenFader : MonoBehaviour
     {
         CanvasGroup group;
+        int current;   // a new fade takes over from one still running
 
         void Awake()
         {
@@ -23,17 +24,19 @@ namespace StarlitTides
 
         IEnumerator Fade(float target, float seconds)
         {
+            int mine = ++current;
             float start = group.alpha;
             float t = 0f;
             while (t < 1f)
             {
+                if (mine != current) yield break;
                 // Real time, so fades work while the game is paused.
                 t += Time.unscaledDeltaTime / Mathf.Max(seconds, 0.01f);
                 float eased = t * t * (3f - 2f * t);
                 group.alpha = Mathf.Lerp(start, target, eased);
                 yield return null;
             }
-            group.alpha = target;
+            if (mine == current) group.alpha = target;
         }
     }
 }

@@ -46,7 +46,7 @@ namespace StarlitTides
 
     // ------------------------------------------------------------------ Lantern Bay
 
-    public class OldBull : Boss
+    public partial class OldBull : Boss
     {
         public override string Title { get { return "Old Bull"; } }
         public override float Ferocity { get { return 1f; } }
@@ -154,23 +154,19 @@ namespace StarlitTides
         static void Dress(GameObject go)
         {
             BossMoves.Tint(go, Gold, BullScale);
-            Bounds b = new Bounds(go.transform.position, Vector3.zero);
-            bool any = false;
-            foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
-            {
-                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
-            }
-            if (!any) return;
-
-            // He faces +z when spawned, so the head is at the front of his bounds.
-            float length = b.size.z, height = b.size.y;
+            // Placed by his length: his renderer bounds are padded for the swimming, and a crown set by them floats.
+            EncounterDirector enc = EncounterDirector.Instance;
+            SeaCreature kind = enc != null && enc.dolphin != null ? enc.dolphin.GetComponent<SeaCreature>() : null;
+            float length = (kind != null ? kind.bodyLength : 2.6f) * BullScale;
+            Quaternion facing = go.transform.rotation;   // (a creature may already have turned when it comes out of the pool)
+            go.transform.rotation = Quaternion.identity;
             var crown = new GameObject("Crown").transform;
             crown.SetParent(go.transform, false);
-            crown.position = new Vector3(b.center.x, b.max.y - height * 0.08f, b.center.z + length * 0.3f);
+            crown.position = go.transform.position + new Vector3(0f, length * 0.075f, length * 0.3f);
             Material gold = PropLook.Shared(Gold, 1.4f, 0.9f);
             Mesh spike = PropMeshes.Get(PropShape.Crystal);
             float world = go.transform.lossyScale.x;
-            float radius = Mathf.Max(0.25f, height * 0.16f);
+            float radius = length * 0.07f;
             for (int i = 0; i < 5; i++)
             {
                 float a = i / 5f * Mathf.PI * 2f;
@@ -184,6 +180,7 @@ namespace StarlitTides
             MeshRenderer band = PropLook.Child(crown, "Band", PropMeshes.Ring, gold);
             band.transform.position = crown.position;
             band.transform.localScale = Vector3.one * radius * 2.3f / world;
+            go.transform.rotation = facing;
         }
 
         public override IEnumerator Outro(BossDirector d)
@@ -196,12 +193,14 @@ namespace StarlitTides
         {
             if (bull != null) Object.Destroy(bull.gameObject);
             bull = null;
+            herald = null;
+            heralds.Clear();
         }
     }
 
     // ------------------------------------------------------------------ Glow Reef
 
-    public class JellyQueen : Boss
+    public partial class JellyQueen : Boss
     {
         public override string Title { get { return "The Jelly Queen"; } }
         public override Color Tint { get { return new Color(1f, 0.55f, 0.85f); } }
@@ -230,7 +229,7 @@ namespace StarlitTides
 
         public override float PhaseCalm(int phase) { return phase == 0 ? 0.3f : phase == 1 ? 0.4f : 0.3f; }
 
-        public override IEnumerator Intro(BossDirector d)
+        public override void Arrive(BossDirector d)
         {
             EncounterDirector enc = EncounterDirector.Instance;
             queen = d.Puppet(enc != null ? enc.lionsMane : null, 4.4f, "Jelly Queen");
@@ -239,7 +238,6 @@ namespace StarlitTides
             pos = new Vector3(0f, 0f, SeaEventDirector.BoatZ + 70f);
             distance = 70f; wantDistance = 34f;
             d.StartCoroutine(Hover(d));
-            yield return BossDirector.Pause(3f);
         }
 
         // She keeps her place ahead of the boat, drifting toward your side of the lane.
@@ -250,11 +248,14 @@ namespace StarlitTides
                 float dt = Time.deltaTime;
                 Vector3 was = pos;
                 float wasDistance = distance;
-                distance = Mathf.MoveTowards(distance, wantDistance, 10f * dt);
-                pos.x = Mathf.MoveTowards(pos.x, Mathf.Clamp(SeaEventDirector.BoatX * 0.6f, -BossKit.Lane * 0.6f, BossKit.Lane * 0.6f), 2f * dt);
-                pos.z = SeaEventDirector.BoatZ + distance;
                 pulse = Mathf.MoveTowards(pulse, 0f, dt * 2f);
-                sink = Mathf.MoveTowards(sink, wantSink, dt * 1.5f);
+                if (!staged)   // (in her entrance the take places her)
+                {
+                    distance = Mathf.MoveTowards(distance, wantDistance, 10f * dt);
+                    pos.x = Mathf.MoveTowards(pos.x, Mathf.Clamp(SeaEventDirector.BoatX * 0.6f, -BossKit.Lane * 0.6f, BossKit.Lane * 0.6f), 2f * dt);
+                    pos.z = SeaEventDirector.BoatZ + distance;
+                    sink = Mathf.MoveTowards(sink, wantSink, dt * 1.5f);
+                }
                 pos.y = BossDirector.Water(pos) + 0.2f - sink;
                 queen.transform.position = pos;
                 // Her bell rows like any jelly's (the shader and Jellyfish.Animate); she flashes with

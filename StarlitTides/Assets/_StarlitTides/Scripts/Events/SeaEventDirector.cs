@@ -42,6 +42,8 @@ namespace StarlitTides
         public bool HoldsEncounters { get { return Current != null && Current.HoldsEncounters; } }
         /// <summary>Hits the boat took since the current event started.</summary>
         public int HitsThisEvent { get; private set; }
+        /// <summary>Orbs caught since the current event started.</summary>
+        public int CaughtThisEvent { get; private set; }
 
         // Each zone's deck, by zone name. Zones without one run ordinary encounters in the beat.
         static Dictionary<string, Func<SeaEvent>[]> Decks()
@@ -79,6 +81,7 @@ namespace StarlitTides
             GameManager.OnRunStarted += ResetDirector;
             GameManager.OnStateChanged += HandleState;
             BoatController.OnHit += HandleHit;
+            Orb.OnCollected += HandleOrb;
         }
 
         void OnDisable()
@@ -87,6 +90,7 @@ namespace StarlitTides
             GameManager.OnRunStarted -= ResetDirector;
             GameManager.OnStateChanged -= HandleState;
             BoatController.OnHit -= HandleHit;
+            Orb.OnCollected -= HandleOrb;
         }
 
         void Start()
@@ -96,6 +100,7 @@ namespace StarlitTides
         }
 
         void HandleHit(Obstacle o) { if (Busy) HitsThisEvent++; }
+        void HandleOrb(Orb orb) { if (Busy) CaughtThisEvent++; }
 
         void ResetDirector()
         {
@@ -159,6 +164,8 @@ namespace StarlitTides
         {
             Current = e;
             HitsThisEvent = 0;
+            CaughtThisEvent = 0;
+            if (ObstacleCourse.Instance != null) ObstacleCourse.Instance.StandDown();   // the event has the sea to itself
             if (HudView.Instance != null) HudView.Instance.Popup("<color=#" + ColorUtility.ToHtmlStringRGB(e.Tint) + ">" + e.Title.ToUpper() + "</color>");
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetObjective(e.Hint, e.Tint, 7f);
             if (OnEventStarted != null) OnEventStarted(e);
@@ -240,9 +247,10 @@ namespace StarlitTides
         {
             OrbSpawner spawner = OrbSpawner.Instance;
             if (spawner == null || spawner.orbPrefab == null) return null;
-            // One orb budget: no more once the sea is full, and the chains bring fewer to make up for it.
-            if (OrbSpawner.ActiveOrbs() >= OrbSpawner.EventOrbCap) return null;
-            spawner.NoteBonusOrbs(valueMul);
+            // One orb budget: no more once the sea is full, and the chains bring fewer to make up for it. A sea event's
+            // orbs are mostly extra, though: they are what it pays.
+            if (OrbSpawner.ActiveOrbs() >= (Busy ? OrbSpawner.SeaEventOrbCap : OrbSpawner.EventOrbCap)) return null;
+            spawner.NoteBonusOrbs(Busy ? valueMul * OrbSpawner.SeaEventDebt : valueMul);
             p.x = Mathf.Clamp(p.x, -OrbLane, OrbLane);
             p.y = 0f;
             GameObject go = PoolManager.Spawn(spawner.orbPrefab, p, Quaternion.identity);
@@ -364,7 +372,34 @@ namespace StarlitTides
             if (v != null && v.orbBurst != null) v.Play(v.orbBurst, p);
         }
 
-        /// <summary>A reward for coming through cleanly: light, points and a line on screen.</summary>
+        /// <summary>XP for coming through a sea event or set piece without a hit, as a share of a level.</summary>
+        public const float EventXp = 0.2f;
+
+        /// <summary>How much of the full reward is left after this many hits: a hit costs some of it, never all.</summary>
+        public static float HitShare(int hits) { return hits <= 0 ? 1f : hits == 1 ? 0.6f : hits == 2 ? 0.4f : 0.25f; }
+
+        /// <summary>Pays 'share' of a reward (light, points, XP as a share of a level) and says what it came to.</summary>
+        public static void Pay(float share, float light, float points, float xp, string message)
+        {
+            light *= share; xp *= share;
+            ActivityDirector.BonusXp(xp);
+            Reward(light, Mathf.Round(points * share / 10f) * 10f, message + "  <color=#FFD27A>+" + Mathf.RoundToInt(light * 100f) + "% light" + (xp > 0f ? ", bonus XP" : "") + "</color>");
+        }
+
+        /// <summary>The end of a sea event you had to survive: all of the reward without a hit ('clean' says so), part of it after some.</summary>
+        public void PaySurvived(float light, float points, string clean)
+        {
+            Pay(HitShare(HitsThisEvent), light, points, EventXp, HitsThisEvent == 0 ? clean : (Current != null ? Current.Title : "Event") + " survived");
+        }
+
+        /// <summary>The end of a sea event about gathering light: pays by the orbs caught, in full from 'full' orbs.</summary>
+        public void PayCaught(int full, float light, float points)
+        {
+            if (CaughtThisEvent <= 0) return;
+            Pay(Mathf.Clamp01(CaughtThisEvent / (float)full), light, points, EventXp, CaughtThisEvent + (CaughtThisEvent == 1 ? " orb caught" : " orbs caught"));
+        }
+
+        /// <summary>A reward: light, points and a line on screen.</summary>
         public static void Reward(float light, float points, string message)
         {
             GameManager game = GameManager.Instance;

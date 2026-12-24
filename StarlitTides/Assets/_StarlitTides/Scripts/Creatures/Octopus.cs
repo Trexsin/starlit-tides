@@ -41,6 +41,7 @@
 // Reacher's arm tests its own spine (TentacleRig.Hits), so what you see is
 // exactly what hits. Every attack path is marked in red (SeaEventDirector.Danger).
 
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -91,6 +92,12 @@ namespace StarlitTides
         bool armOut;
         float reachYaw;
 
+        // Stunned: it goes limp, tips over and sinks; 'under' is how far it has gone down, on top of its usual height.
+        float under, limp, limpAge, limpTime, limpSide = 1f, limpArm, bubbleTimer;
+        Quaternion modelRest = Quaternion.identity;
+        const float LimpTime = 1.8f, LimpDepth = 2.8f;
+        float LimpSink { get { return Mathf.Clamp01((limpAge / Mathf.Max(0.1f, limpTime) - 0.25f) / 0.75f); } }
+
         public override bool IsCreature { get { return kind != Kind.Dumbo && !decoy; } }
         public override bool Stunnable
         {
@@ -112,7 +119,7 @@ namespace StarlitTides
         {
             base.Awake();
             baseFloat = floatOffset; baseBob = bobAmplitude; baseBobSpeed = bobSpeed;
-            if (model != null) modelScale = model.transform.localScale;
+            if (model != null) { modelScale = model.transform.localScale; modelRest = model.transform.localRotation; }
             block = new MaterialPropertyBlock();
         }
 
@@ -133,12 +140,14 @@ namespace StarlitTides
             attacksLeft = 0; attacksMade = 0;
             hasToken = charging = stunned = decoy = disguised = hidden = fixedAim = false;
             cooldown = 0f; flash = -1f; life = 0f; sinkSpeed = 0f;
+            under = limp = 0f;
             extraDrift = current = Vector3.zero;
             floatOffset = baseFloat; bobAmplitude = baseBob; bobSpeed = baseBobSpeed;
             if (model != null)
             {
                 model.gameObject.SetActive(true);
                 model.transform.localScale = modelScale;
+                model.transform.localRotation = modelRest;
                 model.Mood = kind == Kind.Dumbo ? 1f : 0f;
                 model.Glow = 1f;
                 FreeArms();
@@ -409,21 +418,29 @@ namespace StarlitTides
         {
             if (!Stunnable || !isActiveAndEnabled) return;
             LetGoOfBoat();
-            stunned = true;
-            stunLeft = Mathf.Max(0.4f, seconds);
             if (charging) EndAttack(false);
             charging = false;
             line.Clear();
-            SetFlash(0f);
-            if (model != null) { model.Glow = 0.25f; model.Mood = 1f; FreeArms(); }
-            if (reach != null) { reach.Glow = 0.25f; reach.Mood = 1f; reach.Wave = -1f; }
+            GoLimp(seconds);
+            if (reach != null) { reach.Mood = 1f; reach.Wave = -1f; }
             Vector3 away = transform.position - from; away.y = 0f;
             current = (away.sqrMagnitude > 0.01f ? away.normalized : Vector3.right) * 3f;
             int orbs = kind == Kind.Mimic ? 3 : kind == Kind.Reacher ? 2 : 1;
             Vector3 at = kind == Kind.Reacher && reach != null ? reach.JointWorld(reach.JointCount / 2) : transform.position;
             if (OrbSpawner.Instance != null) OrbSpawner.Instance.SpawnDrop(at, orbs);
             if (disguised) Unveil();
-            if (hidden) Hide(false);
+            hidden = false;   // (it goes down from where it lay, half-sunk or not)
+        }
+
+        void GoLimp(float seconds)
+        {
+            stunned = true;
+            limpTime = stunLeft = Mathf.Max(LimpTime, seconds);   // long enough to be seen going under
+            limpAge = 0f; bubbleTimer = 0f;
+            limpSide = Random.value < 0.5f ? -1f : 1f;
+            limpArm = reachMount != null ? Mathf.DeltaAngle(0f, reachMount.eulerAngles.x) : 0f;
+            SetFlash(0f);
+            if (model != null) { model.Glow = 0.7f; model.Mood = 1f; model.transform.localScale = modelScale; }
         }
 
         public override void SendAway(Vector3 from)
@@ -444,6 +461,13 @@ namespace StarlitTides
 
             if (stunned) { TickStunned(dt); return; }
             if (step == Step.Leave) { TickLeave(dt); return; }
+            if (limp > 0f || under != 0f)
+            {
+                // Coming round: rights itself and rises again.
+                limp = Mathf.MoveTowards(limp, 0f, dt / 0.9f);
+                under = Mathf.MoveTowards(under, 0f, LimpDepth / 1.1f * dt);
+                PlaceLimp();
+            }
             if (step == Step.Grab && kind != Kind.Reacher) { TickCling(dt, boat, playing); return; }
             switch (kind)
             {
@@ -455,22 +479,68 @@ namespace StarlitTides
             }
         }
 
+        // Tips the body over and holds it 'under' below where it would float.
+        void PlaceLimp()
+        {
+            if (kind == Kind.Reacher) return;
+            transform.position += Vector3.down * under;
+            if (model != null) model.transform.localRotation = Quaternion.AngleAxis(limpSide * 70f * Mathf.SmoothStep(0f, 1f, limp), Vector3.forward) * modelRest;
+        }
+
         void TickStunned(float dt)
         {
-            // Dims, drifts off and sinks a little; a hunter with attempts left comes back.
+            // Goes limp, its lights fading, and sinks in a trail of bubbles; a hunter with attempts left comes back.
             stunLeft -= dt;
-            extraDrift = current;
+            limpAge += dt;
+            float u = LimpSink;
+            float glow = Mathf.Lerp(1.1f + 0.35f * Mathf.Sin(limpAge * 21f), 0.08f, u);
+            SetFlash(0.45f * (1f - u) * (0.6f + 0.4f * Mathf.Sin(limpAge * 21f)));
             if (kind == Kind.Reacher)
             {
-                if (reachMount != null) reachMount.localPosition += Vector3.down * 2.5f * dt;
-                extraDrift = Vector3.zero;
+                // The arm wilts: it falls slack toward the water as the den draws it down.
+                extraDrift = new Vector3(0f, 0f, Tide * 0.45f);
+                if (reachMount != null)
+                {
+                    float fall = Mathf.Clamp01(limpAge / limpTime);
+                    reachMount.rotation = Quaternion.Euler(Mathf.LerpAngle(limpArm, 12f, fall * fall), reachYaw, 0f);
+                    reachMount.localPosition += Vector3.down * Mathf.Lerp(0.2f, 5f, u) * dt;
+                }
+                if (reach != null)
+                {
+                    TentacleRig.Pose p = reach.pose;
+                    float k = 1f - Mathf.Exp(-4f * dt);
+                    p.curl = Mathf.Lerp(p.curl, 1.6f, k); p.tipCurl = Mathf.Lerp(p.tipCurl, 1.5f, k);
+                    p.wave = Mathf.Lerp(p.wave, 0.2f, k); p.sway = Mathf.Lerp(p.sway, 0.25f, k); p.waveSpeed = 1.2f;
+                    reach.pose = p;
+                    reach.Glow = glow;
+                }
             }
-            else floatOffset = Mathf.Max(baseFloat - 0.8f, floatOffset - 0.5f * dt);
+            else
+            {
+                current *= Mathf.Exp(-1.2f * dt);
+                extraDrift = current + new Vector3(0f, 0f, Tide * 0.45f);
+                limp = Mathf.Clamp01(limpAge / 0.8f);
+                if (u <= 0f) under = Mathf.MoveTowards(under, -0.35f, 1.2f * dt);   // bobs up on its side first
+                else under += 2f * u * (LimpDepth + 0.35f) / (limpTime * 0.75f) * dt;
+                PlaceLimp();
+                PoseArms(Mathf.Lerp(0.4f, -0.7f, limp), 1.5f, 0.25f, 1.4f);   // arms slack, trailing up after it
+                if (model != null) model.Glow = glow;
+            }
+            bubbleTimer -= dt;
+            if (bubbleTimer <= 0f)
+            {
+                bubbleTimer = 0.14f;
+                Vector3 at = kind == Kind.Reacher && reach != null ? reach.JointWorld(reach.JointCount / 3) : transform.position;
+                AbilityFx.Bubbles(at, 0.7f, 3);
+                if (Random.value < 0.35f) Ripple(at, 1.5f, 1.2f, 0.6f);
+            }
             if (stunLeft > 0f) return;
             stunned = false;
-            if (model != null) { model.Glow = 1f; model.Mood = kind == Kind.Dumbo ? 1f : 0f; }
+            SetFlash(0f);
+            FreeArms();
             if (attacksLeft > 0 && kind != Kind.Mimic)
             {
+                if (model != null) { model.Glow = 1f; model.Mood = 0f; }
                 step = kind == Kind.Reacher ? Step.Recover : Step.Idle;
                 cooldown = 1.2f;
                 floatOffset = baseFloat;
@@ -498,6 +568,7 @@ namespace StarlitTides
             floatOffset -= sinkSpeed * dt;
             if (decoy && model != null) model.transform.localScale = modelScale * (0.6f + 0.4f * Mathf.Clamp01(life / 1.8f));
             if (kind == Kind.Reacher && reachMount != null) reachMount.localPosition += Vector3.down * 3f * dt;
+            if (under > 0f) { under += 2f * dt; PlaceLimp(); }   // it was stunned: straight on down, still limp
             if (life <= 0f) { ShowReach(false); Despawn(); }
         }
 
@@ -541,10 +612,8 @@ namespace StarlitTides
             if (tornFree)
             {
                 attacksLeft = 0;
-                stunned = true; stunLeft = 1.2f;
                 current = away.normalized * 4f;
-                if (model != null) { model.Glow = 0.25f; model.Mood = 1f; }
-                SetFlash(0f);
+                GoLimp(1.2f);
             }
             else Leave(1f);
         }
@@ -1154,15 +1223,34 @@ namespace StarlitTides
             return t;
         }
 
-        /// <summary>Builds the templates and a few pooled copies of each, so the first encounter doesn't stutter.</summary>
+        // How many of each wait in the pool (the Kraken sends four Reachers at once).
+        static readonly (Octopus.Kind kind, int count)[] ready =
+        {
+            (Octopus.Kind.Ringlet, 9), (Octopus.Kind.Reacher, 4), (Octopus.Kind.Inkjet, 4), (Octopus.Kind.Mimic, 3), (Octopus.Kind.Dumbo, 6),
+        };
+        static EncounterDirector filler;   // who fills the pool, or has filled it (gone after a scene load, like the pool)
+
+        /// <summary>Builds the templates and a few pooled copies of each, one octopus at a time (together they are
+        /// about 180 arms, a long frame if made at once). It happens once a scene, so call it whenever octopuses
+        /// may be near. One wanted before its turn is simply made then.</summary>
         public static void Prewarm()
         {
-            PoolManager.Prewarm(Template(Octopus.Kind.Ringlet), 9);
-            PoolManager.Prewarm(Template(Octopus.Kind.Reacher), 2);
-            PoolManager.Prewarm(Template(Octopus.Kind.Inkjet), 4);
-            PoolManager.Prewarm(Template(Octopus.Kind.Mimic), 3);
-            PoolManager.Prewarm(Template(Octopus.Kind.Dumbo), 6);
-            PoolManager.Prewarm(InkCloud.Template(), 3);
+            EncounterDirector host = EncounterDirector.Instance;
+            if (host == null || filler == host) return;
+            filler = host;
+            host.StartCoroutine(Fill());
+        }
+
+        static IEnumerator Fill()
+        {
+            var gap = new WaitForSeconds(0.1f);
+            foreach (var (kind, count) in ready)
+            {
+                GameObject t = Template(kind);
+                yield return gap;
+                for (int i = 0; i < count; i++) { PoolManager.AddCopy(t); yield return gap; }
+            }
+            for (int i = 0; i < InkCloud.MaxClouds; i++) { PoolManager.AddCopy(InkCloud.Template()); yield return gap; }
         }
 
         /// <summary>One octopus of a kind from the pool, at p (call its Begin... next).</summary>

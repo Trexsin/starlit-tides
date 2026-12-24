@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: 20188136381134b9bb1577060ac5bd22
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 12391, guid: 0000000000000000e000000000000000, type: 0}
+  runtimePlatform: 8
+  graphicsDeviceType: 16
+  version: 0
+  qualityLevelName: High
+  shaderVariantCount: 85
+  graphicsStateCount: 190

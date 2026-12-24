@@ -13,8 +13,8 @@
 //                 -> Maelstrom         twice as wide, open for longer
 //   Breakwater    (Rare)       a rock that hits the boat bursts into orbs instead
 //                 -> Icebreaker        twice as often, the chunks stun, and a dash smashes rocks for free
-//   Whale Song    (Legendary)  a spirit whale breaches beside you and stuns everything near, then what comes near
-//                 -> Sky Whale         sooner, and the whale swims into the sky and drops stars on the next attackers
+//   Whale Song    (Legendary)  a spirit whale swims beside you, takes every hit, and its song ends hunts for good
+//                 -> Sky Whale         sooner, and the whale leaves into the sky and drops stars on the next attackers
 
 using System.Collections.Generic;
 using UnityEngine;
@@ -576,81 +576,91 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Whale Song
-    // Active. A whale made of starlight rises beside the boat, breaches, and the wave of
-    // light from its song stuns every creature near, and for a few seconds any that come near. Sky Whale: it keeps rising
-    // into the sky, and for a while after its song a star falls from it on each
-    // creature that comes back to attack (five in all).
+    // Active. A whale made of starlight breaches beside the boat and swims along with it.
+    // While it is there it takes every hit meant for the boat (rocks and bosses too), and
+    // its song ends hunts: a creature that hears it turns and leaves for good, however many
+    // attacks it had left. A stun only costs a hunter one of them.
+    // Sky Whale: it comes sooner, and it leaves up into the sky, from where a star falls on
+    // each creature that attacks next (five in all).
     public class WhaleSong : Ability
     {
         public WhaleSong(AbilitySystem s) : base(s) { }
         public override string Id { get { return "whale_song"; } }
 
         static readonly Color Spirit = new Color(0.9f, 1.5f, 2.6f);
-        const float Duration = 1.8f, SingAt = 0.25f, StarSeconds = 15f;   // it sings under half a second after the key
-        float Radius { get { return R(18f, 19.5f, 21f, 22.5f, 24f); } }
+        const float Radius = 22f;
+        const float SingAt = 0.3f;                                    // the song, just after the key; the hits stop at once
+        const float RiseTime = 1.6f, RollTime = 1.6f, LeaveTime = 1.1f;   // the breach, each roll at the surface, the way out
+        const float StarSeconds = 15f;
 
-        public override bool WouldCatch(Vector3 b) { return HuntersWithin(b, Radius, 2); }
+        float Seconds { get { return R(4f, 4.5f, 5f, 5.5f, 6f); } }
+        bool Here { get { return left > 0f; } }
 
-        float StunFor { get { return R(2f, 2.2f, 2.4f, 2.6f, 2.8f); } }
-        int starsLeft;
-        float starsUntil, nextStar;
         GameObject whale;
         Material mat;
         Light light;
-        float t = -1f, side = 1f;
-        bool sang, splashed;
-        float songLeft;   // the song still hangs over the water
-        readonly HashSet<Obstacle> sung = new HashSet<Obstacle>();
+        float left, age, leaving, side = 1f, moteTimer;
+        Vector3 beside;   // the boat's place, followed a little late
+        bool sang, landed;
+        int starsLeft;
+        float starsUntil, nextStar;
+        readonly HashSet<Obstacle> heard = new HashSet<Obstacle>();
         readonly List<Obstacle> near = new List<Obstacle>();
+
+        public override bool WouldCatch(Vector3 b) { return HuntersWithin(b, Radius, 2); }
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = R(30f, 28.5f, 27f, 25.5f, 24f) * (Evolved ? 0.75f : 1f);
+            cooldown = R(36f, 34f, 32f, 30f, 28f) * (Evolved ? 0.75f : 1f);
             Vector3 b = boat.transform.position;
-            if (playing && t < 0f) wait -= dt * Haste;
-            if (playing) DropStars(b);
-            if (playing && songLeft > 0f)
+            if (playing)
             {
-                songLeft -= dt;
-                AbilitySystem.StunAround(b, Radius, StunFor, sung);   // each creature once
+                wait -= dt * Haste;
+                DropStars(b);
+                if (Called()) Call(b);
             }
-            if (playing && t < 0f && Called()) Begin(b);
-            if (t < 0f) return;
-            if (playing) t += dt / Duration;
-            float k = Mathf.Clamp01(t);
-
-            // An arc beside the boat: up out of the water, over, and back down (Sky Whale: on up into the sky).
-            float water = AbilitySystem.WaterHeight(b);
-            float x = b.x + side * Mathf.Lerp(6f, 2.5f, k);
-            float z = b.z + Mathf.Lerp(-2f, 10f, k);
-            float y = Evolved ? water - 3f + 22f * k * k + 6f * Mathf.Sin(k * Mathf.PI) : water - 3f + 9f * Mathf.Sin(k * Mathf.PI);
-            Vector3 p = new Vector3(x, y, z);
-            Vector3 vel = new Vector3(-side * 3.5f, Evolved ? 44f * k + 18f * Mathf.Cos(k * Mathf.PI) : 28f * Mathf.Cos(k * Mathf.PI), 12f);
-            whale.transform.position = p;
-            whale.transform.rotation = Quaternion.LookRotation(vel.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, 90f);
-            float fade = Mathf.Clamp01(k / 0.15f) * (1f - Mathf.Clamp01((k - 0.8f) / 0.2f));
-            mat.SetFloat(AbilitySystem.FadeId, fade);
-            light.intensity = 4f * fade;
-
-            if (!sang && k >= SingAt)
+            if (!Here) return;
+            if (playing)
             {
-                sang = true;
-                Sing(b);
+                left -= dt;
+                age += dt;
+                leaving = Mathf.MoveTowards(leaving, left < LeaveTime ? 1f : 0f, dt / LeaveTime);
+                beside = Vector3.Lerp(beside, b, 1f - Mathf.Exp(-6f * dt));
+                if (!sang && age >= SingAt) Sing(b);
+                if (sang) SendHuntersAway(b);
+                moteTimer -= dt;
+                if (moteTimer <= 0f) { moteTimer = 0.16f; AbilityFx.Motes(b, 1, Spirit * 0.45f, 1.8f, 1.2f, 0.3f); }
+                if (!Here) { Leave(); return; }
             }
-            if (!Evolved && !splashed && k >= 0.92f)
-            {
-                splashed = true;
-                Vector3 s = new Vector3(x, water, z);
-                if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, s);
-                AbilitySystem.Ripple(s, 5f, 1.3f, 1f);
-            }
-            if (t >= 1f) Hide();
+            Place();
         }
 
-        void Begin(Vector3 b)
+        // It takes the hit. AbilitySystem asks the whale first, so no bubble or breakwater is spent on it.
+        public override bool TryBlock(Obstacle obstacle)
+        {
+            if (!Here) return false;
+            BoatController boat = BoatController.Instance;
+            Vector3 at = obstacle.transform.position;
+            if (boat != null) at = Vector3.MoveTowards(boat.transform.position, at, 1.5f);
+            at.y = AbilitySystem.WaterHeight(at) + 0.8f;
+            AbilityFx.Flare(at, 5f, Spirit, 0.3f);
+            AbilityFx.Shockwave(at, 4f, Spirit * 0.6f, 0.45f);
+            AbilityFx.Sparks(at, 20, Spirit, 7f, 0.5f);
+            AbilitySystem.Ripple(at, 3f, 1.2f, 0.8f);
+            return true;
+        }
+
+        void Call(Vector3 b)
         {
             wait = cooldown;
             LastFired = Time.time;
+            heard.Clear();
+            sang = false;
+            if (Here)   // called again while it's here (Echo Lantern): it stays, and sings again
+            {
+                left = Seconds;
+                return;
+            }
             if (whale == null)
             {
                 mat = sys.Glow(Spirit, 0.5f, 1.6f, 2.2f, 0f, 0.45f);
@@ -660,38 +670,110 @@ namespace StarlitTides
                 body.transform.localScale = new Vector3(6f, 4.5f, 9f);
                 light = sys.PointLight(whale, new Color(0.6f, 0.8f, 1f), 18f, 0f);
             }
+            left = Seconds;
+            age = 0f;
+            leaving = 0f;
+            moteTimer = 0f;
+            landed = false;
+            beside = b;
             side = Random.value < 0.5f ? -1f : 1f;
-            if (Mathf.Abs(b.x + side * 6f) > PlayArea.ObstacleHalfWidth + 4f) side = -side;
+            if (Mathf.Abs(b.x + side * 6.5f) > PlayArea.ObstacleHalfWidth + 4f) side = -side;
             whale.SetActive(true);
-            t = 0f;
-            sang = false;
-            splashed = false;
-            Vector3 rise = new Vector3(b.x + side * 6f, AbilitySystem.WaterHeight(b), b.z - 2f);
-            if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, rise);
-            AbilitySystem.Ripple(rise, 6f, 1.3f, 1.2f);
+            Splash(new Vector3(b.x + side * 6.5f, 0f, b.z - 3f), 6f);
+        }
+
+        // Where it swims, from the boat: up out of the water in one big leap, then rolling along
+        // at the surface, and down at the end (Sky Whale: up). The height is over the water.
+        Vector3 Path(float a, float gone)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, a / RiseTime);
+            bool rising = a < RiseTime;
+            float wave = Mathf.Sin(Mathf.PI * (rising ? a / RiseTime : (a - RiseTime) / RollTime));
+            float y = -2.6f + (rising ? 8.5f : 2.9f) * wave * wave + (Evolved ? 26f : -5f) * gone * gone;
+            return new Vector3(side * Mathf.Lerp(6.5f, 4.5f, k), y, Mathf.Lerp(-3f, 1.5f, k));
+        }
+
+        void Place()
+        {
+            const float Ahead = 0.05f, Swim = 12f;
+            Vector3 at = Path(age, leaving);
+            Vector3 next = Path(age + Ahead, leaving > 0f ? leaving + Ahead / LeaveTime : 0f);
+            Vector3 p = new Vector3(beside.x + at.x, 0f, beside.z + at.z);
+            p.y = AbilitySystem.WaterHeight(p) + at.y;
+            whale.transform.position = p;
+            whale.transform.rotation = Quaternion.LookRotation((next - at) / Ahead + Vector3.forward * Swim, Vector3.up) * Quaternion.Euler(0f, 0f, 90f);
+
+            // Bright in the leap, softer while it swims along, so it doesn't hide the sea beside you.
+            float fade = Mathf.Clamp01(age / 0.25f) * Mathf.Lerp(1f, 0.6f, (age - RiseTime * 0.7f) / 0.6f) * (1f - Mathf.Clamp01((leaving - 0.5f) / 0.5f));
+            mat.SetFloat(AbilitySystem.FadeId, fade);
+            light.intensity = 4f * fade;
+
+            if (!landed && age >= RiseTime * 0.8f)
+            {
+                landed = true;
+                Splash(p, 5f);
+            }
+        }
+
+        static void Splash(Vector3 at, float size)
+        {
+            at.y = AbilitySystem.WaterHeight(at);
+            if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, at);
+            AbilitySystem.Ripple(at, size, 1.3f, 1.1f);
         }
 
         void Sing(Vector3 b)
         {
-            sung.Clear();
-            songLeft = R(3f, 3.5f, 4f, 4.5f, 5f);
-            AbilitySystem.StunAround(b, Radius, StunFor, sung);
-            AbilitySystem.Ripple(b, 10f, 1.2f, 1.4f);
+            sang = true;
             Color c = Spirit;
+            AbilitySystem.Ripple(b, 10f, 1.2f, 1.4f);
             AbilityFx.Flare(whale.transform.position, 12f, c, 0.5f);
             AbilityFx.Shockwave(b, Radius, c * 0.6f, 0.9f);
             AbilityFx.Shockwave(b, Radius * 0.6f, c * 0.3f, 1.2f);
             AbilityFx.Motes(b, 30, c * 0.4f, 6f, 2.4f, 0.4f);
             if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.2f, 0.45f);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.MediumSplash, b, 1f);
+        }
 
+        // Everything in earshot, newcomers too, once each.
+        void SendHuntersAway(Vector3 b)
+        {
+            near.Clear();
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Obstacle o = thing as Obstacle;
+                if (o == null || !o.isActiveAndEnabled || heard.Contains(o) || !Hears(o)) continue;
+                Vector3 d = o.transform.position - b; d.y = 0f;
+                if (d.magnitude - o.radius * 0.6f <= Radius) near.Add(o);
+            }
+            foreach (Obstacle o in near)   // (leaving can change the active list)
+            {
+                heard.Add(o);
+                o.SendAway(b);
+                AbilityFx.StunBurst(o.transform.position);
+            }
+        }
+
+        // What light can stun, and hunters another stun has already caught or left wary. Not bosses.
+        static bool Hears(Obstacle o)
+        {
+            if (o.Stunnable) return true;
+            SeaCreature hunter = o as SeaCreature;
+            if (hunter != null) return !hunter.stunImmune && (hunter.IsHostile || hunter.IsStunned);
+            Octopus octopus = o as Octopus;
+            return octopus != null && octopus.IsCreature && octopus.IsStunned;
+        }
+
+        void Leave()
+        {
+            Hide();
             if (!Evolved) return;
             starsLeft = 5;
             starsUntil = Time.time + StarSeconds;
             nextStar = Time.time + 0.4f;
         }
 
-        // Sky Whale: the creatures it just stunned can't be stunned again yet, so its stars wait for the next attackers.
+        // Sky Whale: once it has gone, its stars wait for the next attackers.
         void DropStars(Vector3 b)
         {
             if (starsLeft <= 0 || Time.time < nextStar) return;
@@ -702,13 +784,13 @@ namespace StarlitTides
             nextStar = Time.time + 0.35f;
         }
 
-        protected override void OnLost() { starsLeft = 0; songLeft = 0f; }
+        protected override void OnLost() { starsLeft = 0; }
 
         public override void Hide()
         {
             if (whale != null) whale.SetActive(false);
             if (light != null) light.intensity = 0f;
-            t = -1f;
+            left = 0f;
         }
     }
 

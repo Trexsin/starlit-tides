@@ -60,7 +60,7 @@ namespace StarlitTides
                 }
                 yield return null;
             }
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.1f, 500f, "The storm missed  <color=#FFD27A>+10% light</color>");
+            d.PaySurvived(0.16f, 1100f, "The storm missed");
         }
 
         static void Hit(SeaEventDirector d, Vector3 at)
@@ -70,7 +70,7 @@ namespace StarlitTides
             SeaEventDirector.Burst(at);
             SeaEventDirector.Ripple(at, 6f, 3f, 1.5f);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.BigSplash, at, 0.8f);
-            if (!d.StrikeAt(at, Radius, 0.12f)) d.SpawnOrb(at + Vector3.forward * 2f, 0.8f);
+            if (!d.StrikeAt(at, Radius, 0.12f)) d.SpawnOrb(at + Vector3.forward * 2f, 1.2f);
         }
     }
 
@@ -95,13 +95,13 @@ namespace StarlitTides
                 for (int i = 0; i < 6; i++)
                 {
                     float x = Mathf.Lerp(-SeaEventDirector.OrbLane * 0.85f, SeaEventDirector.OrbLane * 0.85f, i / 5f);
-                    d.SpawnOrb(new Vector3(x, 0f, SeaEventDirector.SpawnZ + x * lean), 0.7f);
+                    d.SpawnOrb(new Vector3(x, 0f, SeaEventDirector.SpawnZ + x * lean), 1f);
                 }
                 yield return SeaEventDirector.Wait(1.5f);
                 yield return Ease(ocean, 0.15f, 2.5f);
             }
             yield return Ease(ocean, 0f, 2f);
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.1f, 500f, "Rode the swells  <color=#FFD27A>+10% light</color>");
+            d.PaySurvived(0.16f, 1100f, "Rode the swells");
         }
 
         static IEnumerator Ease(OceanController ocean, float to, float seconds)

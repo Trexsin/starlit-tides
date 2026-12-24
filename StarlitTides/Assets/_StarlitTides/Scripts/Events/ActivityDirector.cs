@@ -13,7 +13,7 @@
 //   Lost Lanterns   relight paper lanterns; they follow you; bring them home
 //   Marked Hunter   three gold-marked hunters: stun them or outlast them
 //
-// The best reward is a free level (a card pick). Activities use the same tools
+// The full reward is light, points and a third of a level. Activities use the same tools
 // as sea events (SeaEventDirector's helpers, their own EventProps).
 //
 // Added at runtime by RunSystems.
@@ -33,6 +33,9 @@ namespace StarlitTides
         public abstract Color Tint { get; }
         /// <summary>No creature encounters start while it runs.</summary>
         public virtual bool HoldsEncounters { get { return false; } }
+        /// <summary>No formations (walls of islands, sliding doors) are laid while this is true: the challenge needs a
+        /// clear way to sail.</summary>
+        public virtual bool NeedsOpenSea { get { return false; } }
         /// <summary>Encounter gaps multiplier while it runs (below 1 = more creatures).</summary>
         public virtual float EncounterGapMul { get { return 1f; } }
 
@@ -53,6 +56,7 @@ namespace StarlitTides
         public Activity Offered { get; private set; }
         public bool Busy { get { return Current != null; } }
         public bool HoldsEncounters { get { return Current != null && Current.HoldsEncounters; } }
+        public bool NeedsOpenSea { get { return Current != null && Current.NeedsOpenSea; } }
         public float EncounterGapMul { get { return Current != null ? Current.EncounterGapMul : 1f; } }
         /// <summary>Set by the activity before it ends: did the player succeed?</summary>
         public bool Succeeded { get; set; }
@@ -126,7 +130,8 @@ namespace StarlitTides
         void MakeOffer(Activity a)
         {
             Offered = a;
-            beaconPos = new Vector3(GameRandom.Encounter.Range(-SeaEventDirector.Lane * 0.5f, SeaEventDirector.Lane * 0.5f), 0f, SeaEventDirector.SpawnZ);
+            float half = SeaEventDirector.Lane * 0.5f, x = GameRandom.Encounter.Range(-half, half);
+            beaconPos = new Vector3(OpenWater(x, SeaEventDirector.SpawnZ, 2.5f, 4f, -half * 1.4f, half * 1.4f), 0f, SeaEventDirector.SpawnZ);
             Color c = a.Tint;
             beaconColumn = props.Column(beaconPos, new Color(c.r * 1.6f, c.g * 1.6f, c.b * 1.6f), 0.55f, 16f, 0f);
             beaconRing = props.Ring(beaconPos, beaconRadius - 0.5f, new Color(c.r * 2f, c.g * 2f, c.b * 2f), 0f, 14);
@@ -156,6 +161,7 @@ namespace StarlitTides
         {
             Current = a;
             Succeeded = false;
+            if (a.NeedsOpenSea && ObstacleCourse.Instance != null) ObstacleCourse.Instance.StandDown();
             SeaEventDirector.Burst(new Vector3(SeaEventDirector.BoatX, 0.5f, SeaEventDirector.BoatZ));
             if (HudView.Instance != null) HudView.Instance.Popup("<color=#" + ColorUtility.ToHtmlStringRGB(a.Tint) + ">" + a.Title.ToUpper() + "</color>");
             if (OnActivityStarted != null) OnActivityStarted(a);
@@ -214,6 +220,15 @@ namespace StarlitTides
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity(text, color);
         }
 
+        /// <summary>A place across the lane for something to sail to, as near to x as there is open water for it (within
+        /// lo..hi), and keeps that water free of obstacles from now on.</summary>
+        public static float OpenWater(float x, float z, float halfX, float halfZ, float lo, float hi)
+        {
+            OrbPlacement.ClearX(ref x, z, halfX, halfZ, lo, hi);
+            if (ObstacleCourse.Instance != null) ObstacleCourse.Instance.Reserve(new Vector3(x, 0f, z), halfX + 0.6f, halfZ + 1f);
+            return x;
+        }
+
         /// <summary>A share of the XP the current level needs (0.25 = a quarter of a level).</summary>
         public static void BonusXp(float share)
         {
@@ -222,6 +237,6 @@ namespace StarlitTides
         }
 
         /// <summary>XP share for completing an activity in full.</summary>
-        public const float ActivityXp = 0.25f;
+        public const float ActivityXp = 0.35f;
     }
 }

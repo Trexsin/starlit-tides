@@ -21,6 +21,9 @@
 // made in code) has no mesh there. So every material that exists by then (pooled
 // copies are already made) is also drawn once on a small sphere.
 //
+// Under the loading screen on Mac and PC (the first launch after an install or an update) all of this,
+// and the scene itself, is drawn a few materials at a time: the picture on the screen keeps moving.
+//
 // In the editor, shaders compile in the background and draw as cyan stand-ins
 // until they are ready (what looked like textures arriving late). Until the
 // first warm-up is done they compile on the spot instead: the editor stalls a
@@ -65,11 +68,40 @@ namespace StarlitTides
             instance.StartCoroutine(instance.Warm(0.2f));
         }
 
+        /// <summary>True until the launch's own warm-up is done (LoadingScreen covers it on a phone).</summary>
+        public static bool Busy { get { return instance != null && !instance.started; } }
+
+        /// <summary>How far the drawing a little at a time has come (0-1).</summary>
+        public static float Progress { get; private set; }
+
+        static readonly List<Renderer> hidden = new List<Renderer>();
+
+        /// <summary>Leaves the scene's objects undrawn until the warm-up brings them back a few at a time.</summary>
+        public static void HideScene()
+        {
+            foreach (Renderer r in FindObjectsByType<Renderer>())
+                if (!r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+        }
+
+        /// <summary>Draws all of them again.</summary>
+        public static void ShowScene()
+        {
+            foreach (Renderer r in hidden) if (r != null) r.forceRenderingOff = false;
+            hidden.Clear();
+        }
+
         bool started;
 
         IEnumerator Start()
         {
-            yield return Warm(1.5f);
+            if (LoadingScreen.Covering)
+            {
+                // Under the loading screen, before auto-detect measures anything.
+                while (LoadingScreen.Holding) yield return null;
+                yield return Warm(0f, false);
+                ShowScene();
+            }
+            else yield return Warm(1.5f);
 #if UNITY_EDITOR
             RestoreAsync();
 #endif
@@ -80,11 +112,11 @@ namespace StarlitTides
             yield return RenderCheck();
         }
 
-        IEnumerator Warm(float delay)
+        IEnumerator Warm(float delay, bool afterDetect = true)
         {
             running = true;
-            yield return new WaitForSecondsRealtime(delay);
-            while (DisplayManager.Instance != null && DisplayManager.Instance.Detecting) yield return new WaitForSecondsRealtime(0.5f);
+            if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
+            while (afterDetect && DisplayManager.Instance != null && DisplayManager.Instance.Detecting) yield return new WaitForSecondsRealtime(0.5f);
             Camera main = Camera.main;
             if (main == null) { running = false; yield break; }
             float start = Time.realtimeSinceStartup;
@@ -149,6 +181,7 @@ namespace StarlitTides
             Mesh ball = Ball();
             int cols = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(materials.Count * 1.6f)));
             float gap = 44f / cols;
+            if (hidden.Count > 0) yield return LittleByLittle(holder, materials, ball, cam, origin);
             for (int pass = 0; pass < 3; pass++)
             {
                 if (ball != null)
@@ -167,6 +200,46 @@ namespace StarlitTides
             Destroy(holder);
             running = false;
             Debug.Log("[Starlit Tides] Shader warm-up: drew " + i + " prefabs and " + materials.Count + " materials in " + ((Time.realtimeSinceStartup - start) * 1000f).ToString("0") + " ms.");
+        }
+
+        // Shows the scene and the copies material by material, then every material on a small sphere, as many
+        // in a frame as keep the loading screen moving.
+        static IEnumerator LittleByLittle(GameObject holder, List<Material> materials, Mesh ball, Camera cam, Vector3 origin)
+        {
+            foreach (Renderer r in holder.GetComponentsInChildren<Renderer>(true)) { r.forceRenderingOff = true; hidden.Add(r); }
+            var steps = new List<List<Renderer>>();
+            var stepOf = new Dictionary<Material, List<Renderer>>();
+            foreach (Renderer r in hidden)
+            {
+                Material m = r != null ? r.sharedMaterial : null;
+                if (m == null) continue;
+                if (!stepOf.TryGetValue(m, out List<Renderer> step)) { stepOf[m] = step = new List<Renderer>(); steps.Add(step); }
+                step.Add(r);
+            }
+            materials = materials.FindAll(m => m != null);
+            int total = steps.Count + (ball != null ? materials.Count : 0), helping = 1, frames = 0;
+            float start = Time.realtimeSinceStartup, longest = 0f;
+            for (int done = 0; done < total && LoadingScreen.Covering;)
+            {
+                for (int n = 0; n < helping && done < total; n++, done++)
+                {
+                    if (done < steps.Count) foreach (Renderer r in steps[done]) { if (r != null) r.forceRenderingOff = false; }
+                    else
+                        Graphics.RenderMesh(new RenderParams(materials[done - steps.Count]) { camera = cam, layer = 0 }, ball, 0,
+                                            Matrix4x4.TRS(origin + new Vector3((n - 2.5f) * 4f, 0f, 26f), Quaternion.identity, Vector3.one * 3f));
+                }
+                Progress = done / (float)total;
+                // The sea's reflections draw into another kind of target: bring them along.
+                if (frames % 8 == 7 && ReflectionProbeRefresher.Instance != null) ReflectionProbeRefresher.Instance.Refresh();
+                yield return null;
+                float took = Time.unscaledDeltaTime;
+                helping = took < 0.035f ? Mathf.Min(helping + 1, 6) : took > 0.07f ? 1 : helping;
+                longest = Mathf.Max(longest, took);
+                frames++;
+            }
+            ShowScene();
+            Debug.Log("[Starlit Load] drew " + total + " materials a few at a time in " + ((Time.realtimeSinceStartup - start) * 1000f).ToString("0") + " ms, "
+                      + frames + " frames, longest " + (longest * 1000f).ToString("0") + " ms");
         }
 
         IEnumerator RenderCheck()

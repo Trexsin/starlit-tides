@@ -27,7 +27,7 @@
 //                     in clip space, so the line is the same pixel width at any
 //                     distance, and it fades out far away. Off on Low quality.
 //                     Builders switch it off per material with
-//                     material.SetShaderPassEnabled("SRPDefaultUnlit", false).
+//                     material.SetShaderPassEnabled("StarlitOutline", false).
 //
 //  Property names match URP Lit (_BaseColor, _BaseMap, _Smoothness,
 //  _EmissionColor), so scripts that drive them (LanternFlicker, LightMeter)
@@ -281,13 +281,13 @@ Shader "StarlitTides/Stylized"
         }
 
         // ---------------------------------------------------------------------
-        // 2. Outline (inverted hull). URP draws "SRPDefaultUnlit" passes in the
-        //    same opaque pass as the forward pass.
+        // 2. Outline (inverted hull). StarlitOutlineFeature draws every outline
+        //    together, just before the forward passes.
         // ---------------------------------------------------------------------
         Pass
         {
             Name "Outline"
-            Tags { "LightMode" = "SRPDefaultUnlit" }
+            Tags { "LightMode" = "StarlitOutline" }
             Cull Front
             ZWrite On
 

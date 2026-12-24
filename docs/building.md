@@ -34,6 +34,45 @@ ditto -c -k --norsrc --noextattr --keepParent StarlitTides/Builds/macOS/StarlitT
 
 Builds are published as GitHub Releases rather than committed.
 
+## Releasing an update
+
+```bash
+tools/release.sh 0.3.0 "What is new, in a line or two"
+```
+
+This builds the Mac, Windows and Android versions from the project folder as it is, signs them and publishes a GitHub release. Close Unity first. Add `--dry-run` to do everything except publishing; the files land in `StarlitTides/Builds/Release/`.
+
+Installed games find the new version the next time they are opened (or within an hour), and download it by themselves:
+
+| System | How it gets installed |
+|---|---|
+| macOS | When the game is closed, or at once with the plate on the main menu. The app has to be in Applications or another folder it can change, not run straight from Downloads. |
+| Windows | The same. The game's folder has to be writable, so not `Program Files`. |
+| Android | Tap the plate. The first time, Android asks to allow installs from the game. On mobile data the game asks before downloading. |
+| iOS | Not possible from inside an app: use TestFlight or the App Store, which update by themselves. |
+
+When something goes wrong, the game keeps running as it is and:
+
+- **The connection drops or stalls:** it tries again after a minute, then after longer waits up to an hour. What was already downloaded is kept, even when the game is closed.
+- **The download is damaged, or can't be unpacked:** it tries once more, then the plate opens the download page instead. The same after three failed installs.
+- **The game is opened again before the install starts:** the install waits for the next time the game is closed.
+- **Two copies are open at once** (Mac, Windows): only one of them looks after the update.
+- **Android's install question is cancelled or left alone:** the plate offers the update again.
+- **A Windows install is cut short** (the PC was switched off, say): the next launch installs that version again, as long as the game still starts.
+
+The game's log has `[Starlit Update]` lines, and an install leaves `log.txt` in the `update` folder next to the save until the game's next check.
+
+The script checks the packages before publishing (version numbers, the Android signature, that they unpack properly), and afterwards checks that the live files are the ones it made. To take back a bad version, publish a fixed one with a higher number: games never go back to a lower one.
+
+Versions without the updater (0.2.0 and older) have to be replaced by hand once.
+
+Two files on the release computer decide who can update the game. Back both up, and never commit them: without them installed games refuse every later version.
+
+- `~/.starlit-tides/update_key.pem` signs `latest.json`. Its public half is in `Updater.cs`.
+- `~/.android/debug.keystore` signs the Android app.
+
+To try the updater without publishing, build with `-diagnostics` and start the game with `-starlitUpdate file:///path/to/latest.json`, a note signed with the same key.
+
 ## Phones
 
 The phone builds are the same game in landscape, with touch controls (`TouchControls`) and their own graphics choices (`PhoneProfile`, see [rendering.md](rendering.md#performance)). No phone build has been released yet, and the Android one has not been tried on a real device.
@@ -55,6 +94,35 @@ To run it in the iOS Simulator on an Apple silicon Mac, pass `-iosSimulator` ins
 ```bash
 /Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity -batchmode -quit -projectPath StarlitTides -buildTarget iOS -executeMethod StarlitTides.EditorTools.GameBuilder.BuildIOS -iosSimulator
 ```
+
+### Recording the GPU code
+
+This is for phones only: Mac and PC need no recording (see [rendering.md](rendering.md)). Phones prepare the game's GPU code behind the loading screen at first launch (`LoadingScreen`), from the recordings in `Assets/_StarlitTides/Resources/GpuCode`. Record them again after changing shaders, materials, quality settings or render passes. An old recording breaks nothing, but the setups it misses are made when they are first drawn, which can pause the game for a moment.
+
+1. Make a simulator build with `-iosSimulator -diagnostics` and install it in the iOS Simulator. Use a test install: the recorder changes the saved quality. (Recording on a real iPhone gave an empty file; recordings from the simulator work on the iPhone.)
+2. Start it once for each preset (`High`, `Medium`, `Low`) with the environment variable `STARLIT_RECORD_GPU`. It goes through the menus, every zone, sea event and boss by itself, saves a file and quits after about 2.5 minutes.
+
+   ```bash
+   SIMCTL_CHILD_STARLIT_RECORD_GPU=High xcrun simctl launch booted APP_ID
+   ```
+
+3. Copy `iOS_High.graphicsstate` and the others from the app's Documents folder into `Resources/GpuCode`, replacing the old ones.
+
+Android recordings would be named `Android_High.graphicsstate` and so on; none has been made or tried yet.
+
+### Painting the loading screens
+
+The five loading screens were designed in [`concepts/loading-screens/index.html`](../concepts/loading-screens/index.html) (open it in a browser to see them move). After changing a design there, paint its layers again. This needs Pillow, Google Chrome and a network connection for the fonts:
+
+```bash
+python3 tools/loading_screens/bake.py
+```
+
+It writes the pictures into `Resources/LoadingArt`. How they move is in `UI/LoadingArt.cs`. Desktop builds import the pictures at up to 2160 px wide. Unity compresses a picture only when its width and height are multiples of 4 (an uncompressed one is four times as big), so check the format in the Inspector after changing a size.
+
+Mac and PC show a loading screen only at the first launch of a build. To see it again, delete the `ST_GpuCodeFor` preference. The pause itself comes back only when the graphics driver's own cache is empty too.
+
+Before the game can draw anything, iOS shows a still launch picture: the opening moment of Moonrise, without the title. It is stored in `Scripts/Editor/LaunchScreen` (iPhone and iPad), and `IosLaunchScreen.cs` puts it into every iOS build. After changing Moonrise, make it again with **Starlit Tides > Build > Repaint iOS Launch Picture**. iOS remembers the launch picture of an installed app, so a test device may keep showing the old one until it is restarted.
 
 ## Diagnostics in builds
 

@@ -14,7 +14,13 @@ You sail a small glowing paper boat out of a sleeping harbour and into the open 
 Get the latest build from the [Releases](https://github.com/Trexsin/starlit-tides/releases) page.
 
 - **Windows 10/11 (64-bit):** unzip and run `StarlitTides.exe`. If SmartScreen warns about an unknown app, click *More info*, then *Run anyway*.
-- **macOS 12+ (Apple Silicon or Intel):** unzip and open `StarlitTides.app`. The app isn't notarised, so the first time, right-click it and choose *Open*, or allow it in *System Settings > Privacy & Security*.
+- **macOS 12+ (Apple Silicon or Intel):** unzip, move `StarlitTides.app` to Applications and open it. macOS blocks it the first time, because the app isn't notarised by Apple. Click *Done* (not *Move to Trash*), go to *System Settings > Privacy & Security*, scroll down and click *Open Anyway*. This is needed only once.
+
+  Or paste this into Terminal, which installs the latest version and opens it without the warning:
+
+  ```bash
+  curl -fL https://github.com/Trexsin/starlit-tides/releases/latest/download/StarlitTides-macOS.zip -o /tmp/StarlitTides.zip && rm -rf /Applications/StarlitTides.app && ditto -x -k /tmp/StarlitTides.zip /Applications && open /Applications/StarlitTides.app
+  ```
 
 On first launch the game measures your machine and picks a 3D resolution and quality level that hold around 60 fps. Everything can be changed later in Settings.
 

@@ -133,6 +133,26 @@ namespace StarlitTides
             }
         }
 
+        /// <summary>Air coming up from something sinking: small pale bubbles that pop just over the water.</summary>
+        public static void Bubbles(Vector3 pos, float radius, int count)
+        {
+            AbilityFx fx = Get();
+            if (fx.motes == null) return;
+            var e = new ParticleSystem.EmitParams();
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 c = Random.insideUnitCircle * radius;
+                Vector3 p = pos + new Vector3(c.x, 0f, c.y);
+                p.y = AbilitySystem.WaterHeight(p) + 0.05f;
+                e.position = p;
+                e.velocity = new Vector3(Random.Range(-0.2f, 0.2f), Random.Range(0.3f, 0.9f), Random.Range(-0.2f, 0.2f));
+                e.startColor = new Color(0.75f, 1.05f, 1.25f) * Intensity * Random.Range(0.6f, 1.1f);
+                e.startSize = Random.Range(0.1f, 0.26f);
+                e.startLifetime = Random.Range(0.35f, 0.8f);
+                fx.motes.Emit(e, 1);
+            }
+        }
+
         /// <summary>A lasting soft glow that follows 'parent' and faces the camera. Tint it with SetHalo.</summary>
         public static MeshRenderer Halo(Transform parent, float size, Color color)
         {

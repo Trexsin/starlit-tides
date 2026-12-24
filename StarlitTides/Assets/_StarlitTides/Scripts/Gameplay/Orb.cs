@@ -54,6 +54,9 @@ namespace StarlitTides
         Collider[] colliders;
         WaterDisturber glow;
         float defaultLightValue;
+        Vector3 glide;       // still to go to get clear of an obstacle that moved onto it (OrbPlacement)
+        float nextLook;
+        const float GlideSpeed = 6f, LookEvery = 0.3f, LookUntil = 7f;   // m/s, seconds, metres ahead of the boat
 
         void Awake()
         {
@@ -143,6 +146,8 @@ namespace StarlitTides
             SetHidden(false);
             if (IsGolden) SetGolden(false);
             if (IsDare) SetDare(false);
+            glide = Vector3.zero;
+            nextLook = Time.time + UnityEngine.Random.value * LookEvery;   // (they take turns)
             OrbPlacement.Settle(this);   // never inside a rock, log or course piece
         }
 
@@ -157,8 +162,30 @@ namespace StarlitTides
             if (glow != null) glow.enabled = !hidden;
         }
 
+        // Logs drift, masts come down: while there is still time to follow it, an orb that ends up under
+        // something solid slides out to clear water.
+        void KeepClear(float dt)
+        {
+            if (glide != Vector3.zero)
+            {
+                Vector3 step = Vector3.ClampMagnitude(glide, GlideSpeed * dt);
+                transform.position += step;
+                glide -= step;
+                if (glide.sqrMagnitude < 0.0001f) glide = Vector3.zero;
+                return;
+            }
+            if (Time.time < nextLook) return;
+            nextLook = Time.time + LookEvery;
+            BoatController boat = BoatController.Instance;
+            if (boat == null || transform.position.z < boat.transform.position.z + LookUntil) return;
+            Vector3 move;
+            if (OrbPlacement.Crowded(this, out move)) glide = move;
+        }
+
         protected override void Tick(float dt)
         {
+            KeepClear(dt);
+
             // Moon Magnet: orbs near the boat drift into it (faster the closer they get).
             float magnet = RunModifiers.MagnetRadius;
             // Starburst pulls nearby orbs in too, so the double points are easy to gather.

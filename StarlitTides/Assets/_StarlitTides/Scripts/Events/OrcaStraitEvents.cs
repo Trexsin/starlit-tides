@@ -20,7 +20,7 @@ namespace StarlitTides
         public override string Hint { get { return "The sea is turning. Fight the pull, keep off the core"; } }
         public override Color Tint { get { return new Color(0.55f, 0.85f, 1f); } }
 
-        const float PullRadius = 18f, CoreRadius = 2.2f;
+        const float PullRadius = 18f, CoreRadius = 2.2f, OrbRing = 7f, Lead = 24f;
         static readonly Color Foam = new Color(0.9f, 1.4f, 1.9f), FoamDeep = new Color(0.25f, 0.7f, 1.4f);
 
         class Pool
@@ -40,13 +40,24 @@ namespace StarlitTides
             var pools = new List<Pool>();
             float start = Time.time, side = GameRandom.Encounter.Value < 0.5f ? -1f : 1f;
             int made = 0;
-            while (Time.time - start < 34f)
+            float x = 0f, lead = -1f;   // metres until the next one opens (its water is kept clear from before it comes into view)
+            while (Time.time - start < 36f)
             {
-                if (made < 2 && Time.time - start >= made * 12f)
+                if (made < 2 && lead < 0f && Time.time - start >= made * 12f)
                 {
-                    pools.Add(Open(d, side * GameRandom.Encounter.Range(SeaEventDirector.Lane * 0.1f, SeaEventDirector.Lane * 0.45f), made == 0 ? 1f : -1f));
-                    side = -side;
-                    made++;
+                    x = side * GameRandom.Encounter.Range(SeaEventDirector.Lane * 0.1f, SeaEventDirector.Lane * 0.45f);
+                    lead = Lead;
+                    if (ObstacleCourse.Instance != null) ObstacleCourse.Instance.Reserve(new Vector3(x, 0f, SeaEventDirector.SpawnZ + Lead), OrbRing + 1.5f, OrbRing + 1.5f);
+                }
+                else if (lead >= 0f)
+                {
+                    lead -= DifficultyManager.MetresThisFrame;
+                    if (lead < 0f)
+                    {
+                        pools.Add(Open(d, x, made == 0 ? 1f : -1f));
+                        side = -side;
+                        made++;
+                    }
                 }
                 bool any = false;
                 foreach (Pool p in pools)
@@ -60,7 +71,7 @@ namespace StarlitTides
                 if (made >= 2 && !any) break;
                 yield return null;
             }
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.1f, 500f, "Out of the whirlpool  <color=#FFD27A>+10% light</color>");
+            d.PaySurvived(0.15f, 1000f, "Out of the whirlpool");
         }
 
         Pool Open(SeaEventDirector d, float x, float spin)
@@ -80,7 +91,7 @@ namespace StarlitTides
             for (int i = 0; i < 8; i++)
             {
                 float a = i / 8f * Mathf.PI * 2f;
-                Orb o = d.SpawnOrb(p.centre + new Vector3(Mathf.Cos(a) * 7f, 0f, Mathf.Sin(a) * 7f), 0.9f);
+                Orb o = d.SpawnOrb(p.centre + new Vector3(Mathf.Cos(a) * OrbRing, 0f, Mathf.Sin(a) * OrbRing), 1.2f);
                 if (o != null) { p.orbs.Add(o); p.orbPhase.Add(a); }
             }
             SeaEventDirector.Ripple(p.centre, 10f, 2.5f, 2.5f);
@@ -105,8 +116,8 @@ namespace StarlitTides
             {
                 Orb orb = p.orbs[i];
                 if (orb == null || !orb.gameObject.activeInHierarchy) continue;
-                float a = p.orbPhase[i] + p.spin * AngularSpeed(7f) * t;
-                Vector3 at = p.centre + new Vector3(Mathf.Cos(a) * 7f, 0f, Mathf.Sin(a) * 7f);
+                float a = p.orbPhase[i] + p.spin * AngularSpeed(OrbRing) * t;
+                Vector3 at = p.centre + new Vector3(Mathf.Cos(a) * OrbRing, 0f, Mathf.Sin(a) * OrbRing);
                 orb.transform.position = new Vector3(at.x, orb.transform.position.y, at.z);
             }
             if (Random.value < 0.25f) SeaEventDirector.Ripple(p.centre, 3f, 2.2f, 0.8f);
@@ -167,14 +178,14 @@ namespace StarlitTides
                         if (ObstacleCourse.Active && ObstacleCourse.Instance.InOpening(p, floeWidth * 0.5f)) continue;   // a formation's opening stays open
                         PoolManager.Spawn(floe, p, Quaternion.Euler(0f, GameRandom.Encounter.Range(-12f, 12f), 0f));
                     }
-                    if (row % 2 == 1) d.SpawnOrb(new Vector3(gap, 0f, SeaEventDirector.SpawnZ), 0.8f);
+                    if (row % 2 == 1) d.SpawnOrb(new Vector3(gap, 0f, SeaEventDirector.SpawnZ), 1.2f);
                     row++;
                 }
                 yield return null;
             }
             // Until the last row has drifted past the boat.
             yield return SeaEventDirector.Wait((SeaEventDirector.SpawnZ - SeaEventDirector.BoatZ + 6f) / SeaEventDirector.Tide);
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.12f, 500f, "Threaded the ice  <color=#FFD27A>+12% light</color>");
+            d.PaySurvived(0.16f, 1100f, "Threaded the ice");
         }
 
         public override void Cleanup(SeaEventDirector d)

@@ -2,18 +2,19 @@
 //
 //   LanternGates  seven gates of two glowing posts, 30 m apart, each a reachable
 //                 step sideways from the last. Each gate you pass through
-//                 lights gold (+2% light). All seven: a free level.
+//                 lights gold (+3% light). Each gate's water is kept clear of rocks.
+//                 All seven: bonus XP.
 //   HoldTheLight  a moon ring on the water drifts slowly beside the boat. Stay
 //                 inside while it charges (20 s); outside it slowly drains. The
-//                 creatures come more often meanwhile. Full: a free level.
+//                 creatures come more often meanwhile. Full: bonus XP.
 //   LostLanterns  five unlit paper lanterns drift down the lane. Touch one to
 //                 relight it and it follows in your wake. Every hit you take,
 //                 the last one goes out. Each one you bring to the zone's end
-//                 pays light; all five, a free level.
+//                 pays light; all five, bonus XP too.
 //   MarkedHunter  three hunters marked in gold (dolphins early on, orcas from
 //                 Orca Strait, Deep Reachers' arms in Kraken Hollow). Each one you stun with your light, or that uses
 //                 its attacks without touching you, is taken; one that hits
-//                 you escapes. All three: a free level.
+//                 you escapes. All three: bonus XP.
 
 using System.Collections;
 using System.Collections.Generic;
@@ -26,9 +27,11 @@ namespace StarlitTides
         public override string Title { get { return "Lantern Gates"; } }
         public override string Offer { get { return "Sail through every gate"; } }
         public override Color Tint { get { return new Color(0.5f, 1f, 0.9f); } }
+        public override bool NeedsOpenSea { get { return true; } }
 
         const int Gates = 7;
         const float Spacing = 30f, Half = 3.6f;
+        const float FirstLead = 22f;   // metres before the first gate comes in: past anything that is already out
         static readonly Color Post = new Color(0.5f, 1.5f, 1.6f), Lit = new Color(2.6f, 1.8f, 0.5f), Missed = new Color(0.5f, 0.12f, 0.2f);
 
         class Gate { public Vector3 centre; public EventProps.Prop left, right, leftTop, rightTop; public bool done; }
@@ -37,7 +40,10 @@ namespace StarlitTides
         {
             EventProps props = d.Props;
             var gates = new List<Gate>();
-            float metres = Spacing, gx = Mathf.Clamp(SeaEventDirector.BoatX, -SeaEventDirector.OrbLane * 0.7f, SeaEventDirector.OrbLane * 0.7f);
+            float lane = SeaEventDirector.OrbLane * 0.8f;
+            float metres = Spacing - FirstLead, gx = Mathf.Clamp(SeaEventDirector.BoatX, -lane, lane);
+            // Each gate's place is picked (and its water kept clear) before anything else can spawn there.
+            gx = Place(gx, FirstLead, -lane, lane);
             int lit = 0, passed = 0;
             while (passed < Gates)
             {
@@ -45,13 +51,14 @@ namespace StarlitTides
                 if (gates.Count < Gates && metres >= Spacing)
                 {
                     metres = 0f;
-                    if (gates.Count > 0) gx = Mathf.Clamp(gx + GameRandom.Encounter.Range(-9f, 9f), -SeaEventDirector.OrbLane * 0.8f, SeaEventDirector.OrbLane * 0.8f);
                     Gate g = new Gate { centre = new Vector3(gx, 0f, SeaEventDirector.SpawnZ) };
                     g.left = props.Column(g.centre + Vector3.left * Half, Post, 0.28f, 4.2f, 0f);
                     g.right = props.Column(g.centre + Vector3.right * Half, Post, 0.28f, 4.2f, 0f);
                     g.leftTop = props.Glow(g.centre + new Vector3(-Half, 4.6f, 0f), Post, 1.1f, 0f, default(Vector3), 1f, 0.8f, PropShape.Crystal);
                     g.rightTop = props.Glow(g.centre + new Vector3(Half, 4.6f, 0f), Post, 1.1f, 0f, default(Vector3), 1f, 0.8f, PropShape.Crystal);
                     gates.Add(g);
+                    if (gates.Count < Gates)
+                        gx = Place(Mathf.Clamp(gx + GameRandom.Encounter.Range(-9f, 9f), -lane, lane), Spacing, Mathf.Max(-lane, gx - 9f), Mathf.Min(lane, gx + 9f));
                 }
 
                 foreach (Gate g in gates)
@@ -70,7 +77,7 @@ namespace StarlitTides
                         lit++;
                         SeaEventDirector.Burst(g.centre + Vector3.up * 2f);
                         GameManager game = GameManager.Instance;
-                        if (game != null && game.lightMeter != null) game.lightMeter.Add(0.02f);
+                        if (game != null && game.lightMeter != null) game.lightMeter.Add(0.03f);
                     }
                 }
                 d.Status("GATES  " + lit + " / " + Gates + (passed > lit ? "   •   " + (passed - lit) + " missed" : ""), Tint);
@@ -78,10 +85,18 @@ namespace StarlitTides
             }
 
             d.Succeeded = lit >= 5;
-            if (lit == Gates) { ActivityDirector.BonusXp(ActivityDirector.ActivityXp); SeaEventDirector.Reward(0.1f, 800f, "<color=#FFD27A>ALL GATES LIT</color>  +10% light, bonus XP"); }
-            else if (lit >= 5) SeaEventDirector.Reward(0.06f, 500f, "Gates " + lit + " / " + Gates + "  <color=#FFD27A>+6% light</color>");
-            else SeaEventDirector.Reward(0f, lit * 120f, "Gates " + lit + " / " + Gates);
+            string score = "Gates " + lit + " / " + Gates;
+            if (lit == Gates) SeaEventDirector.Pay(1f, 0.15f, 1500f, ActivityDirector.ActivityXp, "<color=#FFD27A>ALL GATES LIT</color>");
+            else if (lit >= 5) SeaEventDirector.Pay(0.6f, 0.15f, 1500f, ActivityDirector.ActivityXp, score);
+            else if (lit > 0) SeaEventDirector.Pay(lit * 0.08f, 0.15f, 1500f, ActivityDirector.ActivityXp, score);
+            else SeaEventDirector.Reward(0f, 0f, score);
             yield return SeaEventDirector.Wait(1.5f);
+        }
+
+        // The open water for a gate that comes into view 'ahead' metres from now, with room to steer in and out.
+        static float Place(float x, float ahead, float lo, float hi)
+        {
+            return ActivityDirector.OpenWater(x, SeaEventDirector.SpawnZ + ahead, Half + 0.6f, 6f, lo, hi);
         }
     }
 
@@ -137,14 +152,14 @@ namespace StarlitTides
                 {
                     d.Succeeded = true;
                     foreach (var p in ring) SeaEventDirector.Burst(p.t.position);
-                    ActivityDirector.BonusXp(ActivityDirector.ActivityXp);
-                    SeaEventDirector.Reward(0.15f, 800f, "<color=#FFD27A>THE LIGHT HOLDS</color>  +15% light, bonus XP");
+                    SeaEventDirector.Pay(1f, 0.2f, 1500f, ActivityDirector.ActivityXp, "<color=#FFD27A>THE LIGHT HOLDS</color>");
                     yield return SeaEventDirector.Wait(1f);
                     yield break;
                 }
                 yield return null;
             }
-            if (HudView.Instance != null) HudView.Instance.Popup("The moon ring fades...");
+            if (charge >= 0.3f) SeaEventDirector.Pay(charge * 0.6f, 0.2f, 1500f, ActivityDirector.ActivityXp, "The moon ring fades at " + Mathf.RoundToInt(charge * 100f) + "%");
+            else if (HudView.Instance != null) HudView.Instance.Popup("The moon ring fades...");
         }
     }
 
@@ -161,6 +176,8 @@ namespace StarlitTides
         readonly List<Vector2> trail = new List<Vector2>();   // (time, boat x)
         ActivityDirector director;
         bool listening;
+        bool gathering = true;   // some lanterns are still adrift
+        public override bool NeedsOpenSea { get { return gathering; } }
 
         public override IEnumerator Run(ActivityDirector d)
         {
@@ -174,7 +191,10 @@ namespace StarlitTides
             for (int i = 0; i < Count; i++)
             {
                 x = Mathf.Clamp(x + GameRandom.Encounter.Range(-8f, 8f), -SeaEventDirector.OrbLane * 0.85f, SeaEventDirector.OrbLane * 0.85f);
-                EventProps.Prop p = props.Glow(new Vector3(x, 0.3f, SeaEventDirector.SpawnZ + i * 28f), Unlit, 1.2f, 0f, Vector3.zero, 1.2f, 0.6f, PropShape.Lotus);
+                // On open water, which then stays open. (The first comes after anything already out.)
+                float z = SeaEventDirector.SpawnZ + 22f + i * 28f, lane = SeaEventDirector.OrbLane * 0.85f;
+                x = ActivityDirector.OpenWater(x, z, 2.4f, 5f, Mathf.Max(-lane, x - 5f), Mathf.Min(lane, x + 5f));
+                EventProps.Prop p = props.Glow(new Vector3(x, 0.3f, z), Unlit, 1.2f, 0f, Vector3.zero, 1.2f, 0.6f, PropShape.Lotus);
                 if (p != null) adrift.Add(p);
             }
 
@@ -211,6 +231,7 @@ namespace StarlitTides
                     followers[i].t.position = Vector3.Lerp(followers[i].t.position, target, 1f - Mathf.Exp(-8f * Time.deltaTime));
                 }
 
+                gathering = adrift.Count > 0;
                 int with = followers.Count;
                 if (with == 0 && adrift.Count == 0) { if (HudView.Instance != null) HudView.Instance.Popup("The lanterns are lost..."); yield break; }
                 d.Status("LOST LANTERNS  " + with + " with you" + (adrift.Count > 0 ? "   •   " + adrift.Count + " adrift" : "   •   bring them to the zone's end"), Tint);
@@ -221,8 +242,9 @@ namespace StarlitTides
             int home = followers.Count;
             d.Succeeded = home > 0;
             foreach (var f in followers) if (f.Alive) SeaEventDirector.Burst(f.t.position);
-            if (home == Count) { ActivityDirector.BonusXp(ActivityDirector.ActivityXp); SeaEventDirector.Reward(0.15f, 1000f, "<color=#FFD27A>ALL FIVE LANTERNS HOME</color>  +15% light, bonus XP"); }
-            else SeaEventDirector.Reward(home * 0.03f, home * 250f, home + " lanterns home  <color=#FFD27A>+" + (home * 3) + "% light</color>");
+            if (home > 0)
+                SeaEventDirector.Pay(home == Count ? 1f : home * 0.17f, 0.25f, 2000f, ActivityDirector.ActivityXp,
+                    home == Count ? "<color=#FFD27A>ALL FIVE LANTERNS HOME</color>" : home + (home == 1 ? " lantern home" : " lanterns home"));
         }
 
         float TrailX(float time)
@@ -340,8 +362,10 @@ namespace StarlitTides
 
             int taken = Taken;
             d.Succeeded = taken == hunters.Count && taken > 0;
-            if (d.Succeeded) { ActivityDirector.BonusXp(ActivityDirector.ActivityXp); SeaEventDirector.Reward(0.08f, 800f, "<color=#FFD27A>ALL HUNTERS TAKEN</color>  bonus XP"); }
-            else SeaEventDirector.Reward(taken * 0.03f, taken * 300f, "Hunters taken " + taken + " / " + hunters.Count);
+            string score = "Hunters taken " + taken + " / " + hunters.Count;
+            if (d.Succeeded) SeaEventDirector.Pay(1f, 0.18f, 1500f, ActivityDirector.ActivityXp, "<color=#FFD27A>ALL HUNTERS TAKEN</color>");
+            else if (taken > 0) SeaEventDirector.Pay(taken * 0.27f, 0.18f, 1500f, ActivityDirector.ActivityXp, score);
+            else SeaEventDirector.Reward(0f, 0f, score);
         }
 
         static bool IsStunned(Obstacle o)

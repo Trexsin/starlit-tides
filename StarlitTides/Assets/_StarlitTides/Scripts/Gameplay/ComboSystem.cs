@@ -77,7 +77,7 @@ namespace StarlitTides
 
         void Update()
         {
-            if (Combo > 0)
+            if (Combo > 0 && !BossCinematic.Playing)
             {
                 timer -= Time.deltaTime;
                 if (timer <= 0f) EndCombo();

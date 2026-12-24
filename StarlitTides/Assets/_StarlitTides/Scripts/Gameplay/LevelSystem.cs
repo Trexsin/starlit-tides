@@ -5,7 +5,7 @@
 //   on a big combo (+0.05 per step of the combo multiplier, so +0.5 at x6), +1
 //   for a secret orb found in the lighthouse beam, double during Starburst,
 //   times RunModifiers.XpMul. A Perfect Chain gives +1 (OrbSpawner); a
-//   completed activity gives 25% of a level, a calmed boss 50%
+//   completed activity gives 35% of a level, a sea event 20%, a calmed boss 50%
 //   (ActivityDirector.BonusXp).
 // XP needed for the next level grows exponentially: 30, then x1.4 each level
 // (30, 42, 59, 82, 115, 161, 226, 316, 442, 619 ...). The first level comes
@@ -142,7 +142,7 @@ namespace StarlitTides
             // Hold the freeze: short hit-stops and slow motions restore the time scale when they end.
             if (game.State == GameState.LevelUp) { Time.timeScale = 0f; return; }
 
-            if (Pending > 0 && beat == null && game.State == GameState.Playing && !PhotoMode.IsActive
+            if (Pending > 0 && beat == null && game.State == GameState.Playing && !PhotoMode.IsActive && !BossCinematic.Playing
                 && game.lightMeter != null && !game.lightMeter.IsEmpty && CardPickView.Instance != null)
                 beat = StartCoroutine(LevelBeat());
         }

@@ -5,8 +5,8 @@
 // attack needs them. Hits are what you see: an arm hits if its own spine touches the boat
 // (TentacleRig.Hits). Every attack path is red, every way out gold.
 //
-//   Intro         the sea's "island" rises 60 m ahead, water pouring off it, and opens one eye; eight
-//                 arm tips rise in a ring far ahead and sink again.
+//   Entrance      one of three quick films (BossEntrances.cs): its eye opens, its arms rise round the
+//                 boat, or its head comes up over the shot.
 //   1 Arms Wake   pairs of arms rise at both lane edges, a colour wave runs down them, the landing
 //                 lines light up red and they slam across the lane, leaving only a gate between two
 //                 gold lights (4 pairs, 5 in rage; gates 9 m down to 6.5 m).
@@ -33,7 +33,7 @@ using UnityEngine;
 
 namespace StarlitTides
 {
-    public class Kraken : Boss
+    public partial class Kraken : Boss
     {
         public override string Title { get { return "The Kraken"; } }
         public override Color Tint { get { return new Color(1f, 0.42f, 0.38f); } }
@@ -347,53 +347,6 @@ namespace StarlitTides
                 if (r == eye) { block.SetFloat(LidId, lid); block.SetFloat(PupilId, pupil); }
                 r.SetPropertyBlock(block);
             }
-        }
-
-        // ------------------------------------------------------------------ intro
-
-        public override IEnumerator Intro(BossDirector d)
-        {
-            Build(d);
-            if (head == null) yield break;
-            quiet = true;
-            mood = 0f;
-            // The island rises 60 m ahead, water pouring off it, and opens one eye.
-            wantX = 0f; headX = 0f; headZ = Rise; wantZ = Rise; headUpWant = 1f;
-            BossKit.Cue(AudioManager.SeaCue.BigSplash, BoatPos + Vector3.forward * Rise, 1.5f);
-            BossMoves.Rumble(0.6f);
-            float start = Time.time, nextSplash = 0f;
-            var tips = new List<Arm>();
-            while (Time.time - start < 6f)
-            {
-                float t = Time.time - start;
-                if (t < 2.4f && t > nextSplash)
-                {
-                    nextSplash = t + 0.25f;
-                    Splash(new Vector3(headX + GameRandom.Encounter.Range(-12f, 12f), 0f, BoatZ + headZ + GameRandom.Encounter.Range(-7f, 7f)), 8f);
-                }
-                if (t > 2.4f && lidWant != 0f) { lidWant = 0f; BossMoves.Rumble(0.45f); BossKit.Cue(AudioManager.SeaCue.EyeOpen, BoatPos + Vector3.forward * Ahead, 1.4f); }
-                if (t > 3f) wantZ = Ahead;
-                // Eight arm tips rise in a ring round the lane far ahead, and sink again.
-                if (t > 2.8f && tips.Count == 0)
-                {
-                    for (int i = 0; i < 8; i++) { Arm a = TakeArm(); if (a != null) { tips.Add(a); Show(a, true); } }
-                    BossMoves.Rumble(0.5f);
-                    BossKit.Cue(AudioManager.SeaCue.ArmRise, BoatPos + Vector3.forward * 50f, 1.1f);
-                }
-                for (int i = 0; i < tips.Count; i++)
-                {
-                    float ang = (i / 8f) * Mathf.PI * 2f + 0.3f;
-                    Vector3 surf = new Vector3(Mathf.Cos(ang) * (Lane + 12f), 0f, BoatZ + headZ + 10f + Mathf.Sin(ang) * 20f);
-                    float k = t < 4.6f ? Mathf.SmoothStep(0f, 1f, (t - 2.8f) / 1.1f) : 1f - Mathf.SmoothStep(0f, 1f, (t - 4.6f) / 1.2f);
-                    Vector3 inward = new Vector3(-surf.x, 0f, BoatZ + headZ - surf.z);
-                    float visible = 20f + (i % 3) * 2.5f;
-                    Emerge(tips[i], surf, inward, visible, 8f + 8f * Mathf.Sin(Time.time * 1.1f + i), (1f - k) * (visible + 6f),
-                           ArmPose(1.4f + 0.5f * Mathf.Sin(Time.time * 1.3f + i), 7f, 0.5f, 2.2f));
-                }
-                yield return null;
-            }
-            foreach (Arm a in tips) Release(a);
-            quiet = false;
         }
 
         // ------------------------------------------------------------------ phases

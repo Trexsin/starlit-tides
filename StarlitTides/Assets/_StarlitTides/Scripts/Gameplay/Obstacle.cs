@@ -32,6 +32,10 @@ namespace StarlitTides
 
         public bool HasHitBoat { get; private set; }
 
+        Collider[] shapes;
+        /// <summary>All its colliders, on or off (OrbPlacement measures from them).</summary>
+        public Collider[] Shapes { get { if (shapes == null) shapes = GetComponentsInChildren<Collider>(true); return shapes; } }
+
         // Logs float: they tilt and pitch along their length with the waves under them.
         float logYaw;
         protected override bool UsesWaveTilt { get { return type == ObstacleType.Log; } }
@@ -64,8 +68,11 @@ namespace StarlitTides
                 float direction = transform.position.x > 0f ? -1f : 1f;
                 extraDrift = new Vector3(speed * direction, 0f, 0f);
             }
-            OrbPlacement.MakeRoom(this);   // landed on orbs that were already out: move them clear
+            if (PlacedOnSpawn) OrbPlacement.MakeRoom(this);   // landed on orbs that were already out: move them clear
         }
+
+        /// <summary>False for pieces that are only in place after OnSpawned (they call OrbPlacement.MakeRoom themselves).</summary>
+        protected virtual bool PlacedOnSpawn { get { return true; } }
 
         protected override void Tick(float dt)
         {

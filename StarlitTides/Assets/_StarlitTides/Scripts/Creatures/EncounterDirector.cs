@@ -139,6 +139,14 @@ namespace StarlitTides
             if (state != GameState.Playing && state != GameState.Paused && state != GameState.LevelUp) StopEncounter();
         }
 
+        /// <summary>A boss is arriving: whatever creatures were still to come are called off.</summary>
+        public void GiveWay()
+        {
+            if (running == null) return;
+            StopEncounter();
+            timer = firstEncounterDelay;
+        }
+
         void StopEncounter()
         {
             if (running != null) StopCoroutine(running);
@@ -156,7 +164,8 @@ namespace StarlitTides
             if (voyage.Stage != lastStage)
             {
                 lastStage = voyage.Stage;
-                if (HasOctopuses(voyage.Current)) OctopusCreatures.Prewarm();   // built once, under the zone title
+                // Built once, a little at a time, while the zone before is still on.
+                if (HasOctopuses(voyage.Upcoming) || HasOctopuses(voyage.Current)) OctopusCreatures.Prewarm();
                 encountersThisZone = 0;
                 giantWhaleUsed = false;
                 PacingDirector beats = PacingDirector.Instance;

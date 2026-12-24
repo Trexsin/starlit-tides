@@ -4,6 +4,7 @@
 // Each shot drifts from its own start time on the Timeline (startTime), not from
 // the start of the intro; otherwise late shots would already have drifted far
 // (into the waves, for the last one) by the time they go live.
+// When the intro ends it coasts to a stop: the picture is still gliding from the last shot to the boat.
 
 using UnityEngine;
 
@@ -21,6 +22,8 @@ namespace StarlitTides
         Vector3 startPosition;
         Quaternion startRotation;
         bool wasPlaying;
+        float coast;            // 1 when the intro ends, easing to 0
+        const float CoastTime = 0.7f;
 
         void Awake()
         {
@@ -35,8 +38,15 @@ namespace StarlitTides
 
             // Each time the intro starts, go back to the starting spot.
             if (playing && !wasPlaying) transform.SetPositionAndRotation(startPosition, startRotation);
+            if (!playing && wasPlaying) coast = 1f;
             wasPlaying = playing;
-            if (!playing) return;
+            if (!playing)
+            {
+                if (coast <= 0f) return;
+                coast = Mathf.MoveTowards(coast, 0f, Time.deltaTime / CoastTime);
+                transform.position += velocity * (coast * coast * Time.deltaTime);
+                return;
+            }
 
             // Time since this shot began (0 until it begins), from the Timeline clock.
             float timelineTime = intro.director != null ? (float)intro.director.time : 0f;

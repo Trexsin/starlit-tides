@@ -25,7 +25,7 @@ namespace StarlitTides.EditorTools
     public static class StylizedMaterials
     {
         public const string ShaderName = "StarlitTides/Stylized";
-        const string OutlinePass = "SRPDefaultUnlit";
+        const string OutlinePass = StarlitOutlineFeature.PassTag;
 
         public enum Kind { Prop, Detail, Natural, Foliage, Distant, Glow }
 

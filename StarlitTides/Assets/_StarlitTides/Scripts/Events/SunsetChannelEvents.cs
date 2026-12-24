@@ -63,7 +63,7 @@ namespace StarlitTides
             }
             yield return Heave(3f, 0f);
             yield return SeaEventDirector.Wait(3f);
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.1f, 500f, "Rode out the wave  <color=#FFD27A>+10% light</color>");
+            d.PaySurvived(0.15f, 1000f, "Rode out the wave");
         }
 
         static IEnumerator Heave(float seconds, float to)
@@ -137,6 +137,7 @@ namespace StarlitTides
                 if (made >= 2 && !anyBall && !anyHunter) break;
                 yield return null;
             }
+            d.PayCaught(12, 0.14f, 1000f);
         }
 
         Ball MakeBall(SeaEventDirector d, int index)
@@ -144,7 +145,11 @@ namespace StarlitTides
             // The second ball comes down the other side.
             float side = index == 0 ? (GameRandom.Encounter.Value < 0.5f ? -1f : 1f) : -lastSide;
             lastSide = side;
-            var b = new Ball { side = side, centre = new Vector3(side * GameRandom.Encounter.Range(SeaEventDirector.Lane * 0.25f, SeaEventDirector.Lane * 0.5f), 0.4f, SeaEventDirector.SpawnZ) };
+            // Where the ring of orbs has open water round it.
+            float x = side * GameRandom.Encounter.Range(SeaEventDirector.Lane * 0.25f, SeaEventDirector.Lane * 0.5f), inner = side * SeaEventDirector.Lane * 0.2f, outer = side * SeaEventDirector.Lane * 0.65f;
+            OrbPlacement.ClearX(ref x, SeaEventDirector.SpawnZ, 5f, 5f, Mathf.Min(inner, outer), Mathf.Max(inner, outer));
+            if (ObstacleCourse.Instance != null) ObstacleCourse.Instance.Reserve(new Vector3(x, 0f, SeaEventDirector.SpawnZ), 5.5f, 5.5f);
+            var b = new Ball { side = side, centre = new Vector3(x, 0.4f, SeaEventDirector.SpawnZ) };
             // A soft glow inside the ball, then the fish churning around it.
             b.glow = d.Glow(b.centre, new Color(0.22f, 0.42f, 0.7f), 3.6f, 0f, Vector3.zero, 0.35f, 1.1f);
             if (b.glow != null) b.glow.withTide = false;
@@ -161,7 +166,7 @@ namespace StarlitTides
             for (int i = 0; i < 6; i++)
             {
                 float a = i / 6f * Mathf.PI * 2f;
-                d.SpawnOrb(new Vector3(b.centre.x + Mathf.Cos(a) * 4.5f, 0f, b.centre.z + Mathf.Sin(a) * 4.5f), 0.9f);
+                d.SpawnOrb(new Vector3(b.centre.x + Mathf.Cos(a) * 4.5f, 0f, b.centre.z + Mathf.Sin(a) * 4.5f), 1.2f);
             }
             SeaEventDirector.Ripple(b.centre, 4f, 2f, 2f);
             return b;

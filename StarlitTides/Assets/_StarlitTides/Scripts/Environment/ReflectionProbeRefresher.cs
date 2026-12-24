@@ -52,6 +52,7 @@ namespace StarlitTides
         public void Refresh()
         {
             if (probe == null || probe.mode != ReflectionProbeMode.Realtime) return;
+            if (LoadingScreen.Holding) return;   // it asks again when the 3D may draw
             // During play, spread the six cube faces over several frames: rendering
             // them all at once causes a visible hitch.
             // The menu and loading still render them at once (nothing moves yet).

@@ -1,12 +1,13 @@
 // Synth: the small DSP kit the game's music, ambience and sound effects are rendered with.
 //
-// Everything is plain maths on float arrays (no Unity calls), so it runs on background threads.
+// Everything is plain maths on arrays of floats, so it runs on background threads.
 // A Mix is a stereo render target with a dry bus, a reverb send and an echo send. Sounds are
 // written into it note by note; Finish() runs the echo and the reverb and returns interleaved
 // stereo. A looping Mix folds its tail back onto the start, so reverb and long notes ring across
 // the loop point and the loop is seamless.
 
 using System;
+using Unity.Collections;
 
 namespace StarlitTides
 {
@@ -233,7 +234,7 @@ namespace StarlitTides
         }
 
         /// <summary>Freeverb-style stereo reverb: eight damped combs and four allpasses per side.</summary>
-        public static void Reverb(float[] inL, float[] inR, float[] outL, float[] outR, int frames,
+        public static void Reverb(NativeArray<float> inL, NativeArray<float> inR, NativeArray<float> outL, NativeArray<float> outR, int frames,
                                   float room, float damp, float wet, float preDelay, float tone)
         {
             float scale = Rate / 44100f;
@@ -306,7 +307,9 @@ namespace StarlitTides
         public readonly int Length;     // frames that repeat (the loop) or the one-shot's body
         public readonly int Frames;     // Length plus the tail
         public readonly bool Loop;
-        public readonly float[] L, R, VL, VR, E;
+        // Outside the managed heap: a piece takes about ten of these, several megabytes each. As plain arrays each
+        // one set off a garbage collection, and those stop the whole game (20 ms at every new zone).
+        NativeArray<float> L, R, VL, VR, E;
         public readonly Random Rng;
         int seedCounter;
         bool anyEcho;
@@ -321,12 +324,14 @@ namespace StarlitTides
             Length = (int)(seconds * Synth.Rate);
             Frames = Length + (int)(tail * Synth.Rate);
             Loop = loop;
-            L = new float[Frames]; R = new float[Frames];
-            VL = new float[Frames]; VR = new float[Frames];
-            E = new float[Frames];
+            L = Buffer(); R = Buffer();
+            VL = Buffer(); VR = Buffer();
+            E = Buffer();
             Rng = new Random(seed);
             seedCounter = seed * 7919;
         }
+
+        NativeArray<float> Buffer() { return new NativeArray<float>(Frames, Allocator.Persistent); }   // (all zeros)
 
         public float Seconds { get { return Length / (float)Synth.Rate; } }
         public int At(double seconds) { return (int)Math.Round(seconds * Synth.Rate); }
@@ -351,7 +356,8 @@ namespace StarlitTides
             VL[i] += l * gain * verb; VR[i] += r * gain * verb;
         }
 
-        /// <summary>Runs echo and reverb, folds a loop's tail onto its start, returns interleaved stereo.</summary>
+        /// <summary>Runs echo and reverb, folds a loop's tail onto its start, returns interleaved stereo.
+        /// Call it once: it frees the mix's buffers.</summary>
         public float[] Finish()
         {
             if (anyEcho)
@@ -385,6 +391,7 @@ namespace StarlitTides
                 o[j * 2] += hpL.Hp(w2L.Lp(w1L.Lp(L[i])));
                 o[j * 2 + 1] += hpR.Hp(w2R.Lp(w1R.Lp(R[i])));
             }
+            L.Dispose(); R.Dispose(); VL.Dispose(); VR.Dispose(); E.Dispose();
             return o;
         }
     }

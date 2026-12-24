@@ -203,6 +203,14 @@ namespace StarlitTides
             }
             for (int i = waveCount; i < MaxWaves; i++) { waves[i] = Vector4.zero; phases[i] = 0f; }
             chop = steepSum > 0.9f ? 0.9f / steepSum : 1f;
+
+            for (int i = 0; i < waveCount; i++)
+            {
+                double k = 2.0 * System.Math.PI / waves[i].w;
+                double phaseNow = phases[i] - k * System.Math.Sqrt(9.8 / k) * oceanTime;
+                phaseNow -= System.Math.Round(phaseNow / (2.0 * System.Math.PI)) * 2.0 * System.Math.PI;
+                waveConst[i] = new Vector4((float)k, (float)phaseNow, (float)(1.0 / k), 0f);
+            }
         }
 
         void AddWave(Vector2 direction, float steepness, float wavelength, float phase, ref float steepSum)
@@ -285,13 +293,6 @@ namespace StarlitTides
             Shader.SetGlobalFloat("_WaveScale", waveScale * (1f + swell));
             Shader.SetGlobalVectorArray("_OceanWaves", waves);
             Shader.SetGlobalFloatArray("_OceanPhases", phases);
-            for (int i = 0; i < waveCount; i++)
-            {
-                double k = 2.0 * System.Math.PI / waves[i].w;
-                double phaseNow = phases[i] - k * System.Math.Sqrt(9.8 / k) * oceanTime;
-                phaseNow -= System.Math.Round(phaseNow / (2.0 * System.Math.PI)) * 2.0 * System.Math.PI;
-                waveConst[i] = new Vector4((float)k, (float)phaseNow, (float)(1.0 / k), 0f);
-            }
             Shader.SetGlobalVectorArray("_OceanWaveConst", waveConst);
             Shader.SetGlobalInt("_OceanWaveCount", waveCount);
             Shader.SetGlobalFloat("_OceanChop", chop);
@@ -358,10 +359,27 @@ namespace StarlitTides
         {
             // Gerstner waves also push the water sideways, so the water that ends
             // up here started a little to the side. One correction step is enough.
-            Vector3 normal;
-            Vector3 first = WaveOffset(worldPosition.x, worldPosition.z, out normal);
-            Vector3 corrected = WaveOffset(worldPosition.x - first.x, worldPosition.z - first.z, out normal);
-            return transform.position.y + corrected.y;
+            // (WaveOffset's sum without the normal: every floating thing asks several times a frame.)
+            float x = worldPosition.x, z = worldPosition.z;
+            float amplitude = WaveAmplitude(x, z);
+            float sideX = 0f, sideZ = 0f, sampleZ = z + tideOffset;
+            for (int i = 0; i < waveCount; i++)
+            {
+                Vector4 wave = waves[i], c = waveConst[i];
+                float a = wave.z * amplitude * c.z * chop * Mathf.Cos(c.x * (wave.x * x + wave.y * sampleZ) + c.y);
+                sideX += wave.x * a;
+                sideZ += wave.y * a;
+            }
+            x -= sideX; z -= sideZ;
+            amplitude = WaveAmplitude(x, z);
+            sampleZ = z + tideOffset;
+            float height = 0f;
+            for (int i = 0; i < waveCount; i++)
+            {
+                Vector4 wave = waves[i], c = waveConst[i];
+                height += wave.z * amplitude * c.z * Mathf.Sin(c.x * (wave.x * x + wave.y * sampleZ) + c.y);
+            }
+            return transform.position.y + height;
         }
 
         // Which way the water surface faces at this point (for tilting floating things).

@@ -44,8 +44,9 @@ namespace StarlitTides
                 yield return null;
             }
             yield return SeaEventDirector.Wait(3f);
-            if (taken > 0 && HudView.Instance != null)
-                HudView.Instance.Popup("<color=#FFE6B8>" + taken + (taken == 1 ? " argonaut pearl" : " argonaut pearls") + "</color>");
+            if (taken > 0)
+                SeaEventDirector.Pay(Mathf.Clamp01(taken / 10f), 0.15f, 1200f, SeaEventDirector.EventXp,
+                                     "<color=#FFE6B8>" + taken + (taken == 1 ? " argonaut pearl" : " argonaut pearls") + "</color>");
         }
 
         // A loose flotilla drifting in, each argonaut holding a pearl.
@@ -131,7 +132,7 @@ namespace StarlitTides
                 yield return null;
             }
             yield return SeaEventDirector.Wait(1.5f);
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.12f, 500f, "Through the ink untouched  <color=#C9A0FF>+12% light</color>");
+            d.PaySurvived(0.18f, 1200f, "Through the ink untouched");
         }
 
         static void Double(Orb orb)
@@ -311,7 +312,7 @@ namespace StarlitTides
             }
             Hide();
             yield return SeaEventDirector.Wait(2f);
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.12f, 500f, "Unseen by the Watcher  <color=#FFD27A>+12% light</color>");
+            d.PaySurvived(0.18f, 1200f, "Unseen by the Watcher");
         }
 
         static void Hide()

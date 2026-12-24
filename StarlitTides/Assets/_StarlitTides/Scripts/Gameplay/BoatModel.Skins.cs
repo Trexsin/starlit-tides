@@ -608,7 +608,7 @@ namespace StarlitTides
             m = Mat("Lantern " + style, paper, paper, 0);
             S(m, "_GlowColor", glow); S(m, "_GlowSolid", 1f); S(m, "_Fibre", 0.6f);
             if (style == SkinStyle.Crane || style == SkinStyle.Wyrm) S(m, "_Iridescence", 1.2f);
-            m.SetShaderPassEnabled("SRPDefaultUnlit", false);
+            m.SetShaderPassEnabled(StarlitOutlineFeature.PassTag, false);
             lanternMats[style] = m;
             return m;
         }
@@ -645,7 +645,7 @@ namespace StarlitTides
         {
             Material m = Mat(name, Color.white, Color.white, 0);
             S(m, "_GlowColor", glow); S(m, "_GlowSolid", 1f); S(m, "_Fibre", 0f);
-            m.SetShaderPassEnabled("SRPDefaultUnlit", false);
+            m.SetShaderPassEnabled(StarlitOutlineFeature.PassTag, false);
             return m;
         }
 
