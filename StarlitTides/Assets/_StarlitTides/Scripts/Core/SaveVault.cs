@@ -12,8 +12,8 @@
 //   purchases, so nothing can be spent twice.
 // - It is written twice. If the first copy is damaged the second is used; if both are,
 //   the save starts fresh (the refused block is kept in "ST_VaultRejected").
-// - The first launch moves the old plain values in. They are left where they were but
-//   never read again: a small file next to the save remembers that the move happened.
+// - Plain values from before the vault (versions older than 0.3.0) are never read. They
+//   carry no signature, so accepting them would let anyone type in their own pearls.
 // - In memory the numbers are guarded (Guarded.cs).
 //
 // The key is inside the game, so someone who takes the program apart can still forge a
@@ -22,7 +22,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
@@ -33,7 +32,6 @@ namespace StarlitTides
     {
         const string Slot = "ST_Vault", Spare = "ST_VaultSpare", Rejected = "ST_VaultRejected";
         const string Header = "1";
-        const int MaxOldPearls = 5000;   // more than everything in the harbour costs
 
         static Dictionary<string, GuardedInt> values;
         static bool dirty;
@@ -104,10 +102,8 @@ namespace StarlitTides
                 PlayerPrefs.SetString(Rejected, block);
                 Debug.LogWarning("[Starlit Tides] The save was changed outside the game or damaged, so it starts fresh.");
             }
-            else if (spare.Length == 0 && !AlreadyMoved()) MoveOldSave();
             dirty = true;
             Save();
-            NoteMoved();
         }
 
         // Memory was changed: go back to the last sealed save.
@@ -117,35 +113,6 @@ namespace StarlitTides
             values = null;
             dirty = false;
             Load();
-        }
-
-        // Saves from before the vault: plain PlayerPrefs under the same names.
-        static void MoveOldSave()
-        {
-            var keys = new List<string> { "ST_Pearls", "ST_HarbourVersion", "ST_BestScore", "ST_BestDistance", "ST_BestCombo", "ST_TotalRuns", "ST_TotalOrbs" };
-            foreach (Harbour.Upgrade u in Harbour.All) keys.Add(Harbour.Key(u));
-            foreach (VoyageLog.Goal g in VoyageLog.All) { keys.Add(VoyageLog.StatKey(g.stat)); keys.Add(VoyageLog.ClaimKey(g)); }
-            foreach (BoatSkin s in BoatSkins.All) keys.Add(BoatSkins.OwnedKey(s));
-            foreach (string key in keys)
-                if (PlayerPrefs.HasKey(key))
-                    values[key] = new GuardedInt(Mathf.Clamp(PlayerPrefs.GetInt(key), 0, key == "ST_Pearls" ? MaxOldPearls : int.MaxValue));
-        }
-
-        // The editor and each build keep their own PlayerPrefs but can share this folder.
-        static string MovedFile
-        {
-            get { return Path.Combine(Application.persistentDataPath, "vault_" + Application.identifier + (Application.isEditor ? "_editor" : "")); }
-        }
-
-        static bool AlreadyMoved() { return File.Exists(MovedFile); }
-
-        static void NoteMoved()
-        {
-            try { File.WriteAllText(MovedFile, Header); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                Debug.LogWarning("[Starlit Tides] Couldn't write " + MovedFile + ": " + e.Message);
-            }
         }
 
         // ------------------------------------------------------------------ the sealed block: base64(values) . base64(signature)
