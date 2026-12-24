@@ -97,7 +97,7 @@ To run it in the iOS Simulator on an Apple silicon Mac, pass `-iosSimulator` ins
 
 ### Recording the GPU code
 
-Phones prepare the game's GPU code behind the loading screen at first launch (`LoadingScreen`), from the recordings in `Assets/_StarlitTides/Resources/GpuCode`. Record them again after changing shaders, materials, quality settings or render passes. An old recording breaks nothing, but the setups it misses are made when they are first drawn, which can pause the game for a moment.
+This is for phones only: Mac and PC need no recording (see [rendering.md](rendering.md)). Phones prepare the game's GPU code behind the loading screen at first launch (`LoadingScreen`), from the recordings in `Assets/_StarlitTides/Resources/GpuCode`. Record them again after changing shaders, materials, quality settings or render passes. An old recording breaks nothing, but the setups it misses are made when they are first drawn, which can pause the game for a moment.
 
 1. Make a simulator build with `-iosSimulator -diagnostics` and install it in the iOS Simulator. Use a test install: the recorder changes the saved quality. (Recording on a real iPhone gave an empty file; recordings from the simulator work on the iPhone.)
 2. Start it once for each preset (`High`, `Medium`, `Low`) with the environment variable `STARLIT_RECORD_GPU`. It goes through the menus, every zone, sea event and boss by itself, saves a file and quits after about 2.5 minutes.
@@ -118,7 +118,9 @@ The five loading screens were designed in [`concepts/loading-screens/index.html`
 python3 tools/loading_screens/bake.py
 ```
 
-It writes the pictures into `Resources/LoadingArt`. How they move is in `UI/LoadingArt.cs`. Only phones show these screens, so the pictures are imported at 256 px for desktop builds to keep the download small: a desktop build run with `-starlitPhoneProfile` shows them blurred.
+It writes the pictures into `Resources/LoadingArt`. How they move is in `UI/LoadingArt.cs`. Desktop builds import the pictures at up to 2160 px wide. Unity compresses a picture only when its width and height are multiples of 4 (an uncompressed one is four times as big), so check the format in the Inspector after changing a size.
+
+Mac and PC show a loading screen only at the first launch of a build. To see it again, delete the `ST_GpuCodeFor` preference. The pause itself comes back only when the graphics driver's own cache is empty too.
 
 Before the game can draw anything, iOS shows a still launch picture: the opening moment of Moonrise, without the title. It is stored in `Scripts/Editor/LaunchScreen` (iPhone and iPad), and `IosLaunchScreen.cs` puts it into every iOS build. After changing Moonrise, make it again with **Starlit Tides > Build > Repaint iOS Launch Picture**. iOS remembers the launch picture of an installed app, so a test device may keep showing the old one until it is restarted.
 

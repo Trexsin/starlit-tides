@@ -589,6 +589,7 @@ namespace StarlitTides
             if (settings != null) settings.SetQuality(QualitySettings.names.Length - 1);
             KeepStep(0);
             SetRenderIndex(0);
+            while (LoadingScreen.Covering) yield return null;   // the 3D is held back until then: nothing to measure
 
             // The goal is a steady 60 fps (or the display's rate if lower), with ~12%
             // headroom: gameplay gets busier than the menu this is measured in.
