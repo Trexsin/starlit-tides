@@ -1,7 +1,8 @@
 // XpHud: level, XP, the blessings you hold, and the ability bar.
 //
 //   (light)  LEVEL 4                12 / 18 XP        beside the light meter
-//   (meter)  [=============>------]
+//   (meter)  (~~~~~~~~~~~~~*------)               a glass tube filling with water (TideTube),
+//                                                  the star riding on the water's front
 //            (o)(o)(o)                                blessings and bargains, rank pips under each
 //
 //                 [ab][ab][ab][ab]  |  [dash]         bottom centre (phones: top left, no dash slot)
@@ -31,7 +32,7 @@ namespace StarlitTides
     public class XpHud : MonoBehaviour
     {
         static readonly Color BarColor = new Color(0.55f, 1f, 0.78f);
-        const float RowWidth = 600f, BarWidth = 300f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f, PassiveScale = 0.8f;
+        const float RowWidth = 600f, BarWidth = 300f, BarHeight = 22f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f, PassiveScale = 0.8f;
         static readonly Color CapWaiting = new Color(0.45f, 0.5f, 0.62f);
 
         class Slot
@@ -50,10 +51,11 @@ namespace StarlitTides
             public float x, scale = 1f;
         }
 
-        RectTransform root, barClip, barTip, chipRow, abilityRow;
+        RectTransform root, barTip, chipRow, abilityRow;
         CanvasGroup abilityGroup;
         TextMeshProUGUI levelText, xpText;
-        Image barFill, barGlow, barTipGlow;
+        TideTube tube;
+        Image barGlow, barTipGlow;
         readonly List<Slot> chips = new List<Slot>();
         readonly List<Slot> abilitySlots = new List<Slot>();
         Slot dash;
@@ -84,15 +86,16 @@ namespace StarlitTides
             if (levels.Level < shownLevel) { shownLevel = levels.Level; shown = levels.Progress01; }   // a new run
 
             float fill = Mathf.Clamp01(shown);
-            barClip.sizeDelta = new Vector2(BarWidth * fill, barClip.sizeDelta.y);
-            barTip.anchoredPosition = new Vector2(BarWidth * fill, 0f);
             flash = Mathf.MoveTowards(flash, 0f, dt * 1.5f);
             // Nearly full: the bar brightens and pulses, so the coming level-up is felt.
             float near = Mathf.Clamp01((fill - 0.75f) / 0.25f);
             float throb = near * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (4f + near * 4f)));
+            float now = Time.unscaledTime, twinkle = 0.5f + 0.5f * Mathf.Sin(now * 4f);
+            tube.Set(fill, Mathf.Max(flash, 0.35f * throb), now);
             barGlow.color = UiKit.Alpha(BarColor, 0.5f * flash + 0.3f * throb);
-            barFill.color = Color.Lerp(BarColor, Color.white, Mathf.Max(flash * 0.7f, 0.35f * throb));
-            barTipGlow.color = UiKit.Alpha(Color.Lerp(BarColor, Color.white, 0.4f), fill > 0.01f ? 0.55f + 0.25f * Mathf.Sin(Time.unscaledTime * 4f) : 0f);
+            barTip.anchoredPosition = new Vector2(tube.Front(0f), 0f);   // always on the water's front, so there is never a gap
+            barTip.localScale = Vector3.one * (0.94f + 0.1f * twinkle + 0.4f * flash);
+            barTipGlow.color = UiKit.Alpha(BarColor, 0.6f + 0.15f * twinkle);
             if (shownLevel != levelTextShown)
             {
                 levelTextShown = shownLevel;
@@ -273,26 +276,21 @@ namespace StarlitTides
             root = UiKit.Rect("Level", hud.transform, topLeft, new Vector2(HudSkin.Margin + 170f, -48f), new Vector2(BarWidth, 110f));
             Image shade = UiKit.Image("Shade", root, UiKit.Glow, new Color(0.01f, 0.01f, 0.05f, 0.38f), new Vector2(0.4f, 0.5f), new Vector2(-40f, 0f), new Vector2(BarWidth + 340f, 260f));
             shade.transform.SetAsFirstSibling();
-            levelText = UiKit.Text("Level", root, "LEVEL 1", true, 20, UiKit.Gold, TextAlignmentOptions.BottomLeft, topLeft, Vector2.zero, new Vector2(200, 34), 5f);
+            levelText = UiKit.Text("Level", root, "LEVEL 1", true, 20, UiKit.Gold, TextAlignmentOptions.BottomLeft, topLeft, new Vector2(0f, 6f), new Vector2(200, 34), 5f);
             UiKit.Shadow(levelText);
-            xpText = UiKit.Text("XP", root, "", false, 15, UiKit.Ink, TextAlignmentOptions.BottomRight, new Vector2(1f, 1f), new Vector2(0f, -4f), new Vector2(170, 28), 1f);
+            xpText = UiKit.Text("XP", root, "", false, 15, UiKit.Ink, TextAlignmentOptions.BottomRight, new Vector2(1f, 1f), new Vector2(0f, 2f), new Vector2(170, 28), 1f);
             UiKit.Shadow(xpText);
 
-            // XP bar: a dark pill track, a clipped bright fill with round ends, a glowing tip.
-            RectTransform bar = UiKit.Rect("Bar", root, topLeft, new Vector2(0f, -42f), new Vector2(BarWidth, 10f));
-            barGlow = UiKit.Image("Glow", bar, UiKit.Glow, Color.clear, left, new Vector2(-30f, 0f), new Vector2(BarWidth + 60f, 44f));
-            barGlow.rectTransform.pivot = new Vector2(0f, 0.5f);
-            UiKit.Image("Track", bar, UiKit.Pill, new Color(0.01f, 0.02f, 0.06f, 0.7f), left, Vector2.zero, new Vector2(BarWidth, 10f), true, 3.2f).rectTransform.pivot = new Vector2(0f, 0.5f);
-            UiKit.Image("Track Edge", bar, UiKit.OutlineThin, new Color(1f, 1f, 1f, 0.12f), left, Vector2.zero, new Vector2(BarWidth, 10f), true, 2f).rectTransform.pivot = new Vector2(0f, 0.5f);
-            barClip = UiKit.Rect("Fill Clip", bar, left, Vector2.zero, new Vector2(0f, 10f));
-            barClip.pivot = new Vector2(0f, 0.5f);
-            barClip.gameObject.AddComponent<RectMask2D>();
-            barFill = UiKit.Image("Fill", barClip, UiKit.Pill, BarColor, left, Vector2.zero, new Vector2(BarWidth, 10f), true, 3.2f);
-            barFill.rectTransform.pivot = new Vector2(0f, 0.5f);
-            Image sheen = UiKit.Image("Sheen", barClip, UiKit.FadeDown, new Color(1f, 1f, 1f, 0.35f), left, new Vector2(0f, 1.5f), new Vector2(BarWidth, 5f));
-            sheen.rectTransform.pivot = new Vector2(0f, 0.5f);
-            barTip = UiKit.Rect("Tip", bar, left, Vector2.zero, new Vector2(30f, 30f));
-            barTipGlow = UiKit.Image("Glow", barTip, UiKit.Sparkle, Color.clear, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26f, 26f));
+            // XP bar: the glass tube, and the star on the water inside it.
+            Vector2 centre = new Vector2(0.5f, 0.5f);
+            RectTransform bar = UiKit.Rect("Bar", root, topLeft, new Vector2(0f, -35f), new Vector2(BarWidth, BarHeight));
+            barGlow = UiKit.Image("Glow", bar, UiKit.Glow, Color.clear, centre, Vector2.zero, new Vector2(BarWidth + 80f, 84f));
+            tube = UiKit.Rect("Tube", bar, centre, Vector2.zero, new Vector2(BarWidth, BarHeight)).gameObject.AddComponent<TideTube>();
+            tube.raycastTarget = false;
+            barTip = UiKit.Rect("Star", bar, left, Vector2.zero, Vector2.zero);
+            barTip.pivot = centre;   // (UiKit.Rect puts the pivot at the anchor, which would push the star right of the water)
+            barTipGlow = UiKit.Image("Glow", barTip, UiKit.Glow, Color.clear, centre, Vector2.zero, new Vector2(62f, 62f));
+            UiKit.Image("Sparkle", barTip, UiKit.Sparkle, Color.white, centre, Vector2.zero, new Vector2(36f, 36f));
 
             chipRow = UiKit.Rect("Blessings", root, topLeft, new Vector2(0f, -62f), new Vector2(BarWidth, ChipSize + 12f));
 

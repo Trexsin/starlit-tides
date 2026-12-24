@@ -22,7 +22,7 @@
 // copies are already made) is also drawn once on a small sphere.
 //
 // Under the loading screen on Mac and PC (the first launch after an install or an update) all of this,
-// and the scene itself, is drawn a few materials at a time: the picture on the screen keeps moving.
+// and the scene itself, is drawn a few materials at a time, so the counter on the screen keeps going.
 //
 // In the editor, shaders compile in the background and draw as cyan stand-ins
 // until they are ready (what looked like textures arriving late). Until the
@@ -203,7 +203,7 @@ namespace StarlitTides
         }
 
         // Shows the scene and the copies material by material, then every material on a small sphere, as many
-        // in a frame as keep the loading screen moving.
+        // in a frame as keep the loading screen's counter going (its picture stands still meanwhile).
         static IEnumerator LittleByLittle(GameObject holder, List<Material> materials, Mesh ball, Camera cam, Vector3 origin)
         {
             foreach (Renderer r in holder.GetComponentsInChildren<Renderer>(true)) { r.forceRenderingOff = true; hidden.Add(r); }
@@ -226,14 +226,14 @@ namespace StarlitTides
                     if (done < steps.Count) foreach (Renderer r in steps[done]) { if (r != null) r.forceRenderingOff = false; }
                     else
                         Graphics.RenderMesh(new RenderParams(materials[done - steps.Count]) { camera = cam, layer = 0 }, ball, 0,
-                                            Matrix4x4.TRS(origin + new Vector3((n - 2.5f) * 4f, 0f, 26f), Quaternion.identity, Vector3.one * 3f));
+                                            Matrix4x4.TRS(origin + new Vector3((n - 3.5f) * 4f, 0f, 26f), Quaternion.identity, Vector3.one * 3f));
                 }
                 Progress = done / (float)total;
                 // The sea's reflections draw into another kind of target: bring them along.
                 if (frames % 8 == 7 && ReflectionProbeRefresher.Instance != null) ReflectionProbeRefresher.Instance.Refresh();
                 yield return null;
                 float took = Time.unscaledDeltaTime;
-                helping = took < 0.035f ? Mathf.Min(helping + 1, 6) : took > 0.07f ? 1 : helping;
+                helping = took < 0.12f ? Mathf.Min(helping + 1, 8) : took > 0.25f ? Mathf.Max(helping / 2, 1) : helping;
                 longest = Mathf.Max(longest, took);
                 frames++;
             }
