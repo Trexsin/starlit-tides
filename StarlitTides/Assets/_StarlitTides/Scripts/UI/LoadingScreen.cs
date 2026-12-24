@@ -21,7 +21,8 @@
 // Re-record after changing shaders or render settings: docs/building.md.
 //
 // On Mac and PC nothing is recorded (a real Metal GPU gives an empty recording). There the game draws
-// itself under the cover a few materials at a time (ShaderWarmup), so the picture keeps moving too.
+// itself under the cover a few materials at a time (ShaderWarmup). One material alone can hold a frame up for a second,
+// and movement would stutter: the picture only fills, in step with the counter under it, and starts to move when the work is done.
 
 using System.Collections;
 using System.Collections.Generic;
@@ -49,6 +50,8 @@ namespace StarlitTides
 
         const float ShowSeconds = 2.4f;           // the picture takes at least this long to fill
         const float FullSeconds = 0.5f;           // and stays full this long
+        const float AliveSeconds = 1.2f;          // on a computer, where it only moves from then on
+        const float StillClock = 2f;              // the moment it stands at until then, in seconds
 
         static LoadingScreen instance;
 
@@ -82,7 +85,9 @@ namespace StarlitTides
         readonly List<Camera> held = new List<Camera>();
         readonly HashSet<int> ready = new HashSet<int>();   // the presets whose code is made
         float progress, shown, giveUpAt, clock;
-        bool tapped;
+        bool tapped, still, counting;
+        float pace = 1f;       // how fast the picture moves: it sets off gently after standing still
+        int percent = -1;
 
         IEnumerator Start()
         {
@@ -111,7 +116,8 @@ namespace StarlitTides
             yield return null;
             while (ShaderWarmup.Busy && !(computer && Time.realtimeSinceStartup > start + ComputerPatience))
             {
-                if (computer) progress = ShaderWarmup.Progress * 0.95f;
+                // The first materials take the longest: this curve makes the counter run about evenly.
+                if (computer) progress = Mathf.Pow(ShaderWarmup.Progress, 0.4f) * 0.95f;
                 yield return null;
             }
             if (computer)
@@ -121,6 +127,9 @@ namespace StarlitTides
                 yield return null;
                 yield return null;
                 progress = 1f;
+                still = false;
+                Holding = true;   // the picture has the computer to itself while it moves
+                StartCoroutine(GiveCamerasBack());
                 PlayerPrefs.SetString(DoneKey, Application.buildGUID + ":");
                 PlayerPrefs.Save();
             }
@@ -129,7 +138,13 @@ namespace StarlitTides
 
             // The game is ready: let the picture finish.
             while (shown < 1f && !tapped) yield return null;
-            for (float t = 0f; t < FullSeconds && !tapped; t += Time.unscaledDeltaTime) yield return null;
+            for (float t = 0f; t < (computer ? AliveSeconds : FullSeconds) && !tapped; t += Time.unscaledDeltaTime) yield return null;
+            if (Holding)
+            {
+                Holding = false;
+                yield return null;
+                yield return null;
+            }
 
             for (float t = 0f; t < 1f; t += Mathf.Min(Time.unscaledDeltaTime, 0.05f) / 0.6f)
             {
@@ -229,8 +244,14 @@ namespace StarlitTides
             if (Covering)
             {
                 float step = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-                clock += step;
-                shown = Mathf.MoveTowards(shown, progress, step / ShowSeconds);
+                if (still) shown = Mathf.Max(shown, progress);
+                else
+                {
+                    pace = Mathf.MoveTowards(pace, 1f, step / 0.6f);
+                    clock += step * pace;
+                    shown = Mathf.MoveTowards(shown, progress, step * pace / ShowSeconds);
+                }
+                if (counting) Count();
                 art.Draw(clock, shown);
                 if (Pointer.current != null && Pointer.current.press.wasPressedThisFrame) tapped = true;
                 if (events == null && EventSystem.current != null) { events = EventSystem.current; events.sendNavigationEvents = false; }
@@ -243,6 +264,14 @@ namespace StarlitTides
                 c.enabled = false;
                 held.Add(c);
             }
+        }
+
+        void Count()
+        {
+            int now = Mathf.FloorToInt(shown * 100f);
+            if (now == percent) return;
+            percent = now;
+            art.Say("Preparing the sea, only this once: " + percent + "%");
         }
 
         IEnumerator GiveCamerasBack()
@@ -291,8 +320,9 @@ namespace StarlitTides
             night.color = new Color(0.012f, 0.018f, 0.055f, 1f);
             bool first = SettingsManager.Instance == null || !Kept(SettingsManager.Instance.QualityLevel);
             art = LoadingArt.Random(root);
-            art.Say(first ? "Preparing the sea. Only the first launch takes this long." : "Preparing the sea");
-            art.Draw(0f, 0f);
+            art.Say(first ? "Preparing the sea. Only the first launch takes this long." : "Preparing the sea");   // (a phone; a computer counts)
+            if (!PhoneProfile.Active) { still = counting = true; pace = 0f; clock = StillClock; }
+            art.Draw(clock, shown);
         }
     }
 }

@@ -69,6 +69,7 @@ namespace StarlitTides
                 Transform quit = menuScreen.transform.Find("QUIT Button");
                 if (quit != null) quit.gameObject.SetActive(false);
             }
+            ShowVersion();
             // ...and have no P key for photo mode.
             if (Application.isMobilePlatform && pauseScreen != null)
                 foreach (TMPro.TextMeshProUGUI t in pauseScreen.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
@@ -85,6 +86,14 @@ namespace StarlitTides
                 Show(Screen.Menu);
                 StartCoroutine(fader.FadeIn(1.5f));
             }
+        }
+
+        // Which version this is, over the credits on the main menu.
+        void ShowVersion()
+        {
+            if (menuScreen == null) return;
+            UiKit.Shadow(UiKit.Text("Version", menuScreen.transform, "Version " + Application.version, false, 24, UiKit.Ink, TMPro.TextAlignmentOptions.Right,
+                                    new Vector2(1f, 0f), new Vector2(-40f, 56f), new Vector2(400f, 34f), 1f));
         }
 
         void Update()
