@@ -129,7 +129,11 @@ If you already have a version with automatic updates, you don't need to download
 
 **Windows 10/11 (64-bit):** download \`StarlitTides-Windows.zip\`, unzip it and run \`StarlitTides.exe\`. If SmartScreen warns about an unknown app, click *More info*, then *Run anyway*.
 
-**macOS 12+ (Apple Silicon or Intel):** download \`StarlitTides-macOS.zip\`, unzip it and move \`StarlitTides.app\` to Applications (it can't update itself from the Downloads folder). The app isn't notarised, so the first time, open it once, then allow it in *System Settings > Privacy & Security*.
+**macOS 12+ (Apple Silicon or Intel):** download \`StarlitTides-macOS.zip\`, unzip it and move \`StarlitTides.app\` to Applications (it can't update itself from the Downloads folder). macOS blocks it the first time, because the app isn't notarised by Apple: click *Done* (not *Move to Trash*), then go to *System Settings > Privacy & Security*, scroll down and click *Open Anyway*. Or paste this into Terminal, which installs the latest version and opens it without the warning:
+
+\`\`\`bash
+curl -fL https://github.com/$REPO/releases/latest/download/StarlitTides-macOS.zip -o /tmp/StarlitTides.zip && rm -rf /Applications/StarlitTides.app && ditto -x -k /tmp/StarlitTides.zip /Applications && open /Applications/StarlitTides.app
+\`\`\`
 
 **Android 8+ (64-bit):** open \`StarlitTides-Android.apk\` on the phone and allow the install.
 NOTES
