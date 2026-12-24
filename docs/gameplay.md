@@ -10,7 +10,7 @@ Holding forward speeds the whole sea up by up to 35% (more distance for the same
 
 ## Levels and cards
 
-Orbs also give XP (`LevelSystem`): 0.5 per orb (half that for the orbs a stunned creature drops), a little more with the combo multiplier, +1 for a secret orb, double during Starburst, times the XP bonus from cards. A perfect chain adds 1. A completed activity gives a quarter of a level, a set piece without a hit a fifth, and a calmed boss half a level.
+Orbs also give XP (`LevelSystem`): 0.5 per orb (half that for the orbs a stunned creature drops), a little more with the combo multiplier, +1 for a secret orb, double during Starburst, times the XP bonus from cards. A perfect chain adds 1. A completed activity gives 35% of a level, a sea event or set piece without a hit a fifth, and a calmed boss half a level; hits or a part-finished challenge give part of it.
 
 The first level needs 30 XP and each one after that 1.4 times more: 30, 42, 59, 82, 115, 161, 226, 316, 442, 619.
 
@@ -177,44 +177,48 @@ Once per zone, between 44% and 54% of the way, a **set piece** takes over for ab
 | Aurora Deep | Temple of the Deep |
 | Kraken Hollow | Forest of Arms |
 
-Clearing it without a hit pays +10% light, 1200 points and a fifth of a level. Otherwise it pays 600 points minus 200 per hit. Each run rolls its own leanings and shuffles the rooms, so the course is never the same twice (the Daily Voyage's seed fixes it for everyone).
+Clearing it without a hit pays +15% light, 1500 points and a fifth of a level. Hits cost part of that, as in a sea event (below). Each run rolls its own leanings and shuffles the rooms, so the course is never the same twice (the Daily Voyage's seed fixes it for everyone).
 
 ### Sea events (`SeaEventDirector`)
 
 Each zone has a deck of events, shuffled per run, and draws one at each of its two sea-event beats, so you meet both on every visit (Kraken Hollow has three and shows two). An event runs for about 20-35 s. If a creature encounter is still on, the event waits for it (up to 10 s), and it waits for a set piece to end. Most events hold new encounters while they run; in the Lantern Festival, Coral Spawning, Giant Swells and New Moon the hunters keep coming. No breathers interrupt one. A banner names it and the objective line at the top of the screen says what to do.
 
-| Zone | Event | What happens | Clean run |
+**What an event pays.** The last column is the full reward; each also gives a fifth of a level of XP. Events you have to survive pay it all without a hit, 60% after one, 40% after two and 25% after more (`HitShare`). Events about gathering light pay by the orbs caught while they run, in full from the number shown (`PayCaught`).
+
+| Zone | Event | What happens | Full reward |
 |---|---|---|---|
-| Lantern Bay | Lantern Festival | The village sets its sky lanterns free. They rise and drift over the lane, and up to seven drop a spark of light (an orb worth 60%) onto the water. | |
-| Lantern Bay | Sea Fog | Fog rolls in over 5 s, holds 18 s and clears (`SkyController.eventFog`: dense fog, mist from 8 m). A few more rocks; each hazard lights a ring on the water as it comes out of the fog. | +12% light, 400 points |
-| Glow Reef | Coral Spawning | The reef spawns: glowing motes rise all over the sea and clusters of 4-6 hidden orbs drift down the lane. A plume bursts up through each cluster as it nears and reveals it; the boat's own light reveals any within 4.5 m. | |
-| Glow Reef | Jelly Swarm | Three bands of moon jellies drift across the lane on their own currents, 7 s apart, each with one gap (an orb in it). A third of them sting. Rocks thin out. | +8% light, 400 points |
-| Sunset Channel | Rogue Wave | The sea heaves and three walls of water roll in 11 m/s faster than the tide, each with one gap marked by two faint lights. A dash goes straight through. | +10% light, 500 points |
-| Sunset Channel | Bait Ball | Two balls of silver fish swirl down the lane, one on each side, each ringed by 6 orbs. As each nears, three dolphins dive through it and across your path (and a manta breaches on the second). | |
-| Orca Strait | Whirlpool | Two whirlpools open, one after the other. Each pulls the boat in from 18 m and swings it round; the 2.2 m core hurts. Eight orbs circle each one, for a brave pass along the rim. | +10% light, 500 points |
-| Orca Strait | Ice Floe Maze | Twelve rows of flat ice floes, 15 m apart, each with one 8.5 m channel that wanders up to 7 m from row to row. Orbs mark every other channel. Rocks almost stop. | +12% light, 500 points |
-| Storm Reach | Lightning | For 24 s a bolt falls every 1.4-2.2 s on a 3.2 m ring, most of them where you're heading, 1.5 s after the ring appears. A bolt that misses leaves an orb. | +10% light, 500 points |
-| Storm Reach | Giant Swells | Four huge swells lift the sea (`OceanController.swell`), so the boat slides on the slopes and the helm goes light. A line of six orbs rides each crest. | +10% light, 500 points |
-| Aurora Deep | Meteor Shower | Stars fall on 2.7 m golden rings, where you're heading or where you'd dodge to. Every fourth time a whole row sweeps across the lane, all but a gap. What a star leaves behind is an orb worth 1.2x. | +10% light, 600 points |
-| Aurora Deep | New Moon | The moon sets below the horizon; moonlight, ambient light and haze go dark (`SkyController.eventDim`) and the screen edges close in. For 21 s every orb gives double light. | |
-| Kraken Hollow | Argonaut Drift | A gift: argonauts (little octopuses in paper-thin shells) surface in loose flotillas, each with a pearl of light (an orb worth 1.4x) in its shell's mouth; brush past to take it, and now and then one swims alongside and hands its pearl over. Nothing strikes. | |
-| Kraken Hollow | Ink Tide | The Kraken's ink spreads over the sea: the moon goes out, a violet murk closes in and only living light shows. Den arms strike from the dark, seen by their red paths alone. Every orb gives double light. | +12% light, 500 points |
-| Kraken Hollow | The Watcher | A vast eye opens on the horizon and its gaze sweeps the lane as a soft shaft of light; linger in it over 0.8 s and an arm strikes where you are. Later the second eye opens too. Closes after 25 s. | +12% light, 500 points |
+| Lantern Bay | Lantern Festival | The village sets its sky lanterns free. They rise and drift over the lane, and up to ten drop a spark of light (an orb) onto the water. | 12 orbs: +12% light, 800 points |
+| Lantern Bay | Sea Fog | Fog rolls in over 5 s, holds 18 s and clears (`SkyController.eventFog`: dense fog, mist from 8 m). A few more rocks; each hazard lights a ring on the water as it comes out of the fog. | +15% light, 800 points |
+| Glow Reef | Coral Spawning | The reef spawns: glowing motes rise all over the sea and clusters of 4-6 hidden orbs drift down the lane. A plume bursts up through each cluster as it nears and reveals it; the boat's own light reveals any within 4.5 m. | 14 orbs: +12% light, 900 points |
+| Glow Reef | Jelly Swarm | Three bands of moon jellies drift across the lane on their own currents, 7 s apart, each with one gap (an orb in it). A third of them sting. Rocks thin out. | +14% light, 1000 points |
+| Sunset Channel | Rogue Wave | The sea heaves and three walls of water roll in 11 m/s faster than the tide, each with one gap marked by two faint lights. A dash goes straight through. | +15% light, 1000 points |
+| Sunset Channel | Bait Ball | Two balls of silver fish swirl down the lane, one on each side, each ringed by 6 orbs. As each nears, three dolphins dive through it and across your path (and a manta breaches on the second). | 12 orbs: +14% light, 1000 points |
+| Orca Strait | Whirlpool | Two whirlpools open, one after the other. Each pulls the boat in from 18 m and swings it round; the 2.2 m core hurts. Eight orbs circle each one, for a brave pass along the rim. | +15% light, 1000 points |
+| Orca Strait | Ice Floe Maze | Twelve rows of flat ice floes, 15 m apart, each with one 8.5 m channel that wanders up to 7 m from row to row. Orbs mark every other channel. Rocks almost stop. | +16% light, 1100 points |
+| Storm Reach | Lightning | For 24 s a bolt falls every 1.4-2.2 s on a 3.2 m ring, most of them where you're heading, 1.5 s after the ring appears. A bolt that misses leaves an orb. | +16% light, 1100 points |
+| Storm Reach | Giant Swells | Four huge swells lift the sea (`OceanController.swell`), so the boat slides on the slopes and the helm goes light. A line of six orbs rides each crest. | +16% light, 1100 points |
+| Aurora Deep | Meteor Shower | Stars fall on 2.7 m golden rings, where you're heading or where you'd dodge to. Every fourth time a whole row sweeps across the lane, all but a gap. What a star leaves behind is an orb worth 1.2x. | +17% light, 1200 points |
+| Aurora Deep | New Moon | The moon sets below the horizon; moonlight, ambient light and haze go dark (`SkyController.eventDim`) and the screen edges close in. For 21 s every orb gives double light. | 14 orbs: +15% light, 1200 points |
+| Kraken Hollow | Argonaut Drift | A gift: argonauts (little octopuses in paper-thin shells) surface in loose flotillas, each with a pearl of light (an orb worth 1.4x) in its shell's mouth; brush past to take it, and now and then one swims alongside and hands its pearl over. Nothing strikes. | 10 pearls: +15% light, 1200 points |
+| Kraken Hollow | Ink Tide | The Kraken's ink spreads over the sea: the moon goes out, a violet murk closes in and only living light shows. Den arms strike from the dark, seen by their red paths alone. Every orb gives double light. | +18% light, 1200 points |
+| Kraken Hollow | The Watcher | A vast eye opens on the horizon and its gaze sweeps the lane as a soft shaft of light; linger in it over 0.8 s and an arm strikes where you are. Later the second eye opens too. Closes after 25 s. | +18% light, 1200 points |
 
 **The sea strikes too.** While an event runs, rings of light mark strikes aimed at the boat (`Lash`): 2.6 m wide, 11% light before multipliers, every 9 s early in the voyage down to every 2.6 s, and later on a second one lands where you'd dodge to. There are none in Lantern Bay on the first voyage and none during Argonaut Drift. All event and boss hazards hit harder through the voyage (`hazardDamageMul`: x1 to x2.2, +0.2 per later voyage).
 
-Lightning, meteors and whirlpool cores hit through `BoatController.TakeHit`, so the shield, dash and hit invulnerability all work against them. Orbs that events hand out stop at 11 on screen. Ice floes are rocks reshaped at runtime into wide slabs with an icy material. Events spawn their visuals through the director's helpers (orbs, glowing props that drift with the sea, ripples) and restore anything they change in `Cleanup()`, which also runs if the run ends mid-event.
+Lightning, meteors and whirlpool cores hit through `BoatController.TakeHit`, so the shield, dash and hit invulnerability all work against them. Orbs that sea events hand out stop at 20 on screen (11 for bosses). Ice floes are rocks reshaped at runtime into wide slabs with an icy material. Events spawn their visuals through the director's helpers (orbs, glowing props that drift with the sea, ripples) and restore anything they change in `Cleanup()`, which also runs if the run ends mid-event.
 
 ### Activities (`ActivityDirector`)
 
-Once per zone, at the activity beat, a beacon (a pillar of light with a ring on the water, in the activity's colour) appears ahead and its line under the zone plate names it. Sail into it to take the challenge on; sail past and it's gone. Lantern Bay always offers Lantern Gates (the tutorial); after that activities come from a deck shuffled per run. While one runs, the same line shows how it's going. The full reward includes bonus XP worth a quarter of a level.
+Once per zone, at the activity beat, a beacon (a pillar of light with a ring on the water, in the activity's colour) appears ahead and its line under the zone plate names it. Sail into it to take the challenge on; sail past and it's gone. Lantern Bay always offers Lantern Gates (the tutorial); after that activities come from a deck shuffled per run. While one runs, the same line shows how it's going. The full reward includes bonus XP worth 35% of a level, and part of the way pays part of everything.
+
+Gates, lanterns and beacons only appear on open water: `OrbPlacement.ClearX` finds the nearest clear place, `ObstacleCourse.Reserve` keeps rocks from spawning there afterwards, and no formations are laid while there are gates or lanterns to reach (`Activity.NeedsOpenSea`).
 
 | Activity | What happens | Reward |
 |---|---|---|
-| Lantern Gates | Seven gates of two glowing posts, 30 m apart, each up to 9 m sideways from the last. A gate you pass through lights gold (+2% light); a missed one goes dark red. | All 7: bonus XP, +10% light, 800 points. 5-6: +6% light, 500 points. Less: 120 points a gate. |
-| Hold the Light | A ring of 16 lights (5 m radius) drifts from side to side at the boat's row. Inside, it charges over 20 s and lights up gold; outside, it drains slowly. Creatures come more often meanwhile. 45 s to fill it. | Bonus XP, +15% light, 800 points. |
-| Lost Lanterns | Five unlit lanterns drift down the lane, 28 m apart. Touch one to relight it and it follows in your wake; every hit puts the last one out. They pay at the zone's end. | All 5: bonus XP, +15% light, 1000 points. Otherwise +3% light and 250 points each. |
-| Marked Hunters | Three hunters marked in gold: a dolphin pod (zones 1-3), orcas (from Orca Strait) or Deep Reachers (Kraken Hollow). Stun one with a burst of light, or survive its passes untouched, and it's taken; one that hits you escapes. No other encounters meanwhile. | All 3: bonus XP, +8% light, 800 points. Otherwise +3% light and 300 points each. |
+| Lantern Gates | Seven gates of two glowing posts, 30 m apart, each up to 9 m sideways from the last. A gate you pass through lights gold (+3% light); a missed one goes dark red. | All 7: +15% light, 1500 points. 5-6: 60% of that. Less: 8% of it a gate. |
+| Hold the Light | A ring of 16 lights (5 m radius) drifts from side to side at the boat's row. Inside, it charges over 20 s and lights up gold; outside, it drains slowly. Creatures come more often meanwhile. 45 s to fill it. | +20% light, 1500 points. If time runs out at 30% or more: up to 60% of that, by the charge. |
+| Lost Lanterns | Five unlit lanterns drift down the lane, 28 m apart. Touch one to relight it and it follows in your wake; every hit puts the last one out. They pay at the zone's end. | All 5: +25% light, 2000 points. Otherwise 17% of that each. |
+| Marked Hunters | Three hunters marked in gold: a dolphin pod (zones 1-3), orcas (from Orca Strait) or Deep Reachers (Kraken Hollow). Stun one with a burst of light, or survive its passes untouched, and it's taken; one that hits you escapes. No other encounters meanwhile. | All 3: +18% light, 1500 points. Otherwise 27% of that each. |
 
 ### Bosses (`BossDirector`)
 
@@ -348,7 +352,7 @@ The harbour's Shipyard tab sells boat skins for pearls. Skins change only the lo
 | Emberwing Phoenix | Legendary | 450 | a crimson-and-gold firebird barge: feather-plumed hull and swan neck, crested head with a gold beak, great feathered wings raised as sails, a fan of flame tail plumes, a gold brazier on deck, rising embers |
 | Frostveil Crane | Legendary | 450 | a red-crowned crane: white and ink-blue plumage over a glacier-ice hull with icicles, frost-tipped wings raised in the crane's dance, a silver pavilion, a frost lantern at the stern, falling snow |
 | The Drowned Wanderer | Legendary | 450 | a ghost galleon overgrown with moss and weed, torn sails, green ghost lanterns and wisps; locked until the Kraken is calmed (`krakenboss` in the Captain's Log) |
-| Celestial Wyrm | Mythic | 1000 | no boat at all: a living star-dragon whose coils ride the sea, in pearl and gold armour, with aurora wings and a turning rune halo |
+| Celestial Wyrm | Mythic | 1000 | no boat at all: a living imperial dragon in sapphire scales with a gold belly, golden antlers and whiskers, a pale flowing mane, violet-edged wings and a long swimming tail |
 
 Each skin is a prefab in `Resources/BoatSkins/<id>`, baked from its concept render (meshes, materials and textures in `Generated/BoatSkins`; the renders are in [`concepts/boat-skins/`](../concepts/)). `BoatModel` hides the paper hull and puts the vessel in its place:
 
@@ -391,7 +395,8 @@ The orb stream follows the action instead of running flat (tension and release):
 - **Reward chain:** when the encounter ends, the next chain has three extra orbs and easy spacing, so surviving pays out right away.
 - **Perfect chain:** catching every orb of a chain of 4 or more gives one more orb's worth of light and 1 XP, with a flash on the water.
 - **Dare orbs:** about one chain in three ends with an orb 1.4 m from a rock, worth half as much again.
-- **Paying back:** orbs handed out by events and creatures count against the next chains at 80%, so the total stays even. The debt is forgiven when the light is under 30%.
+- **Never inside a rock:** an orb that spawns on an obstacle moves to the nearest clear water, an obstacle that lands on orbs moves them, and one that drifts or falls onto an orb still ahead of the boat makes it slide clear. Logs and sliding pieces are judged by where they will be when the boat arrives, and an orb needs a short straight run in and out (`OrbPlacement`).
+- **Paying back:** orbs handed out by creatures and bosses count against the next chains at 80%, so the total stays even; those from sea events at 28%, so an event is mostly extra. The debt is forgiven when the light is under 30%.
 - **Safety net:** with the light under 25%, chains come 20% closer together sideways; over 85%, 8% further apart. It's small enough that players don't notice it.
 - In a rough sea the boat's reach shrinks (`BoatController.Handling`), and chains are spaced to match.
 

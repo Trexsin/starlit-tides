@@ -46,6 +46,8 @@ namespace StarlitTides
         public Screen Current { get; private set; }
         Screen settingsReturnTo = Screen.Menu;
         bool busy;
+        CanvasGroup hudGroup;
+        float hudShown = 1f;       // 0 while the intro plays, then the HUD fades in
 
         void OnEnable()
         {
@@ -89,7 +91,18 @@ namespace StarlitTides
         {
             GameManager game = GameManager.Instance;
             bool playing = game != null && (game.State == GameState.Playing || game.State == GameState.LevelUp);
-            hudCanvas.enabled = playing && !PhotoMode.IsActive;
+            // The HUD is laid out unseen while the intro plays: building all its text the moment the run
+            // starts made the picture catch. Then it fades in as the camera glides to the boat.
+            bool intro = game != null && game.State == GameState.Intro;
+            hudCanvas.enabled = (playing || intro) && !PhotoMode.IsActive;
+            if (intro || hudShown < 1f)
+            {
+                if (hudGroup == null) hudGroup = hudCanvas.GetComponent<CanvasGroup>();
+                if (hudGroup == null) hudGroup = hudCanvas.gameObject.AddComponent<CanvasGroup>();
+                hudShown = intro ? 0f : playing ? Mathf.MoveTowards(hudShown, 1f, Time.unscaledDeltaTime / 0.8f) : 1f;
+                hudGroup.alpha = hudShown;
+                hudGroup.blocksRaycasts = !intro;
+            }
 
             // Esc / gamepad Start goes "back" from the sub-screens.
             StarlitInput input = StarlitInput.Instance;

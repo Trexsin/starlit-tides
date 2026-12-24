@@ -63,7 +63,7 @@ namespace StarlitTides
                 yield return null;
             }
             yield return SeaEventDirector.Wait(1.6f);
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.1f, 600f, "Not a scratch  <color=#FFD27A>+10% light</color>");
+            d.PaySurvived(0.17f, 1200f, "Not a scratch");
         }
 
         // One star onto a ring; the stardust it leaves is a little way on, if you dare to go and get it.
@@ -106,6 +106,7 @@ namespace StarlitTides
                 LightVision.EventDarkness = dark * 0.35f;
                 yield return null;
             }
+            d.PayCaught(14, 0.15f, 1200f);
         }
 
         static void Double(Orb orb)

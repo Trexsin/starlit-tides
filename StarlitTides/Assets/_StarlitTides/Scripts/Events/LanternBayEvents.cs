@@ -21,7 +21,7 @@ namespace StarlitTides
         public override Color Tint { get { return new Color(1f, 0.78f, 0.45f); } }
 
         class Lantern { public EventProps.Prop prop; public float dropZ, phase; public bool drops; }
-        const int MaxDrops = 7;
+        const int MaxDrops = 10;
 
         public override IEnumerator Run(SeaEventDirector d)
         {
@@ -42,7 +42,7 @@ namespace StarlitTides
                     EventProps.Prop prop = d.Glow(p, warm, GameRandom.Encounter.Range(1.3f, 1.8f), 0f, v, 1.2f, 0.5f, PropShape.Lantern);
                     if (prop != null)
                     {
-                        bool drops = dropped < MaxDrops && GameRandom.Encounter.Value < 0.3f;
+                        bool drops = dropped < MaxDrops && GameRandom.Encounter.Value < 0.4f;
                         if (drops) dropped++;
                         lanterns.Add(new Lantern { prop = prop, phase = GameRandom.Encounter.Range(0f, 6.28f), dropZ = SeaEventDirector.BoatZ + GameRandom.Encounter.Range(35f, 80f), drops = drops });
                     }
@@ -61,14 +61,15 @@ namespace StarlitTides
                     {
                         l.drops = false;
                         Vector3 at = new Vector3(t.position.x, 0f, t.position.z);
-                        d.SpawnOrb(at, 0.6f);
+                        d.SpawnOrb(at, 1f);
                         SeaEventDirector.Burst(t.position);
                         SeaEventDirector.Ripple(at, 2.5f, 1.8f, 1.2f);
                     }
                 }
-                if (!any && Time.time > launchUntil) yield break;
+                if (!any && Time.time > launchUntil) break;
                 yield return null;
             }
+            d.PayCaught(12, 0.12f, 800f);
         }
     }
 
@@ -94,7 +95,7 @@ namespace StarlitTides
                 MarkHazards();
                 yield return null;
             }
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.12f, 400f, "Through the fog  <color=#FFD27A>+12% light</color>");
+            d.PaySurvived(0.15f, 800f, "Through the fog");
         }
 
         // A ring lights up under each hazard as it comes out of the fog.

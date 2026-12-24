@@ -5,7 +5,7 @@
 //   on a big combo (+0.05 per step of the combo multiplier, so +0.5 at x6), +1
 //   for a secret orb found in the lighthouse beam, double during Starburst,
 //   times RunModifiers.XpMul. A Perfect Chain gives +1 (OrbSpawner); a
-//   completed activity gives 25% of a level, a calmed boss 50%
+//   completed activity gives 35% of a level, a sea event 20%, a calmed boss 50%
 //   (ActivityDirector.BonusXp).
 // XP needed for the next level grows exponentially: 30, then x1.4 each level
 // (30, 42, 59, 82, 115, 161, 226, 316, 442, 619 ...). The first level comes

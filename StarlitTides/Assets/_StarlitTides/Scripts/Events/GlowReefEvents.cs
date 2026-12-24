@@ -59,6 +59,7 @@ namespace StarlitTides
                 RevealNearBoat();
                 yield return null;
             }
+            d.PayCaught(14, 0.12f, 900f);
         }
 
         Cluster SpawnCluster(SeaEventDirector d)
@@ -148,7 +149,7 @@ namespace StarlitTides
                 }
                 // An orb in the gap: the way through pays.
                 // (orbs don't ride the current: put it where the gap will be when it arrives)
-                d.SpawnOrb(new Vector3(gapX, 0f, SeaEventDirector.SpawnZ + 3f), 1f);
+                d.SpawnOrb(new Vector3(gapX, 0f, SeaEventDirector.SpawnZ + 3f), 1.5f);
                 yield return SeaEventDirector.Wait(7f);
             }
             float end = Time.time + 14f;
@@ -159,7 +160,7 @@ namespace StarlitTides
                 if (!any) break;
                 yield return null;
             }
-            if (d.HitsThisEvent == 0) SeaEventDirector.Reward(0.08f, 400f, "Untouched by the swarm  <color=#FFD27A>+8% light</color>");
+            d.PaySurvived(0.14f, 1000f, "Untouched by the swarm");
         }
 
         public override void Cleanup(SeaEventDirector d)

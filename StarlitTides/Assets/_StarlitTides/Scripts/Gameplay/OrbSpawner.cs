@@ -38,7 +38,9 @@
 //   - One orb budget: orbs that sea events, bosses and creatures hand out
 //     (NoteBonusOrbs) are taken off the next chains, so a busy event doesn't
 //     flood the sea on top of the normal chains. Below 30% light the debt is
-//     forgiven. Event orbs also stop at a cap (EventOrbCap) on screen.
+//     forgiven. Event orbs also stop at a cap (EventOrbCap) on screen. Sea
+//     events owe back only a third of theirs and may fill the sea further
+//     (SeaEventDebt, SeaEventOrbCap), so an event really does pay.
 //   - Dare orbs: about one chain in three ends with an orb only 1.4 m from a
 //     rock or log (normally 2.4 m), worth 1.5x light, with rose-gold rings.
 //     Never in the welcome chain or a reward chain.
@@ -87,6 +89,10 @@ namespace StarlitTides
 
         /// <summary>Events stop handing out orbs while this many are already in the sea.</summary>
         public const int EventOrbCap = 11;
+        /// <summary>...except sea events, whose orbs are the point of them.</summary>
+        public const int SeaEventOrbCap = 20;
+        /// <summary>Share of a sea event's orbs that counts as handed out (the rest is extra).</summary>
+        public const float SeaEventDebt = 0.35f;
         [Tooltip("Share of each event/creature orb taken off the next chains.")]
         [Range(0f, 1f)] public float bonusDebtShare = 0.8f;
         [Tooltip("Golden orbs in the Starburst trail.")]

@@ -169,6 +169,9 @@ namespace StarlitTides
             if (!IsFair(position, radius)) return false;
             // Never in (or just in front of) the opening of a formation's band.
             if (ObstacleCourse.Active && ObstacleCourse.Instance.InOpening(position, radius + 0.6f)) return false;
+            // A log that drifts across the lane mustn't end up in a gate or on a lantern either.
+            if (ObstacleCourse.Active && prefabObstacle != null && prefabObstacle.sidewaysDrift != Vector2.zero
+                && ObstacleCourse.Instance.InReservedRow(z, radius)) return false;
             // Long pieces (wrecks, floes, ridges) drift mostly along the lane, so they never read as a wall.
             float yaw = kitPiece == null ? 0f
                       : kitPiece.halfLength > 1.5f ? 90f + GameRandom.Spawn.Range(-35f, 35f) + (GameRandom.Spawn.Value < 0.5f ? 180f : 0f)

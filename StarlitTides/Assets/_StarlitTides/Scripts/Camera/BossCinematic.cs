@@ -42,7 +42,8 @@ namespace StarlitTides
         public static int ForceTake = -1;
         public static float ForceSide;
 
-        const float DipIn = 0.16f, DipHold = 0.06f, DipOut = 0.28f, GlideBack = 1.1f, SafeAfter = 1.4f;
+        const float DipIn = 0.16f, DipHold = 0.06f, DipOut = 0.28f, SafeAfter = 1.4f;
+        const float GlideMin = 1.1f, GlideMax = 2.2f, GlideSpeed = 22f;   // the way back takes longer from further off: never a lurch
         const float BarHeight = 118f;      // of 1080
         const float CutAngle = 78f;        // looking further than this from the sailing view: cut back, don't swing round
 
@@ -65,6 +66,7 @@ namespace StarlitTides
         int titleSide;
         Color tint = Color.white;
         bool slowed;
+        float glide = GlideMin;
         Vector3 aim;
         bool aimSet;
         readonly System.Random random = new System.Random();
@@ -143,14 +145,21 @@ namespace StarlitTides
                 blackness = 1f;
                 blend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f);
             }
-            else blend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, GlideBack);
+            else
+            {
+                BoatController boat = BoatController.Instance;
+                Vector3 sail = (boat != null ? boat.transform.position : Vector3.zero) + new Vector3(0f, 9.5f, -13f);   // (CameraAspectFit.followOffset)
+                glide = Mathf.Clamp(0.8f + Vector3.Distance(cam.transform.position, sail) / GlideSpeed, GlideMin, GlideMax);
+                blend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, glide);
+            }
             b.Station(d, cut);
             cam.Priority.Value = 0;
             if (cut) yield return null;
             GiveBack();
+            if (!cut) safeUntil = Time.time + Mathf.Max(SafeAfter, glide + 0.4f);
             if (cut) for (float t = 0f; t < DipOut; t += Step) { blackness = 1f - t / DipOut; yield return null; }
             blackness = 0f;
-            for (float t = 0f; t < (cut ? 0.4f : GlideBack); t += Step) yield return null;
+            for (float t = 0f; t < (cut ? 0.4f : glide); t += Step) yield return null;
         }
 
         /// <summary>Stops at once (the run ended, or the boss was called off).</summary>

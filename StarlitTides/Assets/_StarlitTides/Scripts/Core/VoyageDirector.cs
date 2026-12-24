@@ -372,6 +372,7 @@ namespace StarlitTides
             // behind right away. Held still, the pier just off the lane's left edge looked
             // like it was sailing along with the boat.
             coastLeaving = true;
+            probeTimer = 3f;   // the reflections catch up once the camera has settled, not on the run's first frames
             AnnounceZone();
         }
 
