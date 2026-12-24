@@ -26,6 +26,8 @@ Add `-cleanBuild` to any of these to skip Unity's cached build results.
 
 macOS builds use IL2CPP, which turns the scripts into machine code. Windows builds made on a Mac use Mono, because Unity has no Windows IL2CPP there: their scripts sit in `Assembly-CSharp.dll`, which is easy to read and change. For a Windows build that is harder to tamper with, build on Windows with *Windows Build Support (IL2CPP)* installed; `GameBuilder` then picks IL2CPP by itself.
 
+The app icon is a drawing in `concepts/app-icons/round5/index.html`. After changing it, run `python3 tools/app_icon/bake.py` to paint every size, then *Starlit Tides > Set App Icon* in Unity.
+
 When zipping the macOS app, use `ditto` so no `._` resource-fork files end up in the archive:
 
 ```bash

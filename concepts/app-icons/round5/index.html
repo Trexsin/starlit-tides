@@ -1,0 +1,61 @@
+<!doctype html><meta charset="utf-8"><title>Starlit Tides app icons, round 5: Gold Line in the game's world</title>
+<style>body{margin:0}canvas{display:block}</style>
+<canvas id="c" width="1024" height="1024"></canvas>
+<script src="../round2/kit.js"></script>
+<script>
+// index.html?i=0 ... 3. The gold wire boat of round 4, with the game's lantern, glowing tide, stars and sunset.
+METAL.aqua=()=>[[.0,.12,.30],[.02,.34,.58],[.06,.66,.84],[.34,.92,.98],[.80,1,1],[1,1,1]];
+const BOAT=[[[0,-318],[-142.7,106.4]],[[0,-318],[142.7,106.4]],[[0,-318],[0,190]],[[-372,-28],[0,190],[372,-28]],[[-372,-28],[-214,300]],[[372,-28],[214,300]],[[-214,300],[0,190],[214,300]]],KEEL=[[-214,300],[214,300]];
+const lines=(L,w=21)=>{g.lineCap=g.lineJoin='round';g.strokeStyle='#fff';g.lineWidth=w;L.forEach(P=>{g.beginPath();P.forEach(q=>g.lineTo(...q));g.stroke()})};
+const R={k:4,soft:2,round:5};
+const at=(s,x,y,f)=>save(()=>{g.translate(x,y);g.scale(s,s);f()});
+const halo=(c,a,b=18)=>add(()=>{g.globalAlpha=a;g.filter=`blur(${b}px)`;g.drawImage(c,-512,-512);g.filter='none'});
+const wire=(c,a=.3)=>{save(()=>{g.shadowColor='rgba(0,0,14,.7)';g.shadowBlur=14;g.shadowOffsetY=7;put(c)});halo(c,a)};
+const wave=(y,w,amp,k=.0157,ph=0)=>{const P=[];for(let x=-w;x<=w;x+=4)P.push([x,y+Math.sin(x*k+ph)*amp]);return P};
+const fade=(c,f)=>layer(()=>{put(c);g.globalCompositeOperation='destination-in';g.fillStyle=f();g.fillRect(-512,-512,1024,1024)});
+const under=(Y,f)=>save(()=>{g.beginPath();g.moveTo(-512,-512);g.lineTo(512,-512);for(let i=Y.length-1;i>=0;i--)g.lineTo(...Y[i]);g.closePath();g.clip();f()});       // keeps only what is above the water line
+const pole=()=>{g.lineCap='round';g.strokeStyle='#fff';g.lineWidth=17;g.beginPath();g.moveTo(262,38);g.bezierCurveTo(262,-150,276,-300,346,-300);g.quadraticCurveTo(398,-300,398,-246);g.stroke();g.fillStyle='#fff';g.beginPath();g.roundRect(370,-250,56,18,8);g.roundRect(370,-128,56,18,8);g.fill()};
+const lamp=()=>{glow(398,-181,250,'255,170,80',.75);g.fillStyle=stops(g.createRadialGradient(392,-190,4,398,-181,60),['#fffdf0','#ffeaa8','#ffb443']);g.beginPath();g.ellipse(398,-181,46,53,0,0,TAU);g.fill();glow(398,-181,100,'255,235,190',.6)};
+const shine=(x,y,r)=>{glow(x,y,r*2.1,'255,214,140',.65);star4(x,y,r,'#fffaf0',.10)};
+
+// 0  under the game's sunset sky, lantern lit, riding a glowing tide
+function lanternTide(){full(lin(0,-512,0,512,'#120c3a','#33186a',[.52,'#8a2c86'],[.735,'#e2557f'],[.74,'#1b3aa0'],[1,'#070b34']));glow(0,246,430,'255,140,130',.35);
+ const Y=wave(238,540,15);
+ under(Y,()=>{const c=relief(()=>at(.93,-24,18,()=>{lines(BOAT,22);pole()}),R);wire(c,.35);at(.93,-24,18,lamp)});
+ g.fillStyle=lin(0,226,0,512,'#1f59c8',[.3,'#142a8a'],[1,'#070b34']);g.beginPath();Y.forEach(p=>g.lineTo(...p));g.lineTo(540,512);g.lineTo(-540,512);g.fill();
+ const t=relief(()=>{lines([Y],18)},{...R,metal:'aqua'});save(()=>{g.scale(1.03,1);halo(t,.9,26);put(t)});const u=relief(()=>{lines([wave(330,230,12,.0157,1.4)],14);lines([wave(404,120,10,.0157,.4)],12)},{...R,metal:'aqua'});save(()=>{g.globalAlpha=.7;put(u)});halo(u,.45)}
+
+// 1  a constellation: a star at every fold
+function starlit(){full(rad(0,-60,760,'#23297c','#131750','#070826'));for(let i=0;i<14;i++)dot(mix(-480,480,rnd(i+5)),mix(-490,120,rnd(i+65)),mix(2,4.5,rnd(i+31)),`rgba(200,214,255,${mix(.35,.8,rnd(i+8))})`);
+ const c=relief(()=>at(.90,0,-22,()=>lines([...BOAT,KEEL],16)),R);wire(c,.30);at(.90,0,-22,()=>{shine(0,-318,92);for(const[x,y,r]of[[-372,-28,58],[372,-28,58],[-214,300,44],[214,300,44],[0,190,50]])shine(x,y,r)});
+ const t=relief(()=>{lines([wave(346,270,13)],19);lines([wave(412,150,11,.0157,1.2)],15)},{...R,metal:'aqua'});halo(t,.8,24);put(t)}
+
+// 2  gold above, sea glow below, mirrored in the night water. The chosen icon: tools/app_icon/bake.py asks for it with
+//    w (wire width), star (its size), simple=1 (fewer folds, for tiny sizes) and part=back|front (Android's two layers)
+// The boat is the upper half of a six-pointed star that stands on the water line, and the reflection is the other half.
+const HZ=236,SR=490,half=(()=>{const p=(x,y)=>[x*SR,HZ-y*SR],A=p(0,1),C=p(0,.27),T=m=>p(m*.866,.5),N=m=>p(m*.262,.27+.23*.262/.866),K=m=>p(m*.46,0);     // apex, middle fold, tips, sail meets rim, keel
+ return{lines:[[A,N(-1)],[A,N(1)],[A,C],[T(-1),C,T(1)],[T(-1),K(-1)],[T(1),K(1)],[K(-1),K(1)],[K(-1),C,K(1)]],apex:A}})();
+function glowTide(){const w=+Q.get('w')||22,st=+Q.get('star')||84,simple=Q.get('simple'),part=Q.get('part');if(part)g.scale(2/3,2/3);              // Android shows the middle two thirds
+ if(part!='front'){g.fillStyle=lin(0,-512,0,512,'#0a0d34','#10245e',[.730,'#125c86'],[.735,'#062c52'],[1,'#030a26']);g.fillRect(-1024,-1024,2048,2048);glow(0,HZ,480,'60,220,240',.42);if(part)return}
+ const L=()=>lines(simple?half.lines.slice(0,-1):half.lines,w*.9),gold=relief(L,R),aq=relief(L,{...R,metal:'aqua'});
+ const a=fade(aq,()=>lin(0,HZ-250,0,HZ-50,'rgba(0,0,0,0)','#000')),b=fade(gold,()=>lin(0,HZ-250,0,HZ-30,'#000','rgba(0,0,0,0)'));
+ // the reflection: the whole boat upside down, a little shorter and bluer, each row of it pushed sideways by the ripples (longer and stronger towards us)
+ const flip=layer(()=>{g.save();g.translate(0,1.86*HZ);g.scale(1,-.86);put(a);halo(a,.8,22);put(b);halo(b,.35);star4(...half.apex,st*.9,'#fffaf0',.10);g.restore();g.globalCompositeOperation='source-atop';g.fillStyle=lin(0,HZ,0,512,'rgba(40,190,240,.10)','rgba(40,150,225,.34)');g.fillRect(-512,-512,1024,1024)});
+ // faint and broken: blurred, torn sideways in uneven bands, with dark gaps between them, and cut off by the bottom edge
+ const soft=layer(()=>{g.filter=`blur(${simple?7:5}px)`;g.drawImage(flip,-512,-512);g.filter='none'});
+ const H=438,water=layer(()=>{for(let y=0;y<512-HZ;y++){const t=y/H,q=Math.pow(t,.6),n=Math.sin(q*61)+.7*Math.sin(q*97+1.3)+.5*Math.sin(q*151+4),amp=6+34*t;
+  const src=Math.min(1022,Math.max(HZ+512,HZ+512+y+(3+12*t)*Math.sin(q*61+1.1))),band=.5+.5*Math.sin(q*79+.9+.8*Math.sin(q*31));
+  g.globalAlpha=Math.pow(1-t,.9)*(.22+.78*band*band);g.drawImage(soft,0,src,1024,1,-512+amp*n,HZ+y,1024,1)}});
+ save(()=>{g.filter='blur(2.5px)';put(water,simple?.46:.56)});halo(water,.22,20);
+ if(!simple)add(()=>{g.lineCap='round';for(const[x,y,l,o]of[[-250,44,120,.5],[268,66,96,.45],[-352,128,80,.3],[330,176,110,.32],[-232,226,100,.30]]){g.strokeStyle=lin(x-l,0,x+l,0,'rgba(130,235,255,0)',`rgba(150,240,255,${o})`,'rgba(130,235,255,0)');g.lineWidth=3+y*.012;g.beginPath();g.moveTo(x-l,HZ+y);g.quadraticCurveTo(x,HZ+y+7,x+l,HZ+y);g.stroke()}});
+ save(()=>{g.shadowColor='rgba(0,0,14,.7)';g.shadowBlur=14;g.shadowOffsetY=7;put(a)});halo(a,.95,22);put(b);halo(b,.35);shine(...half.apex,st*.9)}
+
+// 3  the moon as one gold ring behind the sail
+function moonRing(){full(lin(0,-512,0,512,'#1a0d42','#4a1a6e',[.60,'#a33a82'],[.75,'#d8607e'],[1,'#2a1050']));
+ const Y=wave(262,540,15,.0157,.6);save(()=>{g.fillStyle=lin(0,-330,0,250,'rgba(255,214,160,.34)','rgba(255,150,130,.10)');g.beginPath();g.arc(0,-70,300,0,TAU);g.fill()});glow(0,-70,470,'255,170,130',.28);
+ under(Y,()=>{wire(relief(()=>{g.strokeStyle='#fff';g.lineWidth=12;g.beginPath();g.arc(0,-70,300,0,TAU);g.stroke()},R),.25);wire(relief(()=>at(.90,0,34,()=>lines(BOAT,23)),R),.35)});
+ g.fillStyle=lin(0,250,0,512,'#4a2a9a','#1a1158');g.beginPath();Y.forEach(p=>g.lineTo(...p));g.lineTo(540,512);g.lineTo(-540,512);g.fill();
+ const t=relief(()=>lines([Y],18),{...R,metal:'aqua'});save(()=>{g.scale(1.03,1);halo(t,.8,26);put(t)});const u=relief(()=>lines([wave(352,230,12,.0157,2)],14),{...R,metal:'aqua'});save(()=>{g.globalAlpha=.7;put(u)})}
+
+try{[lanternTide,starlit,glowTide,moonRing][+Q.get('i')||0]()}catch(e){console.error(e.stack||e)}
+</script>
