@@ -7,22 +7,24 @@
 //
 // So every setup the game draws was recorded once, one recording for each quality
 // preset (GpuRecorder, saved in Resources/GpuCode). At launch this
-//   1. shows the title over a dark sea, with a progress bar, and holds back the 3D cameras,
+//   1. shows one of the five loading screens (LoadingArt), whose picture fills as the work goes on,
+//      and holds back the 3D cameras,
 //   2. makes the GPU code from the recordings a few setups at a time, so the picture keeps moving:
 //      the chosen preset first, then the others, so auto-detect and Settings can change preset
 //      without a pause. A slow phone finishes the others on the menu.
 //   3. lets the game draw under the cover (ShaderWarmup too), then fades the cover away.
-// The phone keeps the code, so all of this happens once per install.
+// The phone keeps the code, so the long wait happens once per install. Later launches are ready in a
+// moment: the picture still plays through once (ShowSeconds), unless the screen is tapped.
 //
 // With no recording for this kind of phone the cover still hides the first, slow frame.
 // Re-record after changing shaders or render settings: docs/building.md.
 
 using System.Collections;
 using System.Collections.Generic;
-using TMPro;
 using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
@@ -39,6 +41,9 @@ namespace StarlitTides
 
         const string DoneKey = "ST_GpuCodeFor";   // the build, then the presets whose GPU code the phone has kept
         const float PatienceSeconds = 15f;        // a slow phone: start with what is ready, make the rest on the menu
+
+        const float ShowSeconds = 2.4f;           // the picture takes at least this long to fill
+        const float FullSeconds = 0.5f;           // and stays full this long
 
         static LoadingScreen instance;
 
@@ -58,12 +63,13 @@ namespace StarlitTides
         }
 
         CanvasGroup group;
-        RectTransform fill;
+        LoadingArt art;
         Camera blank;
         EventSystem events;
         readonly List<Camera> held = new List<Camera>();
         readonly HashSet<int> ready = new HashSet<int>();   // the presets whose code is made
-        float progress, shown, giveUpAt;
+        float progress, shown, giveUpAt, clock;
+        bool tapped;
 
         IEnumerator Start()
         {
@@ -91,6 +97,10 @@ namespace StarlitTides
             Debug.Log("[Starlit Load] loading screen: GPU code " + ((made - start) * 1000f).ToString("0") + " ms, first drawing "
                       + ((Time.realtimeSinceStartup - made) * 1000f).ToString("0") + " ms");
 
+            // The game is ready: let the picture finish.
+            while (shown < 1f && !tapped) yield return null;
+            for (float t = 0f; t < FullSeconds && !tapped; t += Time.unscaledDeltaTime) yield return null;
+
             for (float t = 0f; t < 1f; t += Mathf.Min(Time.unscaledDeltaTime, 0.05f) / 0.6f)
             {
                 group.alpha = 1f - t * t * (3f - 2f * t);
@@ -99,6 +109,7 @@ namespace StarlitTides
             Covering = false;
             if (events != null) events.sendNavigationEvents = true;
             Destroy(group.gameObject);
+            art.Release();
             Destroy(blank.gameObject);
 
             foreach (int late in todo) yield return Make(late, false);   // whatever a slow phone still misses
@@ -187,8 +198,11 @@ namespace StarlitTides
         {
             if (Covering)
             {
-                shown = Mathf.MoveTowards(shown, progress, Mathf.Min(Time.unscaledDeltaTime, 0.05f) * 2.5f);
-                fill.anchorMax = new Vector2(Mathf.Clamp01(shown), 1f);
+                float step = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                clock += step;
+                shown = Mathf.MoveTowards(shown, progress, step / ShowSeconds);
+                art.Draw(clock, shown);
+                if (Pointer.current != null && Pointer.current.press.wasPressedThisFrame) tapped = true;
                 if (events == null && EventSystem.current != null) { events = EventSystem.current; events.sendNavigationEvents = false; }
             }
             if (blank != null) blank.enabled = Holding;
@@ -245,27 +259,10 @@ namespace StarlitTides
 
             Image night = UiKit.Stretch("Night", root).gameObject.AddComponent<Image>();
             night.color = new Color(0.012f, 0.018f, 0.055f, 1f);
-            Image glow = UiKit.Image("Sea Glow", root, UiKit.FadeUp, new Color(0.05f, 0.16f, 0.34f, 0.55f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(4000, 620));
-            glow.rectTransform.pivot = new Vector2(0.5f, 0f);
-
-            // The menu's own title in its own place, so it stays put when the cover fades.
-            Vector2 left = new Vector2(0f, 0.5f);
-            UIManager ui = FindAnyObjectByType<UIManager>();
-            Transform title = ui != null && ui.menuScreen != null ? ui.menuScreen.transform.Find("Title") : null;
-            if (title != null) Instantiate(title.gameObject, root, false).name = "Title";
-            else UiKit.Text("Title", root, "STARLIT TIDES", true, 112, new Color(1f, 0.9f, 0.72f), TextAlignmentOptions.Left, left, new Vector2(750, 250), new Vector2(1200, 150));
-
-            Image track = UiKit.Image("Bar", root, null, UiKit.Alpha(UiKit.Gold, 0.16f), left, new Vector2(154, 150), new Vector2(480, 3));
-            track.rectTransform.pivot = left;
-            Image bar = UiKit.Image("Fill", track.transform, null, UiKit.Gold, left, Vector2.zero, Vector2.zero);
-            fill = bar.rectTransform;
-            fill.anchorMin = Vector2.zero;
-            fill.anchorMax = new Vector2(0f, 1f);
-            fill.offsetMin = fill.offsetMax = Vector2.zero;
             bool first = SettingsManager.Instance == null || !Kept(SettingsManager.Instance.QualityLevel);
-            TextMeshProUGUI note = UiKit.Text("Note", root, first ? "Preparing the sea. Only the first launch takes this long." : "Preparing the sea", false, 26, UiKit.Muted,
-                                              TextAlignmentOptions.Left, left, new Vector2(154, 112), new Vector2(1100, 40));
-            note.rectTransform.pivot = left;
+            art = LoadingArt.Random(root);
+            art.Say(first ? "Preparing the sea. Only the first launch takes this long." : "Preparing the sea");
+            art.Draw(0f, 0f);
         }
     }
 }

@@ -95,7 +95,8 @@ Menu -> Intro -> Playing <-> Paused
 | `SettingsManager`, `DisplayManager`, `PowerManager` | Player settings, resolution and FSR scaling, first-launch auto-detect, frame rate and battery saver. |
 | `PhoneProfile` | The graphics choices for phones: the device tier, default quality and what Medium and Low trim. |
 | `PhoneHeat` | How warm the phone says it is (iOS thermal state, Android thermal status). `DisplayManager` draws a little smaller while it is warm. |
-| `LoadingScreen` | Phones only. Covers the launch while the GPU code of every quality preset is made from the recordings in `Resources/GpuCode`, so the first launch after an install shows a moving bar, not a frozen picture. `GpuRecorder` (diagnostics builds) makes the recordings. |
+| `LoadingScreen` | Phones only. Covers the launch while the GPU code of every quality preset is made from the recordings in `Resources/GpuCode`, so the first launch after an install shows a moving picture, not a frozen one. `GpuRecorder` (diagnostics builds) makes the recordings. |
+| `LoadingArt` | The five loading screens (Moonrise, Lantern Tide, Star Chart, The Deep Below, Paper Theatre). Each fills in its own way as loading goes on. One is picked at random at each launch, and all five are seen before one comes back. `LoadingInk` draws their moving layers with the plain UI shader. |
 | `GraphicsGuard` | If the last launch crashed or froze before it ran smoothly, puts the graphics settings back to safe ones. |
 | `FramePacer` | Locks the game clock to the display refresh while frames arrive steadily, to remove judder from vSync timing noise. |
 

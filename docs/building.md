@@ -110,6 +110,18 @@ Phones prepare the game's GPU code behind the loading screen at first launch (`L
 
 Android recordings would be named `Android_High.graphicsstate` and so on; none has been made or tried yet.
 
+### Painting the loading screens
+
+The five loading screens were designed in [`concepts/loading-screens/index.html`](../concepts/loading-screens/index.html) (open it in a browser to see them move). After changing a design there, paint its layers again. This needs Pillow, Google Chrome and a network connection for the fonts:
+
+```bash
+python3 tools/loading_screens/bake.py
+```
+
+It writes the pictures into `Resources/LoadingArt`. How they move is in `UI/LoadingArt.cs`. Only phones show these screens, so the pictures are imported at 256 px for desktop builds to keep the download small: a desktop build run with `-starlitPhoneProfile` shows them blurred.
+
+Before the game can draw anything, iOS shows a still launch picture: the opening moment of Moonrise, without the title. It is stored in `Scripts/Editor/LaunchScreen` (iPhone and iPad), and `IosLaunchScreen.cs` puts it into every iOS build. After changing Moonrise, make it again with **Starlit Tides > Build > Repaint iOS Launch Picture**. iOS remembers the launch picture of an installed app, so a test device may keep showing the old one until it is restarted.
+
 ## Diagnostics in builds
 
 `StarlitDiagnostics` is not in release builds, because it can jump between zones and keep the boat's light up. Add `-diagnostics` to a build command above to make a build that has it (never release that build). There it is off unless the game is launched with `-starlitDiag`. Results go to `Player.log` (`~/Library/Logs/Starlit Tides Team/Starlit Tides/` on macOS) and the game quits when done. It never changes saved settings.
