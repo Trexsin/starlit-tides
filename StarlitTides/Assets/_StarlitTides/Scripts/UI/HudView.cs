@@ -275,8 +275,8 @@ namespace StarlitTides
             float alpha = age < 0.15f ? age / 0.15f : 1f - Mathf.Clamp01((age - 1.4f) / 0.5f);
             popupText.alpha = Mathf.Clamp01(alpha) * centre;
             popupText.transform.localScale = Vector3.one * (1f + Mathf.Max(0f, 0.15f - age) * 2f);
-            // (On a phone the zone title stands right where the pop-ups do: they move below it meanwhile.)
-            float below = Application.isMobilePlatform ? 150f * ZoneTitleCard.Alpha : 0f;
+            // (The zone title stands right where the pop-ups do: they move below it meanwhile.)
+            float below = 150f * ZoneTitleCard.Alpha;
             popupText.rectTransform.anchoredPosition = new Vector2(0f, 196f - below + Mathf.Clamp01(age / 1.9f) * 14f);
             if (popupBacking != null)
             {

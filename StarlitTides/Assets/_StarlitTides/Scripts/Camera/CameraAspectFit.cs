@@ -17,10 +17,11 @@
 // sea ahead fills most of the picture so rocks and creatures spread out and are easy
 // to judge; the horizon, moon and zone titles stay in the top quarter.
 //
-// Wide screens (phones, ~19.5:9) keep the horizontal FOV, so they lose height: barely any
-// sky is left above the horizon. While a zone title stands there the view opens up
-// (wider, tilted up a little) to make room for it, then eases back; the boat stays at the
-// same height on the screen meanwhile. Every phone and tablet does this, the squarer ones less.
+// The raised view leaves little sky above the horizon, least of all on wide screens (phones,
+// ~19.5:9, 21:9), which keep the horizontal FOV and so lose height. While a zone title stands
+// there the view opens up (wider, tilted up a little) to make room for it, then eases back;
+// the boat stays at about the same height on the screen meanwhile. Every screen does this, the
+// squarer ones less.
 // ZoneTitleCard.SailEye must match FollowOffset (anchor rest z 2 + offset).
 
 using Unity.Cinemachine;
@@ -45,10 +46,8 @@ namespace StarlitTides
         public float dashFovKick = 4f;
         public float kickSharpness = 10f;
 
-        // The zone title's view on wide screens: this much wider, looking this much higher (at lookAhead).
-        const float WideAspect = 1.9f, TitleFov = 17f, TitleLift = 3.1f, TitleView = 62f;
-        /// <summary>The view opens up for the zone title: wide screens, and every phone and tablet.</summary>
-        public static bool OpensForTitle(float aspect) { return aspect > WideAspect || PhoneProfile.Active; }
+        // The zone title's view: this much wider, looking this much higher (at lookAhead).
+        const float TitleFov = 17f, TitleLift = 3.1f, TitleView = 62f;
 
         // How much wider the title's view is: up to about 62 degrees, less on a squarer screen (it has the sky already).
         float TitleWiden(float aspect) { return Mathf.Clamp(TitleView - SailFov(aspect), 8f, TitleFov); }
@@ -98,7 +97,7 @@ namespace StarlitTides
 
             float vertical = SailFov(aspect);
 
-            float open = OpensForTitle(aspect) && ZoneTitleCard.WantsRoom ? 1f : 0f;
+            float open = ZoneTitleCard.WantsRoom ? 1f : 0f;
             if (Time.deltaTime > 0f && titleView != open)
             {
                 titleView = Mathf.SmoothDamp(titleView, open, ref titleSpeed, 0.8f);
