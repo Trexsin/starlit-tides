@@ -7,7 +7,7 @@
 //   Emberwing Phoenix     Legendary   a crimson-and-gold firebird barge: raised feathered wings, flame plumes, a brazier
 //   Frostveil Crane       Legendary   a red-crowned crane over a glacier-ice hull, frost-tipped wings, a silver pavilion
 //   The Drowned Wanderer  Legendary   a mossy ghost galleon; only after the Kraken is calmed
-//   Celestial Wyrm        Mythic      an imperial dragon boat in night-sky scales and gold
+//   Celestial Wyrm        Mythic      an imperial dragon in sapphire scales, golden antlers and a pale mane
 //
 // Each look is a prefab baked from its concept (Resources/BoatSkins/<id>); BoatModel puts
 // it on the boat and VesselFx animates its motes, petals, rune rings and lantern light.
@@ -63,8 +63,8 @@ namespace StarlitTides
                 unlockStat = "krakenboss", unlockNote = "Calm the Kraken to raise it from the deep",
                 swatch = new[] { C(0.16f, 0.2f, 0.16f), C(0.3f, 0.42f, 0.2f), C(0.35f, 1f, 0.7f) }, light = C(0.55f, 1f, 0.75f) },
             new BoatSkin { id = "wyrm", name = "Celestial Wyrm", epithet = "The sky's own dragon", style = SkinStyle.Wyrm, rarity = Rarity.Mythic, cost = 1000,
-                line = "No boat at all: a star-dragon whose own coils ride the sea, armoured in pearl and gold, vast aurora wings spread, its head reared under a rune halo. Its dash turns it comet and brings the stars down round it.", vessel = "BoatSkins/wyrm", 
-                swatch = new[] { C(0.12f, 0.08f, 0.3f), C(1f, 0.78f, 0.4f), C(0.9f, 0.4f, 1f) }, light = C(0.85f, 0.75f, 1f) },
+                line = "No boat at all: an imperial dragon in sapphire scales, golden antlers and whiskers over a pale flowing mane, its wings spread and its long tail swimming behind. Its dash turns it comet and brings the stars down round it.", vessel = "BoatSkins/wyrm", 
+                swatch = new[] { C(0.08f, 0.3f, 0.75f), C(1f, 0.72f, 0.3f), C(0.8f, 0.92f, 1f) }, light = C(0.85f, 0.75f, 1f) },
         };
 
         public static event Action OnChanged;
