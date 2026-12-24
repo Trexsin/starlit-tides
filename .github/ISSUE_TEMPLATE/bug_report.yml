@@ -1,0 +1,26 @@
+name: Bug report
+description: Something in the game or the leaderboard doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Game version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Computer or phone
+      description: Model, graphics card and system version
+      placeholder: MacBook Air M3, macOS 26
+    validations:
+      required: true

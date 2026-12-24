@@ -33,3 +33,12 @@ node_modules/
 
 # Local tool config
 /.claude/
+
+# Keys and certificates (never commit these)
+*.pem
+*.p8
+*.p12
+*.key
+*.keystore
+*.jks
+*.mobileprovision
