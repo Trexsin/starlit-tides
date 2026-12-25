@@ -10,6 +10,8 @@
 // - Who played: a random number made up on the first launch. Never the device's own
 //   serial number, and nothing about the person except the name they typed for the
 //   leaderboard. The device's model and system version go along.
+// - Tampering that RunGuard noticed goes along too. If the server's ban bot bans the player,
+//   its answer says so (BanNotice).
 //
 // It makes its own object when the game loads and outlives scene reloads, so the scene
 // doesn't need it. Everything runs in the background; if it fails, the game never notices.
@@ -37,13 +39,18 @@ namespace StarlitTides
         [Serializable]
         class Run
         {
-            public string id, player, name, platform, device, os, version, outcome, sunkBy, flag, boat, cards, run;
+            public string id, player, name, platform, device, os, version, outcome, sunkBy, flag, tamper, incident, boat, cards, run;
             public long started;             // the player's own clock, Unix seconds
             public int daily, pact, score, orbs, distance, duration, zone, level, bestCombo, nearMisses, bosses, pearls;
             public bool unsent;              // something changed since the server last heard of it
         }
 
         [Serializable] class Waiting { public List<Run> runs = new List<Run>(); }
+
+        [Serializable] class Reply { public bool banned; public string message; }
+
+        /// <summary>What to tell a banned player, or null. Every answer from the server brings it up to date.</summary>
+        public static string BanNotice { get; private set; }
 
         static RunReporter instance;
 
@@ -210,6 +217,8 @@ namespace StarlitTides
             if (HighScoreManager.Instance != null) current.name = HighScoreManager.Instance.PlayerName;
             if (LeaderboardClient.Instance != null && LeaderboardClient.Instance.RunToken != null) current.run = LeaderboardClient.Instance.RunToken;
             current.flag = RunGuard.Tampered ? "changed" : RunGuard.Practice ? "practice" : "";
+            current.tamper = RunGuard.Sign;
+            current.incident = RunGuard.Incident;
 
             var cards = new StringBuilder();
             foreach (KeyValuePair<Card, int> held in RunCards.Held)
@@ -230,16 +239,43 @@ namespace StarlitTides
             return name.Length > 0 ? name : boat.LastHitBy.type.ToString();
         }
 
-        static string PlayerId()
+        // Kept in the settings and, sealed, with the save, so wiping one of them doesn't make a new player.
+        public static string PlayerId()
         {
-            string id = PlayerPrefs.GetString(PlayerKey, "");
-            if (id.Length != 32)
+            string plain = PlayerPrefs.GetString(PlayerKey, ""), id = SealedId();
+            if (id == null)
             {
-                id = Guid.NewGuid().ToString("N");
+                id = IsId(plain) ? plain : Guid.NewGuid().ToString("N");
+                for (int i = 0; i < 4; i++) SaveVault.SetInt(PlayerKey + i, unchecked((int)Convert.ToUInt32(id.Substring(i * 8, 8), 16)));
+                SaveVault.Save();
+            }
+            if (id != plain)
+            {
                 PlayerPrefs.SetString(PlayerKey, id);
                 PlayerPrefs.Save();
             }
             return id;
+        }
+
+        // The vault only holds whole numbers: four of them make the ID.
+        static string SealedId()
+        {
+            var id = new StringBuilder(32);
+            bool any = false;
+            for (int i = 0; i < 4; i++)
+            {
+                int part = SaveVault.GetInt(PlayerKey + i, 0);
+                any |= part != 0;
+                id.Append(part.ToString("x8"));
+            }
+            return any ? id.ToString() : null;
+        }
+
+        static bool IsId(string s)
+        {
+            if (s.Length != 32) return false;
+            foreach (char c in s) if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+            return true;
         }
 
         static string PlatformName()
@@ -286,6 +322,7 @@ namespace StarlitTides
 
                 bool ok = request.result == UnityWebRequest.Result.Success && request.downloadHandler.text.Contains("\"ok\":true");   // (not a Wi-Fi sign-in page)
                 bool refused = request.responseCode == 400 || request.responseCode == 413;   // trying again won't help
+                if (ok) ReadReply(request.downloadHandler.text);
                 if (ok || refused)
                 {
                     if (ended && run != current) { waiting.runs.Remove(run); Save(); }
@@ -298,6 +335,16 @@ namespace StarlitTides
                 }
             }
             sending = false;
+        }
+
+        static void ReadReply(string json)
+        {
+            try
+            {
+                Reply reply = JsonUtility.FromJson<Reply>(json);
+                BanNotice = reply != null && reply.banned ? reply.message : null;
+            }
+            catch (ArgumentException) { }
         }
 
         // ------------------------------------------------------------------ the file

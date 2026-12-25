@@ -11,7 +11,8 @@
 // - One block for everything: an old copy brings back the old pearls AND the old
 //   purchases, so nothing can be spent twice.
 // - It is written twice. If the first copy is damaged the second is used; if both are,
-//   the save starts fresh (the refused block is kept in "ST_VaultRejected").
+//   the save starts fresh (the refused block is kept in "ST_VaultRejected"). A block that
+//   still reads perfectly but isn't signed was edited, not damaged: RunGuard is told.
 // - Plain values from before the vault (versions older than 0.3.0) are never read. They
 //   carry no signature, so accepting them would let anyone type in their own pearls.
 // - In memory the numbers are guarded (Guarded.cs).
@@ -93,13 +94,15 @@ namespace StarlitTides
         {
             if (values != null) return;
             string block = PlayerPrefs.GetString(Slot, ""), spare = PlayerPrefs.GetString(Spare, "");
-            if (TryOpen(block, out values)) return;
-            if (TryOpen(spare, out values)) { dirty = true; return; }   // (the next save repairs the first copy)
+            bool blockReads, spareReads;
+            if (TryOpen(block, out values, out blockReads)) return;
+            if (TryOpen(spare, out values, out spareReads)) { dirty = true; return; }   // (the next save repairs the first copy)
 
             values = new Dictionary<string, GuardedInt>();
             if (block.Length > 0)
             {
                 PlayerPrefs.SetString(Rejected, block);
+                if (blockReads && (spareReads || spare.Length == 0)) RunGuard.NoteEditedSave();
                 Debug.LogWarning("[Starlit Tides] The save was changed outside the game or damaged, so it starts fresh.");
             }
             dirty = true;
@@ -109,7 +112,7 @@ namespace StarlitTides
         // Memory was changed: go back to the last sealed save.
         static void Reload()
         {
-            RunGuard.MarkTampered("the save changed in memory");
+            RunGuard.MarkTampered(RunGuard.Memory, "the save changed in memory");
             values = null;
             dirty = false;
             Load();
@@ -126,9 +129,11 @@ namespace StarlitTides
             return Convert.ToBase64String(payload) + "." + Convert.ToBase64String(Sign(payload));
         }
 
-        static bool TryOpen(string block, out Dictionary<string, GuardedInt> opened)
+        // reads: every line makes sense, signed or not.
+        static bool TryOpen(string block, out Dictionary<string, GuardedInt> opened, out bool reads)
         {
             opened = null;
+            reads = false;
             int dot = block.IndexOf('.');
             if (dot <= 0) return false;
             byte[] payload, signature;
@@ -138,17 +143,19 @@ namespace StarlitTides
                 signature = Convert.FromBase64String(block.Substring(dot + 1));
             }
             catch (FormatException) { return false; }
-            if (!Same(signature, Sign(payload))) return false;
 
             var read = new Dictionary<string, GuardedInt>();
             string[] lines = Encoding.UTF8.GetString(payload).Split('\n');
+            reads = lines[0] == Header && signature.Length == 32;
             for (int i = 1; i < lines.Length; i++)
             {
                 int eq = lines[i].LastIndexOf('=');
                 int value;
                 if (eq > 0 && int.TryParse(lines[i].Substring(eq + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
                     read[lines[i].Substring(0, eq)] = new GuardedInt(value);
+                else reads = false;
             }
+            if (!Same(signature, Sign(payload))) return false;
             opened = read;
             return true;
         }

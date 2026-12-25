@@ -120,6 +120,7 @@ namespace StarlitTides
             recentX.Clear(); reversals.Clear(); lastDir = 0f;
             attackStartX.Clear();
             holders.Clear();
+            decoys.Clear();
             warnings.Clear();
             lastGrant = -10f;
         }
@@ -189,33 +190,11 @@ namespace StarlitTides
 
         // ------------------------------------------------------------------ tokens
 
-        // Siren Song: lulled creatures may not start a strike until the lull ends.
-        static readonly Dictionary<MonoBehaviour, float> lulled = new Dictionary<MonoBehaviour, float>();
-
-        /// <summary>Stops a creature from starting any strike for 'seconds' (a strike already under way goes on).</summary>
-        public static void Lull(MonoBehaviour who, float seconds)
-        {
-            if (who == null) return;
-            float until;
-            lulled.TryGetValue(who, out until);
-            lulled[who] = Mathf.Max(until, Time.time + seconds);
-        }
-
-        public static bool IsLulled(MonoBehaviour who)
-        {
-            float until;
-            if (who == null || !lulled.TryGetValue(who, out until)) return false;
-            if (Time.time < until) return true;
-            lulled.Remove(who);
-            return false;
-        }
-
         /// <summary>Asks to start a strike. True = go (the token is held until EndStrike).</summary>
         public bool TryBeginStrike(MonoBehaviour who)
         {
             holders.RemoveAll(h => h == null || !h.isActiveAndEnabled);
             if (holders.Contains(who)) return true;
-            if (IsLulled(who)) return false;
             if (holders.Count >= MaxStrikers) return false;
             if (Time.time - lastGrant < strikeSpacing) return false;
             holders.Add(who);
@@ -293,11 +272,42 @@ namespace StarlitTides
             return AimMode.Lead;
         }
 
-        /// <summary>Where to aim an attack that arrives in 'seconds'.</summary>
-        public Vector3 Aim(float seconds, AimMode mode)
+        // ---- Paper Double: a boat of paper that a hunter takes for the real one ----
+
+        /// <summary>A decoy on the water. The first hunter to aim an attack while it is out goes for it, and
+        /// for that attack only sees the decoy. Bosses and the sea itself are not fooled.</summary>
+        public sealed class Decoy
+        {
+            public Vector3 position;
+            /// <summary>The hunter that fell for it (null = nobody yet).</summary>
+            public MonoBehaviour hunter;
+            /// <summary>Its hunter's attack is over.</summary>
+            public bool spent;
+            /// <summary>How far ahead of the boat its hunter wants it (a dolphin pass crosses the whole lane).</summary>
+            public float ahead;
+        }
+
+        static readonly List<Decoy> decoys = new List<Decoy>();
+        public static Decoy AddDecoy(Vector3 at) { Decoy d = new Decoy { position = at }; decoys.Add(d); return d; }
+        public static void RemoveDecoy(Decoy d) { decoys.Remove(d); }
+
+        /// <summary>The decoy this hunter is after, or the free one it falls for now (null = it aims at the boat).</summary>
+        public static Decoy DecoyFor(MonoBehaviour who)
+        {
+            if (who == null || decoys.Count == 0) return null;
+            foreach (Decoy d in decoys) if (d.hunter == who) return d.spent ? null : d;
+            foreach (Decoy d in decoys) if (d.hunter == null && !d.spent) { d.hunter = who; return d; }
+            return null;
+        }
+
+        /// <summary>Where to aim an attack that arrives in 'seconds'. A hunter passes itself as 'who' while it
+        /// aims at the boat: a decoy can draw it off.</summary>
+        public Vector3 Aim(float seconds, AimMode mode, MonoBehaviour who = null)
         {
             BoatController boat = BoatController.Instance;
             if (boat == null) return Vector3.zero;
+            Decoy decoy = DecoyFor(who);
+            if (decoy != null) return new Vector3(decoy.position.x, 0f, decoy.position.z);
             Vector3 p = boat.transform.position; p.y = 0f;
             float t = Mathf.Min(seconds, 2.5f);
             // Wind and waves carry the boat even with hands off the helm: that drift is the sea's, not
@@ -326,13 +336,13 @@ namespace StarlitTides
         }
 
         /// <summary>Where a charge from 'from' at 'speed' m/s (after 'delay' seconds) meets the boat.</summary>
-        public Vector3 Intercept(Vector3 from, float speed, float delay, AimMode mode)
+        public Vector3 Intercept(Vector3 from, float speed, float delay, AimMode mode, MonoBehaviour who = null)
         {
-            Vector3 target = Aim(delay, mode);
+            Vector3 target = Aim(delay, mode, who);
             for (int i = 0; i < 4; i++)
             {
                 float travel = Vector3.Distance(new Vector3(from.x, 0f, from.z), target) / Mathf.Max(1f, speed);
-                target = Aim(delay + travel, mode);
+                target = Aim(delay + travel, mode, who);
             }
             return target;
         }
@@ -358,6 +368,7 @@ namespace StarlitTides
         public void ReportAttackEnd(MonoBehaviour who, bool hit)
         {
             float startX;
+            foreach (Decoy d in decoys) if (d.hunter == who && !d.spent) { d.spent = true; hit = true; }   // it went for the decoy: nothing learned
             BoatController boat = BoatController.Instance;
             if (boat == null || !attackStartX.TryGetValue(who, out startX)) return;
             attackStartX.Remove(who);

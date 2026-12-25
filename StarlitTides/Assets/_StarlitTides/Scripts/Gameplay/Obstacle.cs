@@ -52,6 +52,7 @@ namespace StarlitTides
         protected override void OnSpawned()
         {
             HasHitBoat = false;
+            shove = Vector3.zero;
             NearMissAwarded = false;
             ClosestApproach = float.MaxValue;
 
@@ -101,7 +102,7 @@ namespace StarlitTides
         /// is leaving, has spent its attacks or is only drifting by isn't worth a long recharge.</summary>
         public virtual bool IsHostile { get { return IsThreatening; } }
 
-        /// <summary>True for a loose rock, log or piece of wreckage that Breakwater can burst. Only the plain
+        /// <summary>True for a loose rock, log or piece of wreckage that Breakwater can smash and Lantern Flare can push. Only the plain
         /// ones by default: waves, bosses and creatures build on this class too.</summary>
         public virtual bool Breakable { get { return GetType() == typeof(Obstacle) && lightDamage > 0f; } }
 
@@ -118,6 +119,54 @@ namespace StarlitTides
 
         /// <summary>Scripted calm (a boss ending): stun it and make sure it leaves afterwards.</summary>
         public virtual void SendAway(Vector3 from) { Stun(1.5f, from); }
+
+        Vector3 shove;
+
+        /// <summary>A blast of light pushes it about 'metres' away from 'from' (Lantern Flare). A creature loses
+        /// the attack it was making, but not the attempt: it comes back and tries again. A loose rock slides
+        /// off to the side, out of the boat's way. Anything else stands.</summary>
+        public virtual void Shove(Vector3 from, float metres)
+        {
+            if (!Breakable) return;
+            float side = transform.position.x - from.x;
+            if (Mathf.Abs(side) < 0.3f) side = from.x > 0f ? -1f : 1f;   // dead ahead: toward the wider side
+            Slide(new Vector3(Mathf.Sign(side), 0f, 0.3f), metres);
+        }
+
+        /// <summary>Slides it 'metres' across the water, fast at first and easing to a stop.</summary>
+        protected void Slide(Vector3 direction, float metres) { shove = direction.normalized * metres * ShoveEase; }
+        const float ShoveEase = 3f;
+
+        /// <summary>True for a hunter that Siren Song can charm right now.</summary>
+        public virtual bool Charmable { get { return false; } }
+
+        /// <summary>True while it swims with the boat as an ally (Siren Song).</summary>
+        public virtual bool IsCharmed { get { return false; } }
+
+        /// <summary>It gives up the hunt and swims on the boat's 'side' (-1 or 1) for 'seconds', then leaves for good.</summary>
+        public virtual void Charm(float seconds, float side) { }
+
+        /// <summary>The charm is spent: it leaves now.</summary>
+        public virtual void EndCharm() { }
+
+        /// <summary>Where a charmed creature swims: beside the boat, a little ahead.</summary>
+        protected Vector3 EscortSpot(Vector3 boat, float side)
+        {
+            float x = boat.x + side * (3.2f + radius * 0.6f);
+            return new Vector3(x, 0f, boat.z + 1.5f + Mathf.Sin(Time.time * 0.9f + Seed) * 0.8f);
+        }
+
+        protected override void Update()
+        {
+            if (shove != Vector3.zero)
+            {
+                float dt = Time.deltaTime;
+                transform.position += shove * dt;
+                shove *= Mathf.Exp(-ShoveEase * dt);
+                if (shove.sqrMagnitude < 0.01f) shove = Vector3.zero;
+            }
+            base.Update();
+        }
 
         /// <summary>The hit was blocked (Bubble Shield): it counts as spent, without the crash effects.</summary>
         public void MarkBlocked()

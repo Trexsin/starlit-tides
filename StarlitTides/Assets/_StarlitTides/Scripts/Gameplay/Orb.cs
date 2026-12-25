@@ -190,9 +190,8 @@ namespace StarlitTides
             float magnet = RunModifiers.MagnetRadius;
             // Starburst pulls nearby orbs in too, so the double points are easy to gather.
             if (PowerUpManager.Instance != null && PowerUpManager.Instance.StarburstActive) magnet = Mathf.Max(magnet, 4.5f);
-            magnet = Mathf.Max(magnet, AbilitySystem.OrbPull);   // an open Lotus Bloom
             BoatController boat = BoatController.Instance;
-            if (magnet > 0f && !isHidden && !collected && boat != null)
+            if (magnet > 0f && !isHidden && !collected && boat != null && !boat.IsAirborne)
             {
                 Vector3 to = boat.transform.position - transform.position; to.y = 0f;
                 float d = to.magnitude;

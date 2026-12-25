@@ -25,7 +25,7 @@
 //   logged, and quits. Result line: "[Starlit Diag] TOUR RESULT".
 //
 //   -starlitSwap (with -starlitDiag): opens the "drop a card" screen with 3, 4 and 5
-//   abilities held (Paper Cranes coming in) and photographs each, plain and with the
+//   abilities held (Paper Double coming in) and photographs each, plain and with the
 //   second held card selected, as swap_<n>.png and swap_<n>_hover.png next to Player.log.
 //
 //   -starlitHarbour (with -starlitDiag): opens the harbour on the main menu and photographs
@@ -844,7 +844,7 @@ namespace StarlitTides
             yield return new WaitForSecondsRealtime(3f);
             if (GameManager.Instance != null) GameManager.Instance.BeginLevelUp();
             string[] ids = { "wisp_orbit", "lantern_flare", "bubble_shield", "starcall", "moonbeam" };
-            Card incoming = Cards.Find("paper_cranes");
+            Card incoming = Cards.Find("paper_double");
             CardPickView view = CardPickView.Instance;
             for (int n = 3; n <= 5 && view != null && incoming != null; n++)
             {

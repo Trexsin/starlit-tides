@@ -674,7 +674,7 @@ namespace StarlitTides
             BossMoves.Rumble(0.5f);
             BossKit.Cue(AudioManager.SeaCue.BigSplash, new Vector3(headX, 0f, BoatZ + headZ), 1.1f);
             yield return BossDirector.Pause(1f);
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#FFD27A>ITS EYE IS UP!</color>  Stun it");
+            if (HudView.Instance != null) HudView.Instance.Popup("<color=#FFD27A>ITS EYE IS UP!</color>  " + (RunCards.Rank(Cards.Find("lantern_flare")) > 0 ? "Flare your lantern" : "Hold on"));
             if (eyeBody != null) eyeBody.open = true;
             BossKit.Cue(AudioManager.SeaCue.EyeOpen, new Vector3(headX, 0f, BoatZ + headZ), 1f);
             float shut = Time.time + 5f;

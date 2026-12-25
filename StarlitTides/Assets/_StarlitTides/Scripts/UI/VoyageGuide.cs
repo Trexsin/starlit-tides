@@ -583,7 +583,7 @@ namespace StarlitTides
 
             // Three example cards, one of each kind.
             MiniCard(root, new Vector2(-620, 0), "lantern_flare", "ABILITY", "Lantern Flare", Rarity.Uncommon,
-                     "Active: cast it with a key to stun creatures close to the boat.");
+                     "Active: cast it with a key to throw back what is close to the boat.");
             MiniCard(root, new Vector2(-340, 0), "night_eyes", "BLESSING", "Night Eyes", Rarity.Common,
                      "A lasting boost. This one gives longer warnings.");
             MiniCard(root, new Vector2(-60, 0), "blood_moon", "BARGAIN", "Blood Moon", Rarity.Legendary,

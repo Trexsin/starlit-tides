@@ -78,7 +78,7 @@ The animals are modelled on real ones, at roughly real size, and attack hit-and-
 **Gameplay**
 - Light meter, orbs, obstacles and a camera with impulse shake
 - Hit-and-run creature attacks based on real behaviour, each telegraphed and limited to 1-4 attempts, with attack tokens so a crowd stays readable
-- Orbs give XP: every level-up freezes the sea and offers three cards in five rarities: 12 light abilities, 5 cast with a key and 7 that work by themselves (flares, orbiting wisps, paper cranes, a blooming lotus, a whale's song and more), 15 blessings, risky bargains, and an evolution for every maxed ability
+- Orbs give XP: every level-up freezes the sea and offers three cards in five rarities: 12 light abilities, each with a job of its own, 4 cast with a key and 8 that work by themselves (orbiting wisps, a paper decoy, a charmed ally, a whale that carries you over trouble and more), 15 blessings, risky bargains, and an evolution for every maxed ability
 - An obstacle course that changes every run: rocks, reefs, ice and wrecks laid out as formations to read ahead, plus one themed set piece in each zone
 - Combos, a golden shooting star that triggers *Starburst*, near-miss slow motion, and weather that changes over a run
 - A glowing whale event, a living village with hidden orbs, and a photo mode with filters

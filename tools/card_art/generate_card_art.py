@@ -415,15 +415,15 @@ def moonbeam(cv, c):
 def starcall(cv, c):
     A = cv.aspect
     cv.scene(c, sea_glow=(A * 0.62, c))
-    sx, sy, ex, ey = A * 0.16, 0.05, A * 0.62, 0.62
-    cv.line(sx, sy, ex, ey, 0.016, c, 1.1, taper="in")
-    cv.line(sx, sy, ex, ey, 0.005, col(1, 1, 1), 1.0, taper="in")
-    cv.line(sx + 0.05, sy + 0.02, ex - 0.02, ey - 0.06, 0.03, c * 0.6, 0.4, taper="in")
-    cv.flare(ex, ey, 0.22, c * 1.2, 1.4, rays=4, angle=0.3)
-    cv.ring(ex, ey + 0.02, 0.16, 0.01, c, 1.1, squash=0.28)
-    cv.ring(ex, ey + 0.02, 0.26, 0.006, c, 0.5, squash=0.28)
-    cv.sparkle_field(ex, ey - 0.04, 0.12, 30, c, 0.9)
-    cv.fin(ex + 0.12, 0.66, 0.05, flip=True)
+    sx, sy, ex, ey = A * 0.2, 0.04, A * 0.66, 0.6
+    cv.line(sx, sy, ex, ey, 0.016, c, 1.0, taper="in")
+    cv.line(sx, sy, ex, ey, 0.005, col(1, 1, 1), 0.9, taper="in")
+    cv.line(ex, 0.12, ex, ey, 0.006, c, 0.5, taper="in")
+    cv.flare(ex, ey, 0.2, c * 1.2, 1.1, rays=4, angle=0.0)
+    cv.star_shape(ex, ey, 0.05, c * 1.3 + 0.2)
+    cv.ring(ex, ey + 0.05, 0.12, 0.008, c, 0.8, squash=0.28)
+    cv.sparkle_field(ex, ey - 0.02, 0.12, 26, c, 0.9)
+    cv.boat(A * 0.27, 0.74, 0.09, col(1.0, 0.85, 0.55))
 
 
 def glow_trail(cv, c):
@@ -623,17 +623,21 @@ def constellation(cv, c):
 
 def meteor_shower(cv, c):
     A = cv.aspect
-    cv.scene(c, sea_glow=(A * 0.6, c))
-    for i in range(9):
+    cv.scene(c, sea_glow=(A * 0.5, c))
+    for i in range(6):
         ex = A * (0.15 + cv.rng.random() * 0.8)
-        ey = 0.25 + cv.rng.random() * 0.4
-        L = 0.15 + cv.rng.random() * 0.25
-        cv.line(ex - L, ey - L * 1.1, ex, ey, 0.008, c, 0.9, taper="in")
-        cv.glow(ex, ey, 0.025, c, 0.9)
-        cv.glow(ex, ey, 0.007, col(1, 1, 1), 1.5)
-    for i in range(3):
-        x = A * (0.3 + i * 0.22)
-        cv.ring(x, 0.68 + i * 0.04, 0.08, 0.006, c, 0.8, squash=0.25)
+        ey = 0.1 + cv.rng.random() * 0.25
+        L = 0.08 + cv.rng.random() * 0.12
+        cv.line(ex - L, ey - L * 1.1, ex, ey, 0.004, c, 0.6, taper="in")
+    for x, y in [(0.24, 0.58), (0.77, 0.56)]:
+        ex = A * x
+        cv.line(ex - 0.3, y - 0.42, ex, y, 0.013, c, 1.0, taper="in")
+        cv.line(ex - 0.3, y - 0.42, ex, y, 0.004, col(1, 1, 1), 0.9, taper="in")
+        cv.flare(ex, y, 0.17, c * 1.2, 1.1, rays=4)
+        cv.star_shape(ex, y, 0.045, c * 1.3 + 0.2)
+        cv.ring(ex, y + 0.05, 0.1, 0.007, c, 0.8, squash=0.28)
+        cv.sparkle_field(ex, y, 0.1, 18, c, 0.8)
+    cv.boat(A * 0.5, 0.76, 0.09, col(1.0, 0.85, 0.55))
 
 
 def nautilus_shell(cv, c):
@@ -782,15 +786,6 @@ def route_hunting_grounds(cv, c):
 
 
 
-def _crane(cv, cx, cy, s, c, k=1.0, flap=0.0):
-    """A folded paper crane seen from the side, wings up."""
-    P = lambda dx, dy: (cx + dx * s, cy + dy * s)
-    cv.poly([P(-1.0, 0.05), P(0.0, -0.05), P(1.1, -0.35), P(0.1, 0.18)], c, mode="add", k=0.9 * k)
-    cv.poly([P(-0.2, 0.0), P(0.25 - flap, -1.0), P(0.45, -0.05)], c * 1.1, mode="add", k=1.0 * k)
-    cv.poly([P(-0.1, 0.05), P(-0.55 - flap, -0.75), P(0.2, 0.0)], c * 0.75, mode="add", k=0.8 * k)
-    cv.glow(cx, cy, s * 0.9, c, 0.25 * k)
-
-
 def _whale(cv, cx, cy, s, c, k=1.0, up=0.35):
     """A whale of light arcing out of the water (body, flukes, a pale belly line)."""
     pts = []
@@ -836,15 +831,27 @@ def firefly_lure(cv, c):
         cv.glow(A * 0.38 + math.cos(a) * r, 0.5 + math.sin(a) * r * 0.5, 0.004, col(1, 1, 1), 1.2)
 
 
-def paper_cranes(cv, c):
+def _double(cv, cx, cy, s, c, k=1.0):
+    """A folded paper boat of light: no mast, just the fold and a candle."""
+    P = lambda dx, dy: (cx + dx * s, cy + dy * s)
+    cv.poly([P(-1.2, -0.45), P(0.0, -0.12), P(1.2, -0.45), P(0.62, 0.3), P(-0.62, 0.3)], c, mode="add", k=0.75 * k)
+    cv.poly([P(-0.5, -0.24), P(0.0, -1.0), P(0.5, -0.24), P(0.0, -0.12)], c * 1.1, mode="add", k=0.9 * k)
+    cv.line(cx, cy - s * 0.98, cx, cy - s * 0.12, 0.002, col(1, 1, 1), 0.7 * k)
+    cv.glow(cx, cy - s * 0.3, s * 1.6, c, 0.35 * k)
+    cv.glow(cx, cy - s * 0.4, s * 0.25, col(1.0, 0.75, 0.4), 1.0 * k)
+
+
+def paper_double(cv, c):
     A = cv.aspect
-    cv.scene(c)
-    cv.boat(A * 0.3, 0.7, 0.1, col(1.0, 0.85, 0.55))
-    for i, (x, y, s) in enumerate([(0.52, 0.36, 0.06), (0.68, 0.26, 0.05), (0.8, 0.42, 0.045)]):
-        cx = A * x
-        cv.line(A * 0.32, 0.6, cx - 0.04, y + 0.02, 0.004, c, 0.35, taper="out")
-        _crane(cv, cx, y, s, c, 1.0, flap=0.1 * i)
-    cv.fin(A * 0.86, 0.66, 0.05, flip=True)
+    cv.scene(c, sea_glow=(A * 0.62, c * 0.6))
+    dx, dy = A * 0.62, 0.7
+    for i in range(16):
+        t = i / 15
+        cv.glow(A * 0.3 + (dx - A * 0.3) * t, 0.77 - 0.05 * t, 0.012, c, 0.12 + 0.25 * t)
+    _double(cv, dx, dy, 0.095, c)
+    cv.ring(dx, dy + 0.03, 0.15, 0.005, c, 0.6, squash=0.28)
+    cv.fin(A * 0.87, 0.69, 0.075, flip=True)
+    cv.boat(A * 0.22, 0.79, 0.09, col(1.0, 0.8, 0.5))
 
 
 def siren_song(cv, c):
@@ -896,13 +903,13 @@ def _lotus(cv, cx, cy, s, c, k=1.0, front=True):
 
 def lotus_bloom(cv, c):
     A = cv.aspect
-    cv.scene(c, sea_glow=(A * 0.5, c * 0.7))
-    cx, cy = A * 0.5, 0.71
-    _lotus(cv, cx, cy, 0.36, c, front=False)
-    cv.boat(cx, cy - 0.05, 0.115, col(1.0, 0.85, 0.6), k_lantern=0.7)
-    _lotus(cv, cx, cy, 0.36, c, front=True)
-    cv.sparkle_field(cx, cy - 0.14, 0.24, 16, c * 0.7 + 0.3, 0.7)
-    cv.fin(A * 0.86, 0.7, 0.05, flip=True)
+    cv.scene(c, sea_glow=(A * 0.68, c * 0.8))
+    cx, cy = A * 0.68, 0.69
+    _lotus(cv, cx, cy, 0.24, c, front=False)
+    cv.glow(cx, cy - 0.05, 0.07, col(1.0, 0.9, 0.75), 1.0)
+    _lotus(cv, cx, cy, 0.24, c, front=True)
+    cv.sparkle_field(cx, cy - 0.16, 0.2, 18, c * 0.7 + 0.3, 0.8)
+    cv.boat(A * 0.24, 0.75, 0.095, col(1.0, 0.85, 0.6))
 
 
 def _burst(cv, cx, cy, s, c, inner, count, rng_k=1.0):
@@ -947,13 +954,15 @@ def icebreaker(cv, c):
     cv.fin(A * 0.88, 0.72, 0.05, flip=True)
 
 
-def whale_song(cv, c):
+def whale_leap(cv, c):
     A = cv.aspect
-    cv.scene(c, moon=(A * 0.8, 0.14, 0.05, c * 0.8 + 0.2), sea_glow=(A * 0.5, c))
-    _whale(cv, A * 0.52, 0.58, 0.2, c, 1.0)
-    cv.ring(A * 0.52, 0.6, 0.3, 0.008, c, 0.7, squash=0.25)
-    cv.ring(A * 0.52, 0.6, 0.42, 0.005, c, 0.4, squash=0.25)
-    cv.boat(A * 0.2, 0.72, 0.08, col(1.0, 0.85, 0.6))
+    cv.scene(c, sea_glow=(A * 0.5, c * 0.8))
+    _whale(cv, A * 0.5, 0.5, 0.21, c, 1.0, up=0.24)
+    cv.boat(A * 0.54, 0.335, 0.085, col(1.0, 0.85, 0.6))
+    cv.ring(A * 0.34, 0.74, 0.14, 0.007, c, 0.8, squash=0.25)
+    cv.sparkle_field(A * 0.34, 0.68, 0.12, 24, c, 0.8)
+    cv.fin(A * 0.7, 0.74, 0.045)
+    cv.fin(A * 0.85, 0.7, 0.04, flip=True)
 
 
 def night_eyes(cv, c):
@@ -1047,14 +1056,15 @@ def firefly_crown(cv, c):
     cv.boat(cx, 0.62, 0.1, c * 1.1)
 
 
-def thousand_cranes(cv, c):
+def paper_fleet(cv, c):
     A = cv.aspect
-    cv.scene(c)
-    for i in range(11):
-        x = A * (0.15 + cv.rng.random() * 0.75)
-        y = 0.12 + cv.rng.random() * 0.4
-        _crane(cv, x, y, 0.025 + cv.rng.random() * 0.03, c, 0.9, flap=cv.rng.random() * 0.2)
-    cv.boat(A * 0.5, 0.7, 0.1, col(1.0, 0.85, 0.6))
+    cv.scene(c, sea_glow=(A * 0.5, c * 0.6))
+    for x, y, s in [(0.2, 0.67, 0.07), (0.8, 0.66, 0.07), (0.68, 0.82, 0.085)]:
+        _double(cv, A * x, y, s, c)
+        cv.ring(A * x, y + 0.02, s * 1.6, 0.004, c, 0.6, squash=0.28)
+    cv.fin(A * 0.07, 0.64, 0.05)
+    cv.fin(A * 0.93, 0.62, 0.05, flip=True)
+    cv.boat(A * 0.42, 0.77, 0.09, col(1.0, 0.8, 0.5))
 
 
 def leviathan_lullaby(cv, c):
@@ -1074,37 +1084,38 @@ def leviathan_lullaby(cv, c):
 def maelstrom(cv, c):
     A = cv.aspect
     cv.scene(c)
-    cx, cy = A * 0.5, 0.71
+    cx, cy = A * 0.6, 0.69
     for arm in range(3):
         for i in range(120):
             t = i / 119
             a = t * math.tau * 1.1 + arm * math.tau / 3
-            r = 0.24 + t * 0.34
+            r = 0.18 + t * 0.32
             cv.glow(cx + math.cos(a) * r, cy + math.sin(a) * r * 0.3, 0.009 + 0.012 * t, c, 0.42 * (1 - t * 0.5))
     rose = col(1.0, 0.6, 0.82)
-    _lotus(cv, cx, cy, 0.29, rose, front=False)
-    cv.boat(cx, cy - 0.04, 0.095, col(1.0, 0.85, 0.6), k_lantern=0.7)
-    _lotus(cv, cx, cy, 0.29, rose, front=True)
-    cv.fin(A * 0.12, 0.72, 0.045)
-    cv.fin(A * 0.88, 0.68, 0.045, flip=True)
+    _lotus(cv, cx, cy, 0.23, rose, front=False)
+    cv.glow(cx, cy - 0.05, 0.07, col(1.0, 0.9, 0.75), 1.0)
+    _lotus(cv, cx, cy, 0.23, rose, front=True)
+    cv.boat(A * 0.17, 0.77, 0.085, col(1.0, 0.85, 0.6), k_lantern=0.8)
 
 
 def sky_whale(cv, c):
     A = cv.aspect
-    cv.scene(c, sea_glow=(A * 0.5, c * 0.6))
-    _whale(cv, A * 0.5, 0.3, 0.2, c, 1.0, up=0.2)
+    cv.scene(c, moon=(A * 0.78, 0.15, 0.05, c * 0.8 + 0.2), sea_glow=(A * 0.5, c * 0.6))
+    _whale(cv, A * 0.5, 0.4, 0.23, c, 1.0, up=0.22)
+    cv.boat(A * 0.54, 0.215, 0.085, col(1.0, 0.85, 0.6))
+    orb = col(0.5, 1.0, 1.0)
     for i in range(5):
-        sx = A * (0.25 + i * 0.12)
-        cv.line(sx + 0.05, 0.36, sx, 0.62, 0.005, c * 1.2, 0.9, taper="in")
-        cv.flare(sx, 0.63, 0.05, c, 1.0, rays=4)
-    cv.boat(A * 0.5, 0.72, 0.08, col(1.0, 0.85, 0.6))
+        x, y = A * (0.24 + i * 0.13), 0.66 + 0.02 * (i % 2)
+        cv.line(x, y, A * 0.52, 0.42, 0.004, orb, 0.5, taper="out")
+        cv.glow(x, y, 0.035, orb, 1.0)
+        cv.glow(x, y, 0.011, col(1, 1, 1), 1.0)
 
 
 MOTIFS = {
     "lantern_flare": (lantern_flare, (1.0, 0.75, 0.35)),
     "wisp_orbit": (wisp_orbit, (0.5, 0.95, 1.0)),
     "moonbeam": (moonbeam, (0.75, 0.85, 1.0)),
-    "starcall": (starcall, (1.0, 0.92, 0.55)),
+    "starcall": (starcall, (0.45, 0.7, 1.0)),
     "glow_trail": (glow_trail, (0.45, 1.0, 0.8)),
     "bubble_shield": (bubble_shield, (0.45, 0.75, 1.0)),
     "swift_sail": (swift_sail, (0.45, 0.85, 1.0)),
@@ -1119,7 +1130,7 @@ MOTIFS = {
     "plankton_sense": (plankton_sense, (0.5, 1.0, 0.6)),
     "supernova": (supernova, (1.0, 0.9, 0.6)),
     "constellation": (constellation, (0.7, 0.95, 1.0)),
-    "meteor_shower": (meteor_shower, (1.0, 0.85, 0.45)),
+    "meteor_shower": (meteor_shower, (0.5, 0.75, 1.0)),
     "nautilus_shell": (nautilus_shell, (1.0, 0.8, 0.85)),
     "full_moon": (full_moon, (0.85, 0.9, 1.0)),
     "comet_tail": (comet_tail, (0.55, 1.0, 0.85)),
@@ -1133,10 +1144,10 @@ MOTIFS = {
     "route_dark_water": (route_dark_water, (0.75, 0.45, 1.0)),
     "route_hunting_grounds": (route_hunting_grounds, (1.0, 0.45, 0.4)),
     "firefly_lure": (firefly_lure, (0.85, 1.0, 0.45)),
-    "paper_cranes": (paper_cranes, (1.0, 0.95, 0.85)),
+    "paper_double": (paper_double, (1.0, 0.95, 0.85)),
     "siren_song": (siren_song, (0.8, 0.65, 1.0)),
     "lotus_bloom": (lotus_bloom, (1.0, 0.6, 0.82)),
-    "whale_song": (whale_song, (0.55, 0.8, 1.0)),
+    "whale_leap": (whale_leap, (0.55, 0.8, 1.0)),
     "night_eyes": (night_eyes, (0.7, 0.85, 1.0)),
     "lucky_current": (lucky_current, (0.45, 1.0, 0.75)),
     "echo_lantern": (echo_lantern, (1.0, 0.8, 0.55)),
@@ -1144,7 +1155,7 @@ MOTIFS = {
     "heart_of_the_sea": (heart_of_the_sea, (0.55, 1.0, 0.95)),
     "blood_moon": (blood_moon, (1.0, 0.35, 0.35)),
     "firefly_crown": (firefly_crown, (0.9, 1.0, 0.5)),
-    "thousand_cranes": (thousand_cranes, (1.0, 0.9, 0.8)),
+    "paper_fleet": (paper_fleet, (1.0, 0.9, 0.8)),
     "leviathan_lullaby": (leviathan_lullaby, (0.85, 0.7, 1.0)),
     "maelstrom": (maelstrom, (0.4, 0.9, 1.0)),
     "sky_whale": (sky_whale, (0.65, 0.85, 1.0)),

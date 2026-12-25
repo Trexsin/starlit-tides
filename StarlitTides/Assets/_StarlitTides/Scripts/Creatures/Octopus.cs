@@ -103,7 +103,7 @@ namespace StarlitTides
         {
             get
             {
-                if (stunned || decoy || kind == Kind.Dumbo || step == Step.Leave) return false;
+                if (stunned || decoy || kind == Kind.Dumbo || step == Step.Leave || charmLeft > 0f) return false;
                 if (kind == Kind.Reacher) return armOut;   // only while the arm is out
                 return true;
             }
@@ -112,6 +112,7 @@ namespace StarlitTides
         public override bool IsHostile { get { return Stunnable && (attacksLeft > 0 || IsThreatening); } }
         protected override bool TracksApproach { get { return (kind == Kind.Ringlet || kind == Kind.Inkjet) && !decoy && !stunned && !hidden && step != Step.Grab; } }
         public bool IsStunned { get { return stunned; } }
+        float charmLeft, charmSide = 1f;   // charmed by Siren Song: it swims beside the boat
         /// <summary>Where a marker should hover: over a Reacher's target while it attacks, otherwise over the body.</summary>
         public Vector3 MarkPoint { get { return kind == Kind.Reacher && armOut ? Vector3.Lerp(transform.position, aim, 0.5f) : transform.position; } }
 
@@ -141,6 +142,7 @@ namespace StarlitTides
             hasToken = charging = stunned = decoy = disguised = hidden = fixedAim = false;
             cooldown = 0f; flash = -1f; life = 0f; sinkSpeed = 0f;
             under = limp = 0f;
+            charmLeft = 0f;
             extraDrift = current = Vector3.zero;
             floatOffset = baseFloat; bobAmplitude = baseBob; bobSpeed = baseBobSpeed;
             if (model != null)
@@ -432,6 +434,69 @@ namespace StarlitTides
             hidden = false;   // (it goes down from where it lay, half-sunk or not)
         }
 
+        /// <summary>Thrown back by a blast of light: it lets go or breaks off its attack, but keeps the attempt.
+        /// (A Reacher's arm is rooted in its den: it drops back under the water.)</summary>
+        public override void Shove(Vector3 from, float metres)
+        {
+            if (!Stunnable || !isActiveAndEnabled) return;
+            LetGoOfBoat();   // a clinging one is torn off, as by a dash
+            if (step == Step.Grab) return;
+            BreakOff();
+            cooldown = Mathf.Max(cooldown, 1.6f * Haste);
+            if (kind == Kind.Reacher) { Splash(transform.position); Park(); return; }
+            if (kind == Kind.Mimic) { attacksLeft = 0; Leave(0.9f); }   // seen through: it slinks off
+            else if (kind == Kind.Ringlet) Hide(true);
+            Vector3 away = transform.position - from; away.y = 0f;
+            Slide(away.sqrMagnitude > 0.01f ? away : Vector3.right, metres);
+        }
+
+        // Stops whatever attack it was making, with nothing learned from it.
+        void BreakOff()
+        {
+            ReleaseToken();
+            if (charging && AttackDirector.Instance != null) AttackDirector.Instance.ReportAttackEnd(this, true);
+            charging = false;
+            step = Step.Idle;
+            line.Clear();
+            SetFlash(0f);
+            FreeArms();
+            if (disguised) Unveil();
+            if (model != null) model.transform.localScale = modelScale;
+        }
+
+        // Only the free swimmers: an arm is rooted in its den, and a mimic has given itself away by then.
+        public override bool Charmable { get { return (kind == Kind.Ringlet || kind == Kind.Inkjet) && IsHostile && step != Step.Grab; } }
+        public override bool IsCharmed { get { return charmLeft > 0f; } }
+
+        public override void Charm(float seconds, float side)
+        {
+            if (!Charmable) return;
+            BreakOff();
+            Hide(false);
+            charmLeft = seconds;
+            charmSide = side;
+            attacksLeft = 0;
+        }
+
+        public override void EndCharm()
+        {
+            if (charmLeft <= 0f) return;
+            charmLeft = 0f;
+            current = new Vector3(charmSide * 4f, 0f, 0f);
+            Leave(0.9f);
+        }
+
+        void TickCharmed(float dt, BoatController boat)
+        {
+            charmLeft -= dt;
+            if (charmLeft <= 0f) { charmLeft = 0.01f; EndCharm(); return; }
+            Vector3 to = EscortSpot(boat.transform.position, charmSide) - transform.position; to.y = 0f;
+            extraDrift = Vector3.ClampMagnitude(to * 3f, 16f) + new Vector3(0f, 0f, OceanController.Instance != null ? OceanController.Instance.tideSpeed : 8f);
+            Face(Vector3.forward, dt, 5f);
+            if (model != null) { model.Mood = 1f; model.Glow = 0.9f + 0.3f * Mathf.Sin(Time.time * 3f); }
+            PoseArms(0.2f, 1.5f, 0.35f, 2.5f);
+        }
+
         void GoLimp(float seconds)
         {
             stunned = true;
@@ -461,6 +526,7 @@ namespace StarlitTides
 
             if (stunned) { TickStunned(dt); return; }
             if (step == Step.Leave) { TickLeave(dt); return; }
+            if (charmLeft > 0f) { TickCharmed(dt, boat); return; }
             if (limp > 0f || under != 0f)
             {
                 // Coming round: rights itself and rises again.
@@ -646,14 +712,14 @@ namespace StarlitTides
                     pouncing.RemoveAll(o => o == null || !o.isActiveAndEnabled);
                     int pool = director != null ? director.MaxStrikers + 1 : 2;
                     if (playing && director != null && cooldown <= 0f && dz > 4f && dz < PounceRange && dx < 7.5f
-                        && pouncing.Count < pool && Time.time - lastPounce > 0.3f && !AttackDirector.IsLulled(this))
+                        && pouncing.Count < pool && Time.time - lastPounce > 0.3f)
                     {
                         pouncing.Add(this);
                         lastPounce = Time.time;
                         Hide(false);
                         BeginAttack(Mathf.Max(0.42f, Telegraph * 0.75f + 0.15f));
                         travel = 0.45f;   // flight time, set properly below
-                        aim = director.Aim(chargeTime + travel, aimMode);
+                        aim = director.Aim(chargeTime + travel, aimMode, this);
                         Ripple(pos, 1.4f, 2f, 0.4f);
                     }
                     break;
@@ -672,7 +738,7 @@ namespace StarlitTides
                     float escape = WebRadius + 0.9f;
                     if (director != null && signLeft > director.CautionWindow(escape))
                     {
-                        Vector3 want = director.Aim(signLeft, aimMode);
+                        Vector3 want = director.Aim(signLeft, aimMode, this);
                         aim = Vector3.MoveTowards(aim, want, 12f * dt);
                     }
                     else if (!line.Locked) line.Lock(RedLocked);
@@ -806,7 +872,7 @@ namespace StarlitTides
                     // The den comes up beside your course, a little ahead of where you will be when it strikes:
                     // the arm lashes back across at you.
                     float s = GameRandom.Encounter.Value < 0.5f ? -1f : 1f;
-                    Vector3 future = fixedAim ? new Vector3(fixedX, 0f, b.z) : director.Aim(chargeTime, aimMode);
+                    Vector3 future = fixedAim ? new Vector3(fixedX, 0f, b.z) : director.Aim(chargeTime, aimMode, this);
                     float x = future.x + s * GameRandom.Encounter.Range(3.5f, 6.5f);
                     if (Mathf.Abs(x) > Lane + 2f) x = future.x - s * GameRandom.Encounter.Range(3.5f, 6.5f);
                     Vector3 p = transform.position;
@@ -842,7 +908,7 @@ namespace StarlitTides
                     float escape = ReachEscape;
                     if (!fixedAim && director != null && left > director.CautionWindow(escape))
                     {
-                        Vector3 want = ClampToReach(director.Aim(left, aimMode), den + Vector3.back * Tide * left);
+                        Vector3 want = ClampToReach(director.Aim(left, aimMode, this), den + Vector3.back * Tide * left);
                         aim = Vector3.MoveTowards(aim, want, 9f * dt);
                     }
                     else if (!line.Locked) line.Lock(RedLocked);
@@ -960,7 +1026,7 @@ namespace StarlitTides
                         hasToken = true;
                         travel = 18f + 8f * Pressure;   // jet speed
                         BeginAttack(Telegraph * 0.9f + 0.55f);
-                        aim = director.Intercept(pos, travel, chargeTime, aimMode);
+                        aim = director.Intercept(pos, travel, chargeTime, aimMode, this);
                         aim.z = b.z;
                     }
                     break;
@@ -983,7 +1049,7 @@ namespace StarlitTides
                     float signLeft = chargeTime - charge + flight;
                     if (director != null && signLeft > director.CautionWindow(InkjetEscape))
                     {
-                        Vector3 want = director.Intercept(pos, travel, chargeTime - charge, aimMode);
+                        Vector3 want = director.Intercept(pos, travel, chargeTime - charge, aimMode, this);
                         want.z = b.z;
                         aim = Vector3.MoveTowards(aim, want, 10f * dt);
                     }
@@ -1078,11 +1144,11 @@ namespace StarlitTides
                 if (disguise != null) disguise.Rotate(0f, 70f * dt, 0f, Space.World);
                 // Unfurls with just enough room for the caution sign (never later than 12 m out).
                 float need = director != null ? director.CautionWindow(MimicLunge) + 0.2f : 0.8f;
-                if (playing && dz > 0f && dz < Mathf.Max(12f, tide * need) && Mathf.Abs(pos.x - b.x) < 8f && !AttackDirector.IsLulled(this))
+                if (playing && dz > 0f && dz < Mathf.Max(12f, tide * need) && Mathf.Abs(pos.x - b.x) < 8f)
                 {
                     Unveil();
                     BeginAttack(Mathf.Max(0.25f, dz / tide - 0.15f));
-                    float bx = director != null ? director.Aim(chargeTime, aimMode).x : b.x;
+                    float bx = director != null ? director.Aim(chargeTime, aimMode, this).x : b.x;
                     aim = new Vector3(pos.x + Mathf.Clamp(bx - pos.x, -MimicLunge, MimicLunge), 0f, b.z);
                     start = pos;
                 }

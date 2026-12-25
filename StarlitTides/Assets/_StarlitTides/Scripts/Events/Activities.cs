@@ -277,7 +277,7 @@ namespace StarlitTides
     public class MarkedHunter : Activity
     {
         public override string Title { get { return "Marked Hunters"; } }
-        public override string Offer { get { return "Stun or outlast three marked hunters"; } }
+        public override string Offer { get { return "Stun, charm or outlast three marked hunters"; } }
         public override Color Tint { get { return new Color(1f, 0.82f, 0.4f); } }
         public override bool HoldsEncounters { get { return true; } }
 
@@ -345,7 +345,7 @@ namespace StarlitTides
                     if (states[i] != State.Hunting) continue;
                     Obstacle c = hunters[i];
                     bool gone = c == null || !c.gameObject.activeInHierarchy;
-                    if (!gone && IsStunned(c)) { c.SendAway(c.transform.position); Resolve(i, State.Taken); continue; }
+                    if (!gone && IsStunned(c)) { if (!c.IsCharmed) c.SendAway(c.transform.position); Resolve(i, State.Taken); continue; }
                     if (gone) { Resolve(i, State.Taken); continue; }   // used its attacks without touching you
                     open++;
                     if (marks[i] != null && marks[i].Alive)
@@ -370,6 +370,7 @@ namespace StarlitTides
 
         static bool IsStunned(Obstacle o)
         {
+            if (o.IsCharmed) return true;
             SeaCreature s = o as SeaCreature;
             if (s != null) return s.IsStunned;
             Octopus oc = o as Octopus;

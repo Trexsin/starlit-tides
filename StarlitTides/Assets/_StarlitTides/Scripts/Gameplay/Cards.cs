@@ -121,83 +121,84 @@ namespace StarlitTides
         static Color C(float r, float g, float b) { return new Color(r, g, b); }
         static string Pct(float f) { return Mathf.RoundToInt(f * 100f) + "%"; }
         static string Sec(float s) { return s.ToString("0.#") + " s"; }
+        static string Sec2(float s) { return s.ToString("0.##") + " s"; }
         static float At(int r, params float[] v) { return v[Mathf.Clamp(r - 1, 0, v.Length - 1)]; }
 
         public const int BlessingSlots = 4;
 
         public static readonly Card[] All =
         {
-            // ================================================================ abilities (AbilitySystem)
-            new Card
-            {
-                id = "glow_trail", name = "Glow Trail", kind = CardKind.Ability, rarity = Rarity.Legendary, maxRank = 5, glyph = "GT", color = C(0.45f, 1f, 0.8f),
-                describe = r => "Dashing near a hunter leaves glowing plankton for " + Sec(At(r, 6f, 6.5f, 7f, 7.5f, 8f)) + ". What swims into it is stunned for " + Sec(At(r, 1.5f, 1.65f, 1.8f, 1.95f, 2.1f)) + ". Every " + Sec(At(r, 16f, 14.5f, 13f, 11.5f, 10f)) + ".",
-                apply = r => { },
-            },
+            // ================================================================ abilities (AbilitySystem): one job each
             new Card
             {
                 id = "firefly_lure", name = "Firefly Lure", kind = CardKind.Ability, rarity = Rarity.Common, maxRank = 5, glyph = "FF", color = C(0.85f, 1f, 0.45f),
-                describe = r => "Every " + Sec(At(r, 7f, 6f, 5f, 4.5f, 4f)) + " a firefly fetches an orb you would miss, for half its light.",
+                describe = r => "A firefly fetches an orb you missed, for " + Pct(At(r, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f)) + " of its light. Every 22 s.",
                 apply = r => { },
             },
             new Card
             {
-                id = "wisp_orbit", name = "Wisp Orbit", kind = CardKind.Ability, rarity = Rarity.Uncommon, maxRank = 5, glyph = "WI", color = C(0.5f, 0.95f, 1f),
-                describe = r => new[] { "2 slow wisps", "2 wisps", "2 fast wisps", "3 fast wisps", "3 swift wisps" }[r - 1] + " of light circle the boat and stun what they touch for " + Sec(At(r, 0.7f, 0.8f, 0.9f, 1f, 1.1f)) + ". Each wisp recharges in " + Sec(At(r, 20f, 19f, 18f, 17f, 16f)) + ".",
+                id = "moonbeam", name = "Moonbeam", kind = CardKind.Ability, rarity = Rarity.Common, maxRank = 5, glyph = "MB", color = C(0.75f, 0.85f, 1f),
+                describe = r => "After a hit, moonlight falls on the sea ahead. Reach it to win back " + Pct(At(r, 0.2f, 0.225f, 0.25f, 0.275f, 0.3f)) + " of the light you lost. Every " + Sec(At(r, 40f, 37f, 34f, 31f, 28f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "starcall", name = "Starcall", kind = CardKind.Ability, rarity = Rarity.Uncommon, maxRank = 5, glyph = "SC", color = C(1f, 0.92f, 0.55f),
-                describe = r => (r >= 5 ? "Two stars fall" : "A star falls") + " on a creature about to attack and stuns all within " + At(r, 3f, 3.4f, 3.8f, 4.2f, 4.8f) + " m for " + Sec(At(r, 1.3f, 1.4f, 1.5f, 1.65f, 1.8f)) + ". Every " + Sec(At(r, 24f, 23f, 22f, 21f, 20f)) + ".",
-                apply = r => { },
-            },
-            new Card
-            {
-                id = "paper_cranes", name = "Paper Cranes", kind = CardKind.Ability, rarity = Rarity.Common, maxRank = 5, glyph = "PC", color = C(1f, 0.95f, 0.85f),
-                describe = r => "Every " + Sec(At(r, 20f, 19f, 18f, 17f, 16f)) + " the boat folds " + new[] { "a paper crane", "a paper crane", "2 paper cranes", "2 paper cranes", "3 paper cranes" }[r - 1] + (r >= 3 ? ". Each picks its own hunter and stuns it for " : " that flies to the nearest hunter and stuns it for ") + Sec(At(r, 0.6f, 0.65f, 0.7f, 0.8f, 0.9f)) + ".",
+                id = "starcall", name = "Starcall", kind = CardKind.Ability, rarity = Rarity.Common, maxRank = 5, glyph = "SC", color = C(0.45f, 0.7f, 1f),
+                describe = r => "A blue star falls ahead. Catch it and your other abilities get " + Pct(At(r, 0.2f, 0.225f, 0.25f, 0.275f, 0.3f)) + " of their recharge back. Every " + Sec(At(r, 50f, 47.5f, 45f, 42.5f, 40f)) + ".",
                 apply = r => { },
             },
             new Card
             {
                 id = "lantern_flare", name = "Lantern Flare", kind = CardKind.Ability, rarity = Rarity.Uncommon, active = true, maxRank = 5, glyph = "FL", color = C(1f, 0.75f, 0.35f),
-                describe = r => "Your lantern flares " + (r >= 5 ? "three times" : "twice") + ", stunning everything within " + At(r, 7.5f, 8f, 8.5f, 9.25f, 10f) + " m for " + Sec(At(r, 1.1f, 1.2f, 1.3f, 1.45f, 1.6f)) + ". Every " + Sec(At(r, 28f, 26f, 24f, 22f, 20f)) + ".",
+                describe = r => "A burst of light throws back creatures and loose rocks within " + At(r, 8f, 8.5f, 9f, 9.5f, 10f).ToString("0.#") + " m. Every " + Sec(At(r, 28f, 26.5f, 25f, 23.5f, 22f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "moonbeam", name = "Moonbeam", kind = CardKind.Ability, rarity = Rarity.Rare, active = true, maxRank = 5, glyph = "MB", color = C(0.75f, 0.85f, 1f),
-                describe = r => "A column of moonlight sweeps the sea ahead" + (r >= 3 ? " and back again" : "") + ", stunning everything it crosses for " + Sec(At(r, 1.1f, 1.2f, 1.3f, 1.45f, 1.6f)) + ". Every " + Sec(At(r, 33f, 31f, 29f, 27f, 25f)) + ".",
+                id = "lotus_bloom", name = "Lotus Bloom", kind = CardKind.Ability, rarity = Rarity.Uncommon, maxRank = 5, glyph = "LB", color = C(1f, 0.6f, 0.82f),
+                describe = r => "A lotus opens across the lane. Reach it for " + (100f * At(r, 0.06f, 0.065f, 0.07f, 0.075f, 0.08f)).ToString("0.#") + "%" + " light. Every " + Sec(At(r, 60f, 57f, 54f, 51f, 48f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "bubble_shield", name = "Bubble Shield", kind = CardKind.Ability, rarity = Rarity.Legendary, maxRank = 5, glyph = "BS", color = C(0.45f, 0.75f, 1f),
-                describe = r => "A bubble blocks the next hit, then grows back in " + Sec(At(r, 40f, 36f, 32f, 28f, 24f)) + ".",
+                id = "wisp_orbit", name = "Wisp Orbit", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "WI", color = C(0.5f, 0.95f, 1f),
+                describe = r => new[] { "2 slow wisps", "2 wisps", "2 fast wisps", "3 fast wisps", "3 swift wisps" }[r - 1] + " circle the boat and stun what they touch. Each recharges in " + Sec(At(r, 24f, 22f, 20f, 18f, 16f)) + ".",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "glow_trail", name = "Glow Trail", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "GT", color = C(0.45f, 1f, 0.8f),
+                describe = r => "At full speed your light fades " + Pct(At(r, 0.18f, 0.2f, 0.22f, 0.24f, 0.26f)) + " slower. Braking or a hit puts the glow out.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "breakwater", name = "Breakwater", kind = CardKind.Ability, rarity = Rarity.Rare, active = true, maxRank = 5, glyph = "BW", color = C(0.55f, 0.9f, 0.95f),
+                describe = r => "Smash through rocks and wrecks for " + Sec2(At(r, 2f, 2.25f, 2.5f, 2.75f, 3f)) + ". Creatures still hurt. Every " + Sec(At(r, 44f, 41.5f, 39f, 36.5f, 34f)) + ".",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "paper_double", name = "Paper Double", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "PD", color = C(1f, 0.95f, 0.85f),
+                describe = r => "Dash near a hunter to leave a paper boat behind. The next attack goes for that instead. Every " + Sec(At(r, 18f, 16.5f, 15f, 13.5f, 12f)) + ".",
                 apply = r => { },
             },
             new Card
             {
                 id = "siren_song", name = "Siren Song", kind = CardKind.Ability, rarity = Rarity.Rare, active = true, maxRank = 5, glyph = "SS", color = C(0.8f, 0.65f, 1f),
-                describe = r => "A lullaby breaks off every attack around you. For " + Sec(At(r, 5f, 5.5f, 6f, 6.5f, 7f)) + " nothing within 18 m can start another. Every " + Sec(At(r, 25f, 23.5f, 22f, 20.5f, 19f)) + ".",
+                describe = r => "Charm a hunter for " + Sec(At(r, 8f, 9f, 10f, 11f, 12f)) + ". It swims with you and takes the next creature attack. Every " + Sec(At(r, 38f, 35.5f, 33f, 30.5f, 28f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "lotus_bloom", name = "Lotus Bloom", kind = CardKind.Ability, rarity = Rarity.Rare, active = true, maxRank = 5, glyph = "LB", color = C(1f, 0.6f, 0.82f),
-                describe = r => "A lotus opens round the boat for " + Sec(At(r, 3f, 3.4f, 3.8f, 4.2f, 4.6f)) + ". It draws in orbs and stuns what swims in for " + Sec(At(r, 1f, 1.15f, 1.3f, 1.45f, 1.6f)) + ". Every " + Sec(At(r, 25f, 23.5f, 22f, 20.5f, 19f)) + ".",
+                id = "bubble_shield", name = "Bubble Shield", kind = CardKind.Ability, rarity = Rarity.Legendary, maxRank = 5, glyph = "BS", color = C(0.45f, 0.75f, 1f),
+                describe = r => "A bubble blocks one hit of any kind, then grows back in " + Sec(At(r, 110f, 101f, 92f, 83f, 75f)) + ".",
                 apply = r => { },
             },
             new Card
             {
-                id = "breakwater", name = "Breakwater", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "BW", color = C(0.55f, 0.9f, 0.95f),
-                describe = r => "The next loose rock or wreck to hit your boat bursts into " + At(r, 2f, 2f, 3f, 3f, 4f) + " orbs and does no harm. Every " + Sec(At(r, 30f, 27f, 24f, 21f, 18f)) + ".",
-                apply = r => { },
-            },
-            new Card
-            {
-                id = "whale_song", name = "Whale Song", kind = CardKind.Ability, rarity = Rarity.Legendary, active = true, maxRank = 5, glyph = "WS", color = C(0.55f, 0.8f, 1f),
-                describe = r => "A spirit whale swims beside you for " + Sec(At(r, 4f, 4.5f, 5f, 5.5f, 6f)) + " and takes every hit. Its song sends all creatures within 22 m away for good. Every " + Sec(At(r, 36f, 34f, 32f, 30f, 28f)) + ".",
+                id = "whale_leap", name = "Whale Leap", kind = CardKind.Ability, rarity = Rarity.Legendary, active = true, maxRank = 5, glyph = "WL", color = C(0.55f, 0.8f, 1f),
+                describe = r => "A whale carries you over everything for " + Sec2(At(r, 3f, 3.15f, 3.3f, 3.45f, 3.6f)) + ". No orbs up there. Every " + Sec(At(r, 45f, 42.5f, 40f, 38f, 36f)) + ".",
                 apply = r => { },
             },
 
@@ -313,89 +314,89 @@ namespace StarlitTides
                 apply = r => { RunModifiers.AbilityHaste *= 1.3f; RunModifiers.DrainMul *= 1.2f; },
             },
 
-            // ================================================================ evolutions (AbilitySystem), all Mythic
+            // ================================================================ evolutions (AbilitySystem), all Mythic: more of the same job
             new Card
             {
-                id = "supernova", name = "Supernova", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "SN", color = C(1f, 0.9f, 0.6f),
-                requiresAbility = "lantern_flare", requiresBlessing = "deep_lantern",
-                describe = r => "Lantern Flare becomes a blinding nova. Its three flares reach 18 m and stun for 2.2 s, and the first to catch a creature gives you 10% light.",
-                apply = r => { },
-            },
-            new Card
-            {
-                id = "constellation", name = "Constellation", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "CO", color = C(0.7f, 0.95f, 1f),
-                requiresAbility = "wisp_orbit", requiresBlessing = "moon_magnet",
-                describe = r => "Six wisps, joined by threads of light, that recharge in 9 s. Anything that crosses a thread is stunned.",
-                apply = r => { },
-            },
-            new Card
-            {
-                id = "meteor_shower", name = "Meteor Shower", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "MS", color = C(1f, 0.85f, 0.45f),
-                requiresAbility = "starcall", requiresBlessing = "starfall",
-                describe = r => "Starcall drops four stars, each on its own hunter, twice as often. During Starburst, stars rain on every hunter in sight.",
-                apply = r => { },
-            },
-            new Card
-            {
-                id = "nautilus_shell", name = "Nautilus Shell", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "NS", color = C(1f, 0.8f, 0.85f),
-                requiresAbility = "bubble_shield", requiresBlessing = "thick_paper",
-                describe = r => "The bubble holds two charges, and every blocked hit bursts into a flare that stuns everything nearby.",
+                id = "firefly_crown", name = "Firefly Crown", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "FC", color = C(0.9f, 1f, 0.5f),
+                requiresAbility = "firefly_lure", requiresBlessing = "moon_magnet",
+                describe = r => "Two fireflies fetch missed orbs, from further away, for all their light. Every 16 s.",
                 apply = r => { },
             },
             new Card
             {
                 id = "full_moon", name = "Full Moon", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "FM", color = C(0.85f, 0.9f, 1f),
                 requiresAbility = "moonbeam", requiresBlessing = "bright_wake",
-                describe = r => "Two wider moonbeams sweep in from both sides, cross in front of you and sweep back.",
+                describe = r => "Moonbeam wins back half the light you lost, and is ready again in 18 s.",
                 apply = r => { },
             },
             new Card
             {
-                id = "comet_tail", name = "Comet Tail", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "CT", color = C(0.55f, 1f, 0.85f),
-                requiresAbility = "glow_trail", requiresBlessing = "tidewalker",
-                describe = r => "Your boat always leaves a trail of glowing plankton, and dash trails are bigger and last 9 s.",
+                id = "meteor_shower", name = "Meteor Shower", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "MS", color = C(0.5f, 0.75f, 1f),
+                requiresAbility = "starcall", requiresBlessing = "starfall",
+                describe = r => "Two blue stars fall, one on each side of you. Each gives back 40% of every recharge. Every 28 s.",
                 apply = r => { },
             },
             new Card
             {
-                id = "firefly_crown", name = "Firefly Crown", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "FC", color = C(0.9f, 1f, 0.5f),
-                requiresAbility = "firefly_lure", requiresBlessing = "moon_magnet",
-                describe = r => "A crown of fireflies fetches two orbs at a time from further away, twice as often, for their full light.",
-                apply = r => { },
-            },
-            new Card
-            {
-                id = "thousand_cranes", name = "Thousand Cranes", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "TC", color = C(1f, 0.9f, 0.8f),
-                requiresAbility = "paper_cranes", requiresBlessing = "swift_sail",
-                describe = r => "Paper Cranes fly twice as often, and every dash sends a flock of five cranes at the hunters around you.",
-                apply = r => { },
-            },
-            new Card
-            {
-                id = "leviathan_lullaby", name = "Leviathan Lullaby", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "LL", color = C(0.85f, 0.7f, 1f),
-                requiresAbility = "siren_song", requiresBlessing = "night_eyes",
-                describe = r => "Siren Song puts the sea to sleep: every creature within 24 m is stunned for 2 s, and none can attack for 9 s.",
+                id = "supernova", name = "Supernova", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "SN", color = C(1f, 0.9f, 0.6f),
+                requiresAbility = "lantern_flare", requiresBlessing = "deep_lantern",
+                describe = r => "Lantern Flare reaches 18 m, throws harder, and a second wave follows the first.",
                 apply = r => { },
             },
             new Card
             {
                 id = "maelstrom", name = "Maelstrom", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "MA", color = C(0.4f, 0.9f, 1f),
                 requiresAbility = "lotus_bloom", requiresBlessing = "close_call",
-                describe = r => "The lotus opens twice as wide and for 6 s: a maelstrom of petals that stuns creatures and draws in orbs from 9 m.",
+                describe = r => "The lotus spins a whirl of petals 6.5 m wide. Touch any of it for 15% light. Every 36 s.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "constellation", name = "Constellation", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "CO", color = C(0.7f, 0.95f, 1f),
+                requiresAbility = "wisp_orbit", requiresBlessing = "moon_magnet",
+                describe = r => "Six wisps that recharge in 12 s, joined by threads of light that stun what crosses them.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "comet_tail", name = "Comet Tail", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "CT", color = C(0.55f, 1f, 0.85f),
+                requiresAbility = "glow_trail", requiresBlessing = "tidewalker",
+                describe = r => "The trail glows at any speed, and your light fades 35% slower. Braking or a hit still puts it out.",
                 apply = r => { },
             },
             new Card
             {
                 id = "icebreaker", name = "Icebreaker", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "IB", color = C(0.75f, 0.95f, 1f),
                 requiresAbility = "breakwater", requiresBlessing = "thick_paper",
-                describe = r => "Breakwater comes twice as often and its chunks stun creatures within 7 m. Dash into a rock to smash it at any time.",
+                describe = r => "Breakwater lasts 5 s and recharges in 28 s. Every dash smashes through rocks too.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "paper_fleet", name = "Paper Fleet", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "PF", color = C(1f, 0.9f, 0.8f),
+                requiresAbility = "paper_double", requiresBlessing = "swift_sail",
+                describe = r => "A dash leaves three paper boats, and each fools a hunter of its own. Every 11 s.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "leviathan_lullaby", name = "Leviathan Lullaby", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "LL", color = C(0.85f, 0.7f, 1f),
+                requiresAbility = "siren_song", requiresBlessing = "night_eyes",
+                describe = r => "Charms three hunters within 24 m for 14 s, and each takes an attack for you. Every 26 s.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "nautilus_shell", name = "Nautilus Shell", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "NS", color = C(1f, 0.8f, 0.85f),
+                requiresAbility = "bubble_shield", requiresBlessing = "thick_paper",
+                describe = r => "The bubble blocks two hits, and each grows back in 55 s.",
                 apply = r => { },
             },
             new Card
             {
                 id = "sky_whale", name = "Sky Whale", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "SW", color = C(0.65f, 0.85f, 1f),
-                requiresAbility = "whale_song", requiresBlessing = "echo_lantern",
-                describe = r => "Whale Song recharges in 21 s. When the whale leaves, it swims up into the sky and drops a star on each of the next five attackers.",
+                requiresAbility = "whale_leap", requiresBlessing = "echo_lantern",
+                describe = r => "The whale flies for 5 s and gathers the orbs it passes over. Every 32 s.",
                 apply = r => { },
             },
         };
@@ -571,6 +572,7 @@ namespace StarlitTides
                 int r = Rank(c);
                 if (r >= c.maxRank) continue;
                 if (r == 0 && level < Rarities.Unlock(c.rarity)) continue;
+                if (r == 0 && c.id == "starcall" && HeldIn(CardKind.Ability).Count == 0) continue;   // it needs another ability to feed
                 float w = r > 0 ? 2f : 1f;
                 if (c.kind == CardKind.Ability) w *= 1.15f;
                 if (c.kind == CardKind.Bargain) w *= 0.6f;

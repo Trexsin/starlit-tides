@@ -74,6 +74,7 @@ namespace StarlitTides
         float charge, chargeTime, attackCooldown;
         float limpAge, limpSide = 1f, bubbleTimer;   // stunned: it tips over and sinks out of sight
         const float LimpTime = 2.9f;
+        float charmLeft, charmSide = 1f;   // charmed by Siren Song: it swims beside the boat
         float LimpSink { get { return Mathf.Clamp01((limpAge - 0.5f) / 1.9f); } }
         float markTimer;
         Collider hitCollider;
@@ -187,7 +188,7 @@ namespace StarlitTides
         }
 
         public override bool IsCreature { get { return true; } }
-        public override bool Stunnable { get { return !stunned; } }
+        public override bool Stunnable { get { return !stunned && charmLeft <= 0f; } }
         public override bool IsThreatening { get { return charging; } }
         public override bool IsHostile { get { return !stunned && (charging || (hunting != Hunting.Drift && attacksLeft > 0)); } }
 
@@ -206,6 +207,7 @@ namespace StarlitTides
             attacksLeft = 0;
             charging = false; hasToken = false; stunned = false;
             step = Step.Idle; attacksMade = 0;
+            charmLeft = 0f;
             ShowTentacles(false);
             attackCooldown = 0f;
             floatOffset = baseFloat;
@@ -247,7 +249,7 @@ namespace StarlitTides
 
         public override void Stun(float seconds, Vector3 from)
         {
-            if (stunned || !isActiveAndEnabled) return;
+            if (!Stunnable || !isActiveAndEnabled) return;
             stunned = true;
             limpAge = 0f; bubbleTimer = 0f;
             limpSide = Random.value < 0.5f ? -1f : 1f;
@@ -260,6 +262,51 @@ namespace StarlitTides
             Vector3 away = transform.position - from; away.y = 0f;
             current = (away.sqrMagnitude > 0.01f ? away.normalized : Vector3.right) * 3f;
             if (OrbSpawner.Instance != null) OrbSpawner.Instance.SpawnDrop(transform.position, hunting == Hunting.Lash ? 3 : 1);
+        }
+
+        /// <summary>Thrown back by a blast of light: the sting is broken off, but it will try again.</summary>
+        public override void Shove(Vector3 from, float metres)
+        {
+            if (stunned || charmLeft > 0f || !isActiveAndEnabled) return;
+            BreakOff();
+            attackCooldown = Mathf.Max(attackCooldown, 1.6f * Haste);
+            Vector3 away = transform.position - from; away.y = 0f;
+            Slide(away.sqrMagnitude > 0.01f ? away : Vector3.right, metres);
+        }
+
+        void BreakOff()
+        {
+            ReleaseToken();
+            if (charging && AttackDirector.Instance != null) AttackDirector.Instance.ReportAttackEnd(this, true);   // (nothing learned from it)
+            charging = false;
+            if (step != Step.Leave) step = Step.Idle;
+            extraDrift = current;
+            ShowTentacles(false);
+            SetBellWarmth(0f);
+        }
+
+        public override bool Charmable { get { return IsHostile && charmLeft <= 0f; } }
+        public override bool IsCharmed { get { return charmLeft > 0f; } }
+
+        public override void Charm(float seconds, float side)
+        {
+            if (!Charmable) return;
+            BreakOff();
+            charmLeft = seconds;
+            charmSide = side;
+            if (hitCollider != null) hitCollider.enabled = false;
+        }
+
+        public override void EndCharm() { if (charmLeft > 0f) LeaveCharm(); }
+
+        // The song is over: it drifts off to its own side and never stings again.
+        void LeaveCharm()
+        {
+            charmLeft = 0f;
+            hunting = Hunting.Drift;
+            pattern = SwimPattern.Drift;
+            attacksLeft = 0;
+            current = new Vector3(charmSide * 4f, 0f, 0f);
         }
 
         void ReleaseToken()
@@ -340,7 +387,7 @@ namespace StarlitTides
                     int pool = director != null ? director.MaxStrikers + 2 : 3;
                     darting.RemoveAll(j => j == null || !j.isActiveAndEnabled);
                     if (playing && attacksLeft > 0 && attackCooldown <= 0f && dz > 1.5f && dz < 16f && dx < 11f
-                        && darting.Count < pool && Time.time - lastDart > 0.25f && director != null && !AttackDirector.IsLulled(this))
+                        && darting.Count < pool && Time.time - lastDart > 0.25f && director != null)
                     {
                         darting.Add(this);
                         lastDart = Time.time;
@@ -365,7 +412,7 @@ namespace StarlitTides
                     SetBellWarmth(t);
                     // The aim follows the boat until the caution sign comes up, then holds.
                     float signLeft = chargeTime - charge + new Vector2(aim.x - pos.x, aim.z - pos.z).magnitude / Mathf.Max(1f, dartSpeed);
-                    if (t < 0.75f && director != null && signLeft > director.CautionWindow(StingRadius + 0.2f)) aim = director.Intercept(pos, dartSpeed, chargeTime - charge, aimMode);
+                    if (t < 0.75f && director != null && signLeft > director.CautionWindow(StingRadius + 0.2f)) aim = director.Intercept(pos, dartSpeed, chargeTime - charge, aimMode, this);
                     aim.y = 0f;
                     markTimer -= dt;
                     if (markTimer <= 0f)
@@ -443,7 +490,7 @@ namespace StarlitTides
                         charging = true; charge = 0f;
                         chargeTime = Telegraph * 0.95f + 0.3f;
                         closest = float.MaxValue;
-                        lashEnd = LashLine(pos, b, director.Aim(chargeTime, aimMode).x);
+                        lashEnd = LashLine(pos, b, director.Aim(chargeTime, aimMode, this).x);
                         markTimer = 0f;
                         ArmHit();
                     }
@@ -456,7 +503,7 @@ namespace StarlitTides
                     // The line it will strike along slides after you for 60% of the warning, then locks.
                     if (t < 0.6f && director != null && chargeTime - charge > director.CautionWindow(LashWidth + 0.5f))
                     {
-                        Vector3 want = LashLine(pos, b, director.Aim(chargeTime - charge, aimMode).x);
+                        Vector3 want = LashLine(pos, b, director.Aim(chargeTime - charge, aimMode, this).x);
                         lashEnd = Vector3.MoveTowards(lashEnd, want, 9f * dt);
                     }
                     Vector3 end = new Vector3(lashEnd.x, 0f, b.z - 6f);
@@ -548,7 +595,12 @@ namespace StarlitTides
             BoatController boat = BoatController.Instance;
             GameManager game = GameManager.Instance;
             bool playing = game != null && game.IsPlaying;
-            if (boat != null && !stunned)
+            if (charmLeft > 0f)
+            {
+                charmLeft -= dt;
+                if (charmLeft <= 0f || boat == null) LeaveCharm();
+            }
+            if (boat != null && !stunned && charmLeft <= 0f)
             {
                 if (hunting == Hunting.Sting) TickSting(dt, boat, playing);
                 else if (hunting == Hunting.Lash) TickLash(dt, boat, playing);
@@ -571,12 +623,17 @@ namespace StarlitTides
                 current *= Mathf.Exp(-1.2f * dt);
                 extraDrift = current + new Vector3(0f, 0f, Tide * 0.45f);   // hangs in the water: seen sinking before the tide takes it past
             }
+            if (charmLeft > 0f && boat != null)
+            {
+                Vector3 to = EscortSpot(boat.transform.position, charmSide) - transform.position; to.y = 0f;
+                extraDrift = Vector3.ClampMagnitude(to * 3f, 16f) + new Vector3(0f, 0f, OceanController.Instance != null ? OceanController.Instance.tideSpeed : 8f);
+            }
             Vector3 position = transform.position;
 
             // The swim pattern. It moves the jelly by deltas, so a dart or a lash (which drive it
             // through extraDrift) never snaps back to where the pattern "should" be; and it swims in
             // strokes, pushed by each contraction, coasting between them.
-            bool steering = hunted && (hunting == Hunting.Lash || step != Step.Idle);
+            bool steering = charmLeft > 0f || hunted && (hunting == Hunting.Lash || step != Step.Idle);
             float thrust = 0.45f + 0.55f * Thrust;
             if (!steering && !stunned)
             {

@@ -36,46 +36,46 @@ Every offer in a row without a Rare or better adds 6 to the Rare weight, and luc
 
 Abilities come in two kinds, and every ability card says which it is.
 
-- **Active** abilities wait for their key: Q, E, F, C, V (or 1-5), the gamepad's X, B, RB, LB, RT, or on a phone a button with the card's picture. Each held one keeps its key; a new one takes the first free key, or the key of the active ability it replaces. The key cap on the ability bar turns gold when casting now would catch a hunter. A press up to 0.35 s before it has recharged still counts; an earlier one only shakes the slot.
-- **Passive** abilities work by themselves. Those that fire wait until they're ready *and* a creature that still has an attack to make is in reach; one that is only passing doesn't set them off. On the bar they sit after the active ones, smaller and without a key.
+- **Active** abilities wait for their key: Q, E, F, C, V (or 1-5), the gamepad's X, B, RB, LB, RT, or on a phone a button with the card's picture. Each held one keeps its key; a new one takes the first free key, or the key of the active ability it replaces. The key cap on the ability bar turns gold when this is a good moment to cast. A press up to 0.35 s before it has recharged still counts; an earlier one, or one with nothing to use it on (Siren Song with no hunter in earshot), only shakes the slot.
+- **Passive** abilities work by themselves: they are always on, or act when there is something to do. On the bar they sit after the active ones, smaller and without a key.
 
-They all work with light: a **stunned** creature stops its attack (even mid-strike), dims and drifts, and the first time drops 1-4 orbs worth half an orb each. A stun costs it one attempt. If it has any left it regroups and hunts again, and for 4 s it can't be stunned a second time. So light buys time, but dodging is what ends a hunt (Whale Song is the exception: it ends hunts outright). Bosses can't be stunned (the Kraken's eye is the one exception).
+There are 12 abilities, each with 5 ranks, and **each has a job no other one has**. Recharges are long on purpose: they are a safety net, and steering stays the main defence. Rarity goes by how much further an ability takes you. No ability is about score: score comes from sailing well.
 
-There are 12 abilities, each with 5 ranks. Rarity goes by how much an ability does and how much of the time it is any use. In bot runs an active one pressed carelessly catches about a third of what a well-timed one does, so for its rarity it does more or recharges sooner than a passive one.
+| Ability | Job | Kind | Rarity | What it does | Rank 1 → rank 5 |
+|---|---|---|---|---|---|
+| Firefly Lure | collect | passive | Common | a firefly fetches an orb you would have missed, for part of its light | 40 → 80% of the orb's light, every 22 s |
+| Moonbeam | recover | passive | Common | after a hit, moonlight falls on the sea ahead; reach it to win back part of the light you lost | 20 → 30% of the hit, every 40 → 28 s |
+| Starcall | recharge | passive | Common | a blue star falls ahead; catch it and your other abilities get part of their recharge back. Only offered once you hold another ability | 20 → 30%, every 50 → 40 s |
+| Lantern Flare | push | active | Uncommon | a burst of light throws creatures and loose rocks back. A hunter loses the attack it was making but not the attempt, so it comes again | 8 → 10 m, every 28 → 22 s |
+| Lotus Bloom | heal | passive | Uncommon | a lotus opens on the far side of the lane; reach it for light | 6 → 8% light, every 60 → 48 s |
+| Wisp Orbit | stun | passive | Rare | wisps circle the boat; one that touches a creature stuns it, dims and recharges | 2 → 3 wisps, faster, recharge 24 → 16 s |
+| Glow Trail | speed | passive | Rare | at full speed the lantern burns slower; braking or a hit puts the glow out | 18 → 26% slower |
+| Breakwater | smash | active | Rare | the boat smashes through loose rocks, logs and wrecks; creatures still hurt, and islands, gates, arches, moving traps and Kraken arms stand | 2 → 3 s, every 44 → 34 s |
+| Paper Double | decoy | passive | Rare | a dash with a hunter within 26 m leaves a paper boat; the next hunter to attack goes for that instead | every 18 → 12 s |
+| Siren Song | ally | active | Rare | charms a hunter within 18 m: it swims at your side and takes the next creature's attack, then leaves for good | 8 → 12 s, every 38 → 28 s |
+| Bubble Shield | block | passive | Legendary | a bubble takes one hit of any kind, then grows back | every 110 → 75 s |
+| Whale Leap | escape | active | Legendary | a whale of starlight carries the boat over everything, orbs included | 3 → 3.6 s, every 45 → 36 s |
 
-| Ability | Kind | Rarity | What it does | Rank 1 → rank 5 |
-|---|---|---|---|---|
-| Firefly Lure | passive | Common | fireflies fetch an orb you would have missed, for half its light | every 7 → 4 s |
-| Paper Cranes | passive | Common | folded cranes fly out, one to a hunter; a crane whose hunter is already stunned goes on to the next | 1 → 3 cranes, stun 0.6 → 0.9 s, every 20 → 16 s (sooner if it folded fewer) |
-| Wisp Orbit | passive | Uncommon | wisps circle the boat at 2.8-3.2 m; one that touches a creature stuns it, dims and recharges | 2 → 3 wisps, faster, stun 0.7 → 1.1 s, recharge 20 → 16 s |
-| Starcall | passive | Uncommon | a star falls on a creature that is about to attack and stuns everything around it | 3 → 4.8 m, stun 1.3 → 1.8 s, every 24 → 20 s, two stars at rank 5 |
-| Lantern Flare | active | Uncommon | the lantern flares two or three times, 1.4 s apart | 7.5 → 10 m, 2 → 3 flares, stun 1.1 → 1.6 s, every 28 → 20 s |
-| Moonbeam | active | Rare | a column of moonlight drops ahead, on the side with the most hunters, and sweeps across the lane, and back again from rank 3 | 2.2 → 3.5 m wide, stun 1.1 → 1.6 s, every 33 → 25 s |
-| Siren Song | active | Rare | a lullaby breaks off the hunters' attacks, and nothing within 18 m can start another while it lasts | lasts 5 → 7 s, every 25 → 19 s |
-| Lotus Bloom | active | Rare | a lotus opens round the boat: it stuns what swims into it and draws in orbs from 4.5 m | open 3 → 4.6 s, stun 1 → 1.6 s, every 25 → 19 s |
-| Breakwater | passive | Rare | the next loose rock, log or wreck to hit the boat bursts into orbs and costs no light; islands, gates, arches, moving traps and Kraken arms stand | 2 → 4 orbs, every 30 → 18 s |
-| Glow Trail | passive | Legendary | a dash with a hunter within 26 m leaves a wall of glowing plankton that keeps level with the boat; creatures that swim into it are stunned | lasts 6 → 8 s, 2.8 → 3.6 m, stun 1.5 → 2.1 s, every 16 → 10 s |
-| Bubble Shield | passive | Legendary | a bubble around the boat blocks the next hit that would cost light, then grows back | regrows in 40 → 24 s |
-| Whale Song | active | Legendary | a whale swims beside the boat and takes every hit, from rocks and bosses too; its song sends every creature within 22 m away for good, however many attacks it had left | stays 4 → 6 s, every 36 → 28 s |
+A **stunned** creature (Wisp Orbit, and Second Wind) stops its attack (even mid-strike), dims and drifts, and the first time drops 1-4 orbs worth half an orb each. A stun costs it one attempt. If it has any left it regroups and hunts again, and for 4 s it can't be stunned a second time. Bosses can't be stunned, pushed or charmed. The one exception is the Kraken's open eye, which a Lantern Flare blinds from 32 m.
 
 ### Evolutions
 
-An ability at rank 5, while you hold its partner blessing, can evolve. The evolution is a Mythic card that the next offer always includes; it takes no slot. Ability cards say which blessing they evolve with.
+An ability at rank 5, while you hold its partner blessing, can evolve. The evolution is a Mythic card that the next offer always includes; it takes no slot. Ability cards say which blessing they evolve with. Each does more of the same job.
 
 | Evolution | Ability + blessing | What changes |
 |---|---|---|
-| Firefly Crown | Firefly Lure + Moon Magnet | fetches two orbs at a time from up to 16 m, twice as often, for their full light |
-| Constellation | Wisp Orbit + Moon Magnet | six wisps joined by threads of light; crossing a thread stuns for 0.9 s; wisps recharge in 9 s |
-| Meteor Shower | Starcall + Starfall | four stars, each on its own hunter, twice as often; during Starburst stars rain on the hunters in sight |
-| Thousand Cranes | Paper Cranes + Swift Sail | twice as often, and every dash sends out five more |
-| Supernova | Lantern Flare + Deep Lantern | three 18 m flares that stun for 2.2 s; the first to catch a creature gives back 10% light |
-| Nautilus Shell | Bubble Shield + Thick Paper | two charges; every blocked hit bursts into a flare |
-| Leviathan Lullaby | Siren Song + Night Eyes | 24 m, a 2 s stun, and the song lasts 9 s |
-| Maelstrom | Lotus Bloom + Close Call | the lotus opens twice as wide, for 6 s, and draws in orbs from 9 m |
-| Icebreaker | Breakwater + Thick Paper | twice as often, the chunks stun creatures within 7 m, and a dash into a rock always smashes it |
-| Full Moon | Moonbeam + Bright Wake | two 30% wider beams sweep in from both sides, cross, and sweep back |
-| Comet Tail | Glow Trail + Tidewalker | the boat always leaves plankton behind it; dash trails are 20% wider and last 9 s |
-| Sky Whale | Whale Song + Echo Lantern | recharges in 21 s, and for 15 s after the whale leaves a star falls on each of the next five attackers |
+| Firefly Crown | Firefly Lure + Moon Magnet | fetches two orbs at a time from up to 16 m, for all their light, every 16 s |
+| Full Moon | Moonbeam + Bright Wake | wins back half the light lost, every 18 s |
+| Meteor Shower | Starcall + Starfall | two blue stars, one on each side; each gives back 40% of every recharge, every 28 s |
+| Supernova | Lantern Flare + Deep Lantern | reaches 18 m, throws harder, and a second wave follows 1.2 s later |
+| Maelstrom | Lotus Bloom + Close Call | a whirl of petals reaches 6.5 m round the lotus; 15% light, every 36 s |
+| Constellation | Wisp Orbit + Moon Magnet | six wisps joined by threads of light that stun what crosses them; wisps recharge in 12 s |
+| Comet Tail | Glow Trail + Tidewalker | glows at any speed and saves 35% |
+| Icebreaker | Breakwater + Thick Paper | lasts 5 s, every 28 s, and every dash smashes rocks too |
+| Paper Fleet | Paper Double + Swift Sail | a dash leaves three paper boats, each fooling its own hunter, every 11 s |
+| Leviathan Lullaby | Siren Song + Night Eyes | charms three hunters within 24 m for 14 s, and each takes an attack, every 26 s |
+| Nautilus Shell | Bubble Shield + Thick Paper | blocks two hits; each grows back in 55 s |
+| Sky Whale | Whale Leap + Echo Lantern | flies for 5 s and gathers the orbs it passes over, every 32 s |
 
 The cards you hold also tint the boat's lantern (its light and the glow through the paper) toward their colours, weighted by rank, so a build shows on the boat.
 
@@ -218,7 +218,7 @@ Gates, lanterns and beacons only appear on open water: `OrbPlacement.ClearX` fin
 | Lantern Gates | Seven gates of two glowing posts, 30 m apart, each up to 9 m sideways from the last. A gate you pass through lights gold (+3% light); a missed one goes dark red. | All 7: +15% light, 1500 points. 5-6: 60% of that. Less: 8% of it a gate. |
 | Hold the Light | A ring of 16 lights (5 m radius) drifts from side to side at the boat's row. Inside, it charges over 20 s and lights up gold; outside, it drains slowly. Creatures come more often meanwhile. 45 s to fill it. | +20% light, 1500 points. If time runs out at 30% or more: up to 60% of that, by the charge. |
 | Lost Lanterns | Five unlit lanterns drift down the lane, 28 m apart. Touch one to relight it and it follows in your wake; every hit puts the last one out. They pay at the zone's end. | All 5: +25% light, 2000 points. Otherwise 17% of that each. |
-| Marked Hunters | Three hunters marked in gold: a dolphin pod (zones 1-3), orcas (from Orca Strait) or Deep Reachers (Kraken Hollow). Stun one with a burst of light, or survive its passes untouched, and it's taken; one that hits you escapes. No other encounters meanwhile. | All 3: +18% light, 1500 points. Otherwise 27% of that each. |
+| Marked Hunters | Three hunters marked in gold: a dolphin pod (zones 1-3), orcas (from Orca Strait) or Deep Reachers (Kraken Hollow). Stun or charm one, or survive its passes untouched, and it's taken; one that hits you escapes. No other encounters meanwhile. | All 3: +18% light, 1500 points. Otherwise 27% of that each. |
 
 ### Bosses (`BossDirector`)
 
@@ -226,7 +226,7 @@ When the boat reaches the end of a zone with a boss, the zone holds (`VoyageDire
 
 When the meter is full the boss leaves, the light refills, you score 1500 points (+25% per zone crossed, doubled for a flawless fight), earn a pearl (two if flawless) and half a level of XP, and the next zone begins.
 
-Bosses are immune to stuns: abilities pass them by, and only dodging counts. Apart from Old Bull they also send ring strikes at the boat between their own attacks, every 4.5 s down to 2 s as the voyage heats up. Those wait while one of the boss's big attacks is under way, so there is one danger to read at a time. A single hit never costs more than about 40% of the light from Old Bull, 49% from the others and 55% from the Kraken.
+Bosses can't be stunned, pushed or charmed, so it comes down to dodging (Bubble Shield and Whale Leap still work). Apart from Old Bull they also send ring strikes at the boat between their own attacks, every 4.5 s down to 2 s as the voyage heats up. Those wait while one of the boss's big attacks is under way, so there is one danger to read at a time. A single hit never costs more than about 40% of the light from Old Bull, 49% from the others and 55% from the Kraken.
 
 Every boss arrives in a short film of its own (`BossCinematic`, `BossEntrances.cs`): about five seconds, skipped with dash, Enter or a tap. Each boss has three, and each can be filmed from the left or the right. A boss shows all three, in a random order remembered between runs, before one comes back, and never the same one twice in a row.
 
@@ -250,7 +250,7 @@ During a film the boat can't steer or be hit (nor for 1.4 s after), the light do
 | Orca Strait | Frostfin | An orca matriarch 2.2 times life size, glowing ice blue. Her pod of four (five once enraged) circles ahead and takes turns to charge (30%). Five charges, straight and slanting, the last ones quicker: a line of lights runs down the lane from her to your row, then turns white and locks; she rams down it and hits anything within 3.2 m of the line (30%). She spyhops beside you, then four tail slaps on 4.2 m marks (30%). |
 | Storm Reach | The Storm Singer | A humpback 1.75 times life size with two calves. The calves surface across the lane showing their backs, one at a time, then side by side with a gap between golden posts (30%). Four high breaches: a whale-shaped mark follows your course and locks white as she leaves the water; from the second, a bolt lands just after her where you'd dodge to (30%). She sings at the surface, then one great 8 m net closes around your row and she lunges up through it (30%). |
 | Aurora Deep | The Star Whale | A whale 2.3 times life size with two calves. Five rows of stars (six once enraged) fall across the lane, each with a gap between two golden posts (7.5 m, then 6.2 m) (25%). Her pod surfaces around you: a calf's back, a calf breaching on you, her own back across the lane, then two calves with a gap between them (30%). She breaches on you twice, glides close, then breaches once more, faster (30%). |
-| Kraken Hollow | The Kraken | The finale. The dark island ahead opens one eye and the Kraken surfaces side-on 50 m ahead. The Arms Wake: five pairs of 44 m arms (six once enraged) rise at the lane edges and slam across it, leaving one gate between gold lights, 9 m wide down to 6.5 m, each a good step to one side of the last (25%). The Sweep: arms lie along the edge and sweep round across your row, one side, the other, then both with a gap (25%). Ink and the Eye: the sea goes black, four Reachers and four Ringlets hunt, and the eye surfaces beside you for 6 s, the one time a boss can be stunned (+12% calm) (25%). The Embrace: arms rise round you and close like a hand; leave through the gap before it shuts, twice (three times once enraged), then one great arm slams down the lane (25%). Calmed, it turns blue, lets go a cloud of glowing ink and sinks, and the moon rises again. |
+| Kraken Hollow | The Kraken | The finale. The dark island ahead opens one eye and the Kraken surfaces side-on 50 m ahead. The Arms Wake: five pairs of 44 m arms (six once enraged) rise at the lane edges and slam across it, leaving one gate between gold lights, 9 m wide down to 6.5 m, each a good step to one side of the last (25%). The Sweep: arms lie along the edge and sweep round across your row, one side, the other, then both with a gap (25%). Ink and the Eye: the sea goes black, four Reachers and four Ringlets hunt, and the eye surfaces beside you for 6 s, when a Lantern Flare can blind it (+12% calm) (25%). The Embrace: arms rise round you and close like a hand; leave through the gap before it shuts, twice (three times once enraged), then one great arm slams down the lane (25%). Calmed, it turns blue, lets go a cloud of glowing ink and sinks, and the moon rises again. |
 
 Shares are scaled so that a round of phases with no hit fills the meter, even where they add up to less than 100%.
 
