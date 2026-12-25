@@ -51,7 +51,7 @@ namespace StarlitTides
 
         // JsonUtility can't read a bare list, so the API wraps it: { "scores": [ ... ] }
         [Serializable] class EntryList { public Entry[] scores; }
-        [Serializable] class StartBody { public int daily; public int pact; }
+        [Serializable] class StartBody { public int daily; public int pact; public string player; }
         [Serializable] class StartReply { public string token; }
         [Serializable] class SubmitBody { public string name; public int score; public int orbs; public int distance; public int duration; public string version; public int zone; public string run; }
         [Serializable] class SubmitReply { public int rank; public int score; }
@@ -101,6 +101,7 @@ namespace StarlitTides
             StartBody body = new StartBody();
             body.daily = DailyVoyage.RunSeed;
             body.pact = TidePact.RunLevel;
+            body.player = RunReporter.PlayerId();
             string json = JsonUtility.ToJson(body);
 
             for (int attempt = 0; attempt < 3 && runToken == null; attempt++)

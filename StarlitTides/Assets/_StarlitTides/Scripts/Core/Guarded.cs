@@ -49,7 +49,7 @@ namespace StarlitTides
             get
             {
                 if (Intact) return masked ^ mask;
-                RunGuard.MarkTampered("a value changed in memory");
+                RunGuard.MarkTampered(RunGuard.Memory, "a value changed in memory");
                 return 0;
             }
             set

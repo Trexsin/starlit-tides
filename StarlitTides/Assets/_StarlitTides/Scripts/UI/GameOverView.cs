@@ -47,7 +47,10 @@ namespace StarlitTides
         {
             // While typing a name, keys like R and P must not restart or open photo mode.
             StarlitInput.TextFieldFocused = nameInput.isFocused;
-            submitButton.interactable = !submitted && !submitting && nameInput.text.Trim().Length > 0;
+            bool banned = RunReporter.BanNotice != null;
+            submitButton.interactable = !submitted && !submitting && !banned && nameInput.text.Trim().Length > 0;
+            // (the server's answer about this run can come in while the screen is already open)
+            if (banned && !submitting && statusText.text.Length == 0) statusText.text = "<color=#FF8A8A>" + RunReporter.BanNotice + "</color>";
         }
 
         void OnDisable()
