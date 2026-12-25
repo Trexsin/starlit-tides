@@ -6,10 +6,14 @@
 //  are kept by the game and sent later. One run = one row (its id is made by the game).
 //
 //  { "id", "player", "outcome": "sailing" | "sunk" | "left", "score", ... }
-//    -> 200 { ok: true }
+//    -> 200 { ok: true }, and { banned: true, message } for a banned player
+//
+//  Reports that show signs of tampering go to the ban bot (lib/ban-bot.js).
 //
 //  No IP address is stored, only its hash in rate_limits, for a day at most.
 // =============================================================================
+import { isBanned, report } from '../lib/ban-bot.js';
+import { banMessage, judgeReport } from '../lib/ban-rules.js';
 import { sql, ensureSchema, clientHash, countAttempt } from '../lib/db.js';
 import { openCors, readJson } from '../lib/http.js';
 import { readRunToken, secretFor } from '../lib/run-token.js';
@@ -31,7 +35,8 @@ export default async function handler(req, res) {
   try {
     const body = readJson(req, res);
     if (!body) return;
-    const token = body.run ? readRunToken(body.run, secretFor('run-token'), Date.now(), MAX_REPORT_AGE_MS) : null;
+    let token = body.run ? readRunToken(body.run, secretFor('run-token'), Date.now(), MAX_REPORT_AGE_MS) : null;
+    if (token?.player && token.player !== body.player) token = null;   // someone else's run
     const check = validateRunLog(body, token);
     if (!check.ok) return res.status(400).json({ error: check.error });
 
@@ -39,7 +44,11 @@ export default async function handler(req, res) {
     if (await countAttempt(clientHash(req, 'run-log'), RATE_WINDOW_MINUTES) > RATE_LIMIT)
       return res.status(429).json({ error: 'Too many reports, try again in a few minutes.' });
 
-    await save(check.value);
+    const v = check.value;
+    await save(v);
+    const signs = judgeReport(body, v, token);
+    if (signs.length) await report(v.playerId, signs, v);
+    if (await isBanned(v.playerId)) return res.status(200).json({ ok: true, banned: true, message: banMessage(v.playerId) });
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error('[log]', err);

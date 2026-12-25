@@ -48,5 +48,13 @@ for (let i = 0; i < 420; i++) {
       VALUES (${p.name}, ${score}, ${orbs}, ${distance}, ${duration}, ${version}, ${zone}, ${pact}, ${daily}, ${run}, ${updated.toISOString()})`;
 }
 
+// Some of them cheat.
+const { report } = await import('../lib/ban-bot.js');
+const seen = (kind, detail = '') => ({ kind, detail, source: hex() });
+await report(players[1].id, [seen('memory')], { platform: 'Windows', version: '0.3.2' });
+await report(players[4].id, [seen('impossible', 'score 9000000, limit 310000')], { platform: 'Android', version: '0.3.2' });
+await report(players[5].id, [seen('clock')], { platform: 'Windows', version: '0.3.2' });
+await report(players[7].id, [1, 2, 3, 4].map(() => seen('implausible')), { platform: 'iOS', version: '0.3.2' });
+
 await serve(PORT);
 console.log(`The portal, with made-up runs: http://localhost:${PORT}/portal\nPassword: ${process.env.PORTAL_PASSWORD}`);

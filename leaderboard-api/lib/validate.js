@@ -115,12 +115,16 @@ export function validateSubmission(body, run, now = Date.now()) {
   if (orbs > LIMITS.orbsHeadStart + duration * LIMITS.orbsPerSecond) return { ok: false, error: 'More orbs than this run allows.' };
   if (distance < (zone - 1) * LIMITS.metresPerZone) return { ok: false, error: 'Zone is further than this run sailed.' };
   if (distance > duration * LIMITS.maxSpeed) return { ok: false, error: 'Run is faster than the game allows.' };
-  const bonuses = Math.min(LIMITS.bonusMax, LIMITS.bonusBase + duration * LIMITS.bonusPerSecond);
-  const ceiling = (distance * 2 + orbs * LIMITS.pointsPerOrb * LIMITS.maxMultiplier + bonuses)
-    * LIMITS.cardScoreMul * (1 + LIMITS.pactScoreBonus * pact);
-  if (score > ceiling) return { ok: false, error: 'Score is higher than this run allows.' };
+  if (score > scoreCeiling({ distance, orbs, duration }, pact)) return { ok: false, error: 'Score is higher than this run allows.' };
 
   return { ok: true, value: { name, score, orbs, distance, duration, version, zone, pact, daily } };
+}
+
+/** The most points a run of this length could possibly bring. */
+export function scoreCeiling({ distance, orbs, duration }, pact) {
+  const bonuses = Math.min(LIMITS.bonusMax, LIMITS.bonusBase + duration * LIMITS.bonusPerSecond);
+  return (distance * 2 + orbs * LIMITS.pointsPerOrb * LIMITS.maxMultiplier + bonuses)
+    * LIMITS.cardScoreMul * (1 + LIMITS.pactScoreBonus * pact);
 }
 
 /** Clamps ?limit= to 1..50 (default 10). */

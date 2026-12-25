@@ -2,8 +2,8 @@
 //  Run tokens - proof that a run was really started on the server's clock
 // -----------------------------------------------------------------------------
 //  When a run starts the game asks POST /api/runs for a token. It holds a random
-//  run id, the server's time and the run's rules (daily seed, Tide Pact level),
-//  signed with a key only the server has. A score is accepted only with one:
+//  run id, the server's time, the run's rules (daily seed, Tide Pact level) and who
+//  plays it, signed with a key only the server has. A score is accepted only with one:
 //    * the token can't be made up or changed        (HMAC-SHA256)
 //    * a run can't last longer than the time since   (so no speed hacks, and a
 //      its token was issued                           faked long run takes as long
@@ -30,13 +30,14 @@ function sign(payload, key) {
   return createHmac('sha256', key).update(payload).digest();
 }
 
-export function issueRunToken({ daily, pact }, key, now = Date.now()) {
-  const claims = { r: randomBytes(16).toString('base64url'), t: now, d: daily, p: pact };
+/** player: the game's player ID, or null (game versions up to 0.3.1 don't send it). */
+export function issueRunToken({ daily, pact, player = null }, key, now = Date.now()) {
+  const claims = { r: randomBytes(16).toString('base64url'), t: now, d: daily, p: pact, u: player ?? undefined };
   const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
   return payload + '.' + sign(payload, key).toString('base64url');
 }
 
-/** @returns {{ id: string, startedAt: number, daily: number, pact: number } | null} null if forged, damaged or too old. */
+/** @returns {{ id: string, startedAt: number, daily: number, pact: number, player: string | null } | null} null if forged, damaged or too old. */
 export function readRunToken(token, key, now = Date.now(), maxAge = MAX_TOKEN_AGE_MS) {
   if (typeof token !== 'string' || token.length > 512) return null;
   const parts = token.split('.');
@@ -49,5 +50,5 @@ export function readRunToken(token, key, now = Date.now(), maxAge = MAX_TOKEN_AG
   // Signed by us, so the contents can be trusted.
   const claims = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
   if (now - claims.t > maxAge) return null;
-  return { id: claims.r, startedAt: claims.t, daily: claims.d, pact: claims.p };
+  return { id: claims.r, startedAt: claims.t, daily: claims.d, pact: claims.p, player: claims.u ?? null };
 }
