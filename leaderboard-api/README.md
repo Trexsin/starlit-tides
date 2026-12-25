@@ -17,11 +17,12 @@ The game never connects to the database directly. A database password inside a g
 
 | Method | Path | Body / query | Response |
 |---|---|---|---|
-| `POST` | `/api/runs` | `{ "daily", "pact" }` when a run starts (`daily` seed or 0, Tide `pact` level 0–3) | `201 { "token" }` |
+| `POST` | `/api/runs` | `{ "daily", "pact", "player" }` when a run starts (`daily` seed or 0, Tide `pact` level 0–3, the game's `player` ID) | `201 { "token" }` |
 | `GET` | `/api/scores?limit=10&daily=20261204` | `limit` 1–50; `daily` (optional) a daily voyage's UTC date, otherwise the main board | `{ "scores": [ { "rank", "name", "score", "orbs", "distance", "zone", "pact", "created_at" } ] }` |
 | `POST` | `/api/scores` | `{ "name", "score", "orbs", "distance", "duration", "version", "zone", "run" }` (`zone` reached, `run` the token from `/api/runs`) | `201 { "id", "rank", "score" }` (rank on that board) |
-| `POST` | `/api/log` | a whole run so far: see `lib/run-log.js` | `200 { "ok": true }` |
-| `GET` | `/api/portal?view=summary` (or `runs`, `players`, `csv`) | filters, listed in `api/portal.js`; needs the portal's sign-in cookie | the data behind the portal |
+| `POST` | `/api/log` | a whole run so far: see `lib/run-log.js` | `200 { "ok": true }`, plus `"banned": true, "message"` for a banned player |
+| `GET` | `/api/portal?view=summary` (or `runs`, `players`, `bans`, `csv`) | filters, listed in `api/portal.js`; needs the portal's sign-in cookie | the data behind the portal |
+| `PUT` | `/api/portal` | `{ "player", "action" }`: `ban`, `lift` or `trust`; needs the sign-in cookie | `200 { "ok": true }` |
 | `GET` | `/api/health` | | `{ "ok": true, "database": true, "scores": 42 }` |
 
 **Run tokens** (`lib/run-token.js`): the token holds the run's ID, start time, daily seed and pact level, signed with a key only the server has. Because of it:
@@ -39,6 +40,31 @@ The game never connects to the database directly. A database password inside a g
 **Rate limit:** 20 tries per 10 minutes per client. Clients are identified by a keyed hash of the IP address Vercel saw (a whole /64 for IPv6), and the raw IP is never stored.
 
 The tables are created automatically on the first request (see `sql/schema.sql`).
+
+## The ban bot
+
+A player who tampers with the game is banned automatically, the moment the evidence arrives (`lib/ban-bot.js`, rules in `lib/ban-rules.js`). Their scores leave the leaderboard and new ones are refused. The game itself still runs.
+
+Signs from the last 90 days add up, and 100 points is a ban:
+
+| Sign | Points | Noticed by |
+|---|---|---|
+| Numbers changed in memory, game sped up, save file edited | 100 | the game |
+| More seconds played than went by, numbers no run can reach (twice the limits), a posted score the run didn't have | 100 | the server |
+| Game clock ran too fast (could be a faulty clock, once) | 60 | the game |
+| Tampered with, no details (versions up to 0.3.1; counted once a day) | 50 | the game |
+| Numbers a little over the limits | 25 | the server |
+
+**So honest players aren't banned:**
+- Runs a little over the limits never ban anyone by themselves. After four, the player shows up in the portal for you to decide.
+- One incident counts once, however many runs it spoils. A damaged save is not an edited one, and testing shortcuts are no sign at all.
+- After 10 bans in 24 hours the bot stops banning and asks you instead: a bug in a new version could look like tampering everywhere at once.
+- Runs from the Unity editor only ever ask for a review.
+- Bans go by the game's random player ID, never by name or address.
+
+**In the portal,** the **Bans** tab lists everyone with a sign, and why. Open one to ban them, lift a ban (their scores come back, and only new signs count) or trust them for good. Any run has a button for this too. A banned player sees a ban code on the Game Over screen: search the portal for it to find them.
+
+**What it can't do:** wiping both the settings and the save makes a new player, and a rebuilt game can leave its own warnings out. The server's own checks still apply to both.
 
 ## The data portal
 
@@ -114,4 +140,4 @@ LeaderboardClient.Instance.FetchTop(10, 0, (ok, entries, error) => { /* fill the
 
 `GameOverView` uses it to submit scores and show the top 10.
 
-> **About cheating:** a game client can't keep secrets, so the server never trusts one. A fake score needs a real token, as much real time as the run claims, and numbers a real run could reach, and it still counts only once. What's left is someone who patiently fakes a believable run, or a bot that plays. You can delete bad entries in the Neon SQL Editor: `DELETE FROM scores WHERE id = …;`
+> **About cheating:** a game client can't keep secrets, so the server never trusts one. A fake score needs a real token, as much real time as the run claims, and numbers a real run could reach, and it still counts only once. What's left is someone who patiently fakes a believable run, or a bot that plays. The ban bot takes care of those it can prove. For the rest, ban the player in the portal, or delete the entry in the Neon SQL Editor: `DELETE FROM scores WHERE id = …;`

@@ -3,11 +3,13 @@
 // -----------------------------------------------------------------------------
 //  POST   { "password" }                  -> signs in (cookie)
 //  DELETE                                 -> signs out
-//  GET    ?view=summary|runs|players|csv  -> data, only when signed in
+//  PUT    { "player", "action" }          -> bans a player, lifts a ban, or trusts them (ban, lift, trust)
+//  GET    ?view=summary|runs|players|bans|csv -> data, only when signed in
 //         filters: since, until (ms), platform, version, status, mode, zone, sunk, player, clean, q
 //         lists:   sort, dir, page
 //  No CORS headers: only the portal page itself may read this.
 // =============================================================================
+import { cases, ownerDecides } from '../lib/ban-bot.js';
 import { sql, ensureSchema, clientHash, countAttempt } from '../lib/db.js';
 import { readJson } from '../lib/http.js';
 import { CSV_ROWS, PAGE, playersQuery, runsQuery, summaryQuery, toCsv } from '../lib/portal-query.js';
@@ -39,12 +41,19 @@ export default async function handler(req, res) {
       res.setHeader('Set-Cookie', clearedCookie(secure));
       return res.status(200).json({ ok: true });
     }
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET, POST, DELETE');
+    if (req.method !== 'GET' && req.method !== 'PUT') {
+      res.setHeader('Allow', 'GET, POST, PUT, DELETE');
       return res.status(405).json({ error: 'Method not allowed.' });
     }
 
     if (!hasSession(req.headers.cookie, password)) return res.status(401).json({ error: 'Sign in first.' });
+    if (req.method === 'PUT') {
+      const body = readJson(req, res);
+      if (!body) return;
+      await ensureSchema();
+      if (!await ownerDecides(body.player, body.action)) return res.status(400).json({ error: 'Unknown player or decision.' });
+      return res.status(200).json({ ok: true });
+    }
     await ensureSchema();
     return await answer(req.query ?? {}, res);
   } catch (err) {
@@ -64,6 +73,10 @@ async function answer(query, res) {
     const rows = await ask(query.view === 'runs' ? runsQuery(query) : playersQuery(query));
     const total = rows[0]?.total ?? 0;
     return res.status(200).json({ total, pageSize: PAGE, rows: rows.map(({ total: _, ...row }) => row) });
+  }
+  if (query.view === 'bans') {
+    const page = Math.min(100_000, Math.max(1, Math.floor(Number(query.page)) || 1));
+    return res.status(200).json({ pageSize: PAGE, ...await cases(String(query.player ?? ''), PAGE, (page - 1) * PAGE) });
   }
   if (query.view === 'csv') {
     const rows = await ask(runsQuery(query, CSV_ROWS));

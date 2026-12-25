@@ -5,6 +5,7 @@
 const ZONES = ['Lantern Bay', 'Glow Reef', 'Sunset Channel', 'Orca Strait', 'Storm Reach', 'Aurora Deep', 'Kraken Hollow'];
 const ENDINGS = { sunk: 'Sunk', left: 'Left early', sailing: 'Sailing now', lost: 'No ending received' };
 const FLAGS = { practice: 'Testing shortcuts used', changed: 'Game was tampered with', implausible: 'Numbers break the rules' };
+const DECIDED = { review: 'Needs your decision', banned: 'Banned', watching: 'Watched', trusted: 'Trusted', cleared: 'Ban lifted' };
 const RANGES = [['Today', 1], ['7 days', 7], ['30 days', 30], ['90 days', 90], ['All', 0]];
 const DAY = 86_400_000;
 
@@ -13,7 +14,7 @@ const state = {
   range: 30, day: null,                                    // day: { since, until, label } picked in the chart
   platform: '', version: '', mode: '', status: '', q: '', clean: false,
   zone: '', sunk: '', player: '', playerName: '',
-  view: 'runs', page: 1, sort: { runs: ['started_at', 'desc'], players: ['last_seen', 'desc'] },
+  view: 'runs', page: 1, sort: { runs: ['started_at', 'desc'], players: ['last_seen', 'desc'], bans: ['', ''] },
 };
 
 // ---------------------------------------------------------------- small helpers
@@ -58,9 +59,9 @@ function voyage(run) {
 
 class SignedOut extends Error {}
 
-async function api(params) {
+async function api(params, options) {
   let response;
-  try { response = await fetch('/api/portal?' + new URLSearchParams(params)); }
+  try { response = await fetch('/api/portal?' + new URLSearchParams(params), options); }
   catch { throw new Error('No connection to the server.'); }
   const body = await response.json().catch(() => ({}));
   if (response.status === 401) throw new SignedOut();
@@ -84,6 +85,7 @@ function query() {
 }
 
 function listQuery() {
+  if (state.view === 'bans') return { view: 'bans', page: state.page };   // (the filters are about runs)
   const [sort, dir] = state.sort[state.view];
   return { ...query(), view: state.view, sort, dir, page: state.page };
 }
@@ -293,11 +295,24 @@ const COLUMNS = {
     ['Furthest zone', 'best_zone', (p) => zoneName(p.best_zone)],
     ['Devices', null, (p) => (p.devices ? `${p.platforms}: ${p.devices}` : p.platforms)],
   ],
+  bans: [
+    ['Player', null, (c) => playerLabel(c)],
+    ['Decision', null, (c) => el('span', { className: c.status === 'review' ? 'warn' : '', textContent: DECIDED[c.status] ?? c.status })],
+    ['By', null, (c) => ({ bot: 'Ban bot', owner: 'You' })[c.decided_by] ?? '–'],
+    ['Since', null, (c) => (c.decided_at ? when(c.decided_at) : '–')],
+    ['Signs', null, (c) => signs(c)],
+    ['Runs', null, (c) => number(c.runs), true],
+    ['Ban code', null, (c) => c.player.slice(0, 8)],
+  ],
 };
 
 function ending(run) {
   if (run.status === 'sunk' && run.sunk_by) return `Sunk by ${run.sunk_by}`;
   return ENDINGS[run.status] ?? run.status;
+}
+
+function signs(found) {
+  return [...new Set(found.evidence.map((e) => e.text))].join(', ') || '–';
 }
 
 function notes(run) {
@@ -308,13 +323,13 @@ function notes(run) {
 
 function drawList({ total, rows, pageSize }) {
   const columns = COLUMNS[state.view], [by, dir] = state.sort[state.view];
-  for (const view of ['runs', 'players']) $('tab-' + view).setAttribute('aria-pressed', String(view === state.view));
+  for (const view of ['runs', 'players', 'bans']) $('tab-' + view).setAttribute('aria-pressed', String(view === state.view));
 
   $('head').replaceChildren(el('tr', {}, ...columns.map(([title, key, , numeric]) => el('th', {
     className: numeric ? 'num' : '', scope: 'col', 'aria-sort': key === by ? (dir === 'asc' ? 'ascending' : 'descending') : null,
   }, key ? el('button', { textContent: title, on: { click: () => sortBy(key) } }) : el('span', { textContent: title })))));
 
-  const open = (row) => (state.view === 'runs' ? showRun(row) : showPlayer(row));
+  const open = (row) => ({ runs: showRun, players: showPlayer, bans: showCase })[state.view](row);
   $('rows').replaceChildren(...rows.map((row) => el('tr', { on: { click: () => open(row) } }, ...columns.map(([, , cell, numeric], i) => {
     const value = cell(row);
     if (i === 0) return el('td', {}, el('button', { className: row.name ? '' : 'quiet', textContent: value }));
@@ -323,14 +338,15 @@ function drawList({ total, rows, pageSize }) {
 
   const from = (state.page - 1) * pageSize;
   $('count').textContent = rows.length ? (total > pageSize ? `${number(from + 1)}–${number(from + rows.length)} of ${number(total)}` : plural(total, state.view === 'runs' ? 'run' : 'player')) : '';
-  const byTime = by === 'started_at' || by === 'last_seen';
-  $('prev').textContent = byTime && dir === 'desc' ? 'Newer' : 'Previous';
-  $('next').textContent = byTime && dir === 'desc' ? 'Older' : 'Next';
+  if (state.view === 'bans') $('count').textContent += rows.length ? '. The filters above don\'t apply here.' : '';
+  const byTime = by === 'started_at' || by === 'last_seen' || state.view === 'bans';
+  $('prev').textContent = byTime && dir !== 'asc' ? 'Newer' : 'Previous';
+  $('next').textContent = byTime && dir !== 'asc' ? 'Older' : 'Next';
   $('prev').disabled = state.page === 1;
   $('next').disabled = from + rows.length >= total;
   $('empty').hidden = rows.length > 0;
   const filtered = Object.keys(query()).some((k) => k !== 'tz');
-  $('empty').textContent = filtered ? 'No runs match these filters.' : 'No runs yet. They appear here as soon as someone sets sail in a version of the game that reports them.';
+  $('empty').textContent = state.view === 'bans' ? 'Nobody has tampered with the game so far.' : filtered ? 'No runs match these filters.' : 'No runs yet. They appear here as soon as someone sets sail in a version of the game that reports them.';
 }
 
 function sortBy(key) {
@@ -374,9 +390,58 @@ function showRun(run) {
       ['Start time', run.verified ? "Server's clock" : "Player's own clock"],
       ['Run ID', run.id, true], ['Player ID', run.player, true],
     ),
-    el('button', { textContent: `All runs by ${playerLabel(run)}`, on: { click: () => { $('details').close(); showPlayer(run); } } }),
+    el('div', { className: 'actions' },
+      el('button', { textContent: `All runs by ${playerLabel(run)}`, on: { click: () => { $('details').close(); showPlayer(run); } } }),
+      // (scores from before runs were reported don't say who played)
+      run.player.startsWith('name:') ? null : el('button', { textContent: 'Ban or trust this player', on: { click: () => findCase(run) } })),
   );
   $('details').showModal();
+}
+
+// ---------------------------------------------------------------- one player's signs, and the owner's decision
+
+async function findCase(player) {
+  try {
+    const { rows: [found] } = await api({ view: 'bans', player: player.player });
+    showCase(found ?? { player: player.player, name: player.name, status: '', reason: '', evidence: [] });
+  } catch (error) { caseFailed(error); }
+}
+
+function showCase(found) {
+  const label = playerLabel(found);
+  const decide = (action, text, className = '') => el('button', { textContent: text, className, on: { click: async (event) => {
+    event.target.disabled = true;
+    try {
+      await api({}, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ player: found.player, action }) });
+      $('details').close();
+      state.view = 'bans';
+      state.page = 1;
+      load({ listOnly: true });
+    } catch (error) { event.target.disabled = false; caseFailed(error); }
+  } } });
+
+  $('details-title').textContent = `${label}${found.status ? ': ' + DECIDED[found.status].toLowerCase() : ''}`;
+  $('details-body').replaceChildren(
+    el('p', { className: 'quiet', textContent: 'A ban takes all of this player\'s scores off the leaderboard and refuses new ones. Lifting it brings them back. A trusted player is never banned by the bot.' }),
+    found.evidence.length
+      ? el('ul', { className: 'signs' }, ...found.evidence.map((e) => el('li', {}, el('b', { textContent: e.text }),
+        el('span', { className: 'quiet', textContent: [e.detail, when(e.created_at), e.platform, e.version].filter(Boolean).join(', ') }))))
+      : el('p', { className: 'none', textContent: 'No signs of tampering.' }),
+    found.status === 'review' && found.reason ? el('p', { className: 'warn', textContent: found.reason }) : '',
+    el('p', { id: 'case-error', className: 'error', role: 'alert' }),
+    el('div', { className: 'actions' },
+      found.status === 'banned' ? decide('lift', 'Lift the ban', 'primary') : decide('ban', `Ban ${label}`, 'primary'),
+      found.status === 'review' ? decide('lift', 'Not a cheater') : null,
+      found.status === 'trusted' ? decide('lift', 'Stop trusting') : decide('trust', 'Always trust'),
+      el('button', { textContent: 'See their runs', on: { click: () => { $('details').close(); showPlayer(found); } } })),
+  );
+  if (!$('details').open) $('details').showModal();
+}
+
+function caseFailed(error) {
+  if (error instanceof SignedOut) { $('details').close(); return showGate(''); }
+  if (!$('case-error')) $('details').close();
+  ($('case-error') ?? $('error')).textContent = error.message;
 }
 
 // ---------------------------------------------------------------- wiring
@@ -406,7 +471,7 @@ for (const key of ['platform', 'version', 'mode', 'status']) $(key).addEventList
 $('clean').addEventListener('change', (e) => set({ clean: e.target.checked }));
 let typing;
 $('q').addEventListener('input', (e) => { clearTimeout(typing); typing = setTimeout(() => set({ q: e.target.value.trim() }), 300); });
-for (const view of ['runs', 'players']) $('tab-' + view).addEventListener('click', () => { state.view = view; state.page = 1; load({ listOnly: true }); });
+for (const view of ['runs', 'players', 'bans']) $('tab-' + view).addEventListener('click', () => { state.view = view; state.page = 1; load({ listOnly: true }); });
 $('prev').addEventListener('click', () => turnPage(-1));
 $('next').addEventListener('click', () => turnPage(1));
 $('close').addEventListener('click', () => $('details').close());

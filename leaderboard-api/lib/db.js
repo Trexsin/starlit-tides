@@ -85,6 +85,29 @@ export function ensureSchema() {
       await sql`CREATE INDEX IF NOT EXISTS runs_started_idx ON runs (started_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS runs_player_idx ON runs (player_id, started_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS runs_run_idx ON runs (run_id)`;
+      // Signs of tampering and what came of them (lib/ban-bot.js).
+      await sql`ALTER TABLE scores ADD COLUMN IF NOT EXISTS player_id CHAR(32)`;
+      await sql`CREATE INDEX IF NOT EXISTS scores_player_idx ON scores (player_id)`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS evidence (
+          player_id   CHAR(32)     NOT NULL,
+          kind        VARCHAR(12)  NOT NULL,
+          source      VARCHAR(40)  NOT NULL,
+          detail      VARCHAR(160) NOT NULL DEFAULT '',
+          platform    VARCHAR(16)  NOT NULL DEFAULT '',
+          version     VARCHAR(16)  NOT NULL DEFAULT '',
+          created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+          PRIMARY KEY (player_id, kind, source)
+        )`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS bans (
+          player_id   CHAR(32)     PRIMARY KEY,
+          status      VARCHAR(8)   NOT NULL,
+          reason      VARCHAR(200) NOT NULL DEFAULT '',
+          decided_by  VARCHAR(5)   NOT NULL,
+          decided_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+          counts_from TIMESTAMPTZ
+        )`;
     })().catch((err) => {
       schemaReady = null; // retry on the next request
       throw err;
