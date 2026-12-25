@@ -28,6 +28,7 @@
 //    (ChordPitch), read from the piece that is playing, so a boss in D minor gets D minor effects.
 //  - Rewards (the combo family, a perfect chain) share one voice and land on the music's next sixteenth:
 //    one jingle answers a catch, never three at once. Each orb lets the one before it fade.
+//  - While it rains the rain leads: it is the loudest steady sound and the music steps back behind it.
 //  - A crowded moment is shared out (Crowding): what joins a pile of sounds comes in a little softer.
 //  - Orbs and sea sounds are panned by where they are; one-shots get a few cents of drift and several
 //    takes, so nothing repeats like a sample.
@@ -170,6 +171,7 @@ namespace StarlitTides
         AudioSource rewardSource;
         int rewardRank;
         double rewardAt = -9.0;
+        float rainDip = 1f;                                   // the music steps back while it rains
         float fxDuck = 1f, duckDepth = 1f, duckUntil;          // music/ambience dip under big moments
         float hitMuffle;                                       // the music muffled for a moment after a hit
         float nextBusCheck;
@@ -559,6 +561,11 @@ namespace StarlitTides
             hitMuffle = Mathf.MoveTowards(hitMuffle, 0f, dt * 1.6f);
             float musicCut = Mathf.Min(cutoff, Mathf.Lerp(22000f, 1600f, hitMuffle * hitMuffle * (3f - 2f * hitMuffle)));
 
+            // Rain is the focus while it falls: the zone's music drops about 7.5 dB behind it. A boss piece
+            // drops 4.5, so the fight keeps its drive with the rain still in front.
+            float dipTarget = SettingsOpen ? 1f : Mathf.Lerp(1f, bossOn ? 0.6f : 0.42f, Storm());
+            rainDip = Mathf.MoveTowards(rainDip, dipTarget, dt * 0.4f);
+
             for (int i = 0; i < 2; i++)
             {
                 Deck d = decks[i];
@@ -568,7 +575,7 @@ namespace StarlitTides
                 if (isLive) d.drivel = Mathf.MoveTowards(d.drivel, driveTarget, dt * (bossOn ? 0.4f : 0.22f));
                 if (!isLive && d.level <= 0f) { d.bed.Stop(); d.drive.Stop(); d.active = false; continue; }
                 // Squared: two pieces in different keys pass each other low instead of both at half volume.
-                float v = musicVolume * d.level * d.level * duck * fxDuck;
+                float v = musicVolume * d.level * d.level * duck * fxDuck * rainDip;
                 d.bed.volume = v * 0.77f;   // bed averages about -28 dB at the default slider
                 d.drive.volume = v * d.drivel;
                 d.lpBed.cutoffFrequency = d.lpDrive.cutoffFrequency = musicCut;
@@ -643,7 +650,8 @@ namespace StarlitTides
             float turn = boat != null ? Mathf.Clamp01((Mathf.Abs(boat.Velocity.x) - 4f) / 12f) : 0f;
             // Loops are rendered at Loudness.LoopRef (-20 dB average); these gains place them in the mix:
             // hull -37 dB at rest to -33 at full speed, open sea -32 (the bed everything rests on), wind -41
-            // calm to -34 in a storm, rain -32 at its heaviest, the zone's own layer -35.
+            // calm to -34 in a storm, the zone's own layer -35. Rain is -25 at its heaviest: while it falls it is
+            // the loudest steady sound, over the sea and the music (see rainDip).
             float boatTarget = over ? 0f : ambienceVolume * (playing ? 0.22f + 0.12f * speed01 + 0.05f * turn : 0.12f);
             boatSource.volume = Mathf.MoveTowards(boatSource.volume, boatTarget, dt * 0.6f);
             boatSource.pitch = 0.95f + 0.1f * speed01;
@@ -652,9 +660,9 @@ namespace StarlitTides
             // The ambience dips half as far as the music under big moments, and sits back a little in menus.
             float ambDuck = Mathf.Lerp(1f, fxDuck, 0.5f) * (state == GameState.Paused || state == GameState.LevelUp ? 0.7f : 1f);
             float waveScale = OceanController.Instance != null ? OceanController.Instance.waveScale : 1f;
-            wavesSource.volume = ambienceVolume * ambDuck * 0.6f * Mathf.Clamp01(0.5f + waveScale * 0.2f + storm * 0.2f);
+            wavesSource.volume = ambienceVolume * ambDuck * 0.6f * Mathf.Clamp01(0.5f + waveScale * 0.2f + storm * 0.2f) * (1f - 0.25f * storm);
             windSource.volume = ambienceVolume * ambDuck * (0.15f + storm * 0.2f);
-            rainSource.volume = ambienceVolume * ambDuck * storm * storm * 0.42f;
+            rainSource.volume = ambienceVolume * ambDuck * storm * 0.94f;   // the drops fall at storm squared; loudness goes with its root
 
             // The zone's own layer crossfades as the zones change.
             string key = "zone" + zone;
