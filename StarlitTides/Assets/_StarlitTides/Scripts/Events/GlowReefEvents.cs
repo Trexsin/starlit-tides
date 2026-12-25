@@ -6,7 +6,7 @@
 //                  orbs (worth extra points). The boat's own light also reveals
 //                  any hidden orb within a few metres.
 //   JellySwarm     three bands of moon jellies drift across the lane on the
-//                  current, each with one gap to slip through.
+//                  current, each with one gap to slip through (an orb marks it).
 
 using System.Collections;
 using System.Collections.Generic;
@@ -148,8 +148,9 @@ namespace StarlitTides
                     swarm.Add(j);
                 }
                 // An orb in the gap: the way through pays.
-                // (orbs don't ride the current: put it where the gap will be when it arrives)
-                d.SpawnOrb(new Vector3(gapX, 0f, SeaEventDirector.SpawnZ + 3f), 1.5f);
+                // (it waits where the gap will be when it arrives, and moves if the boat's speed changes that)
+                Orb orb = d.SpawnOrb(new Vector3(gapX, 0f, SeaEventDirector.SpawnZ + 3f), 1.5f);
+                if (orb != null) d.StartCoroutine(KeepInGap(orb, gap, gapX, drift));
                 yield return SeaEventDirector.Wait(7f);
             }
             float end = Time.time + 14f;
@@ -161,6 +162,30 @@ namespace StarlitTides
                 yield return null;
             }
             d.PaySurvived(0.14f, 1000f, "Untouched by the swarm");
+        }
+
+        // The jellies ride the current and the orb doesn't, so how far the gap slides before it arrives depends on
+        // the boat's speed: speeding up or slowing down after a band is out would leave its orb among the jellies.
+        // This keeps the orb where the gap will be when it reaches the boat. It moves by steps, so a nudge clear of
+        // a rock (OrbPlacement) or a magnet's pull still counts, and gently, so a dash's short surge doesn't jerk it.
+        static IEnumerator KeepInGap(Orb orb, float gap, float at, float drift)
+        {
+            const float Slide = 3f;   // m/s
+            float spawned = orb.SpawnTime;
+            while (true)
+            {
+                yield return null;
+                if (orb == null || !orb.isActiveAndEnabled || orb.SpawnTime != spawned) yield break;   // caught or gone (and perhaps out again as another orb)
+                gap += drift * Time.deltaTime;
+                Vector3 p = orb.transform.position;
+                float ahead = p.z - SeaEventDirector.BoatZ;
+                if (ahead < 1f) yield break;
+                float want = Mathf.Clamp(gap + drift * ahead / SeaEventDirector.Tide, -SeaEventDirector.OrbLane, SeaEventDirector.OrbLane);
+                float next = Mathf.MoveTowards(at, want, Slide * Time.deltaTime);
+                p.x += next - at;
+                at = next;
+                orb.transform.position = p;
+            }
         }
 
         public override void Cleanup(SeaEventDirector d)
