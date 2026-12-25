@@ -1,27 +1,17 @@
 // AbilitySystem: runs the boat's abilities.
 //
-// Abilities are cards (Cards.cs) with up to 5 ranks. The active ones are the big
-// moments, where when you use them matters: they wait for their key (StarlitInput,
-// RunCards.KeyOf). The passive ones work by themselves: they are always on, guard
-// you when you're hit, or fire when there is something worth hitting. All work with light:
-// they stun creatures (Obstacle.Stun), which stops an attack mid-strike and
-// leaves orbs (light and XP) behind. A stun costs a hunter one attempt; one
-// with attempts left recovers, stays wary of light for a few seconds and comes
-// back, so abilities buy breathing room and dodging still ends a hunt (only
-// Whale Song sends hunters away for good).
-// Cooldowns are long on purpose: they are a safety net, not a shield.
+// Abilities are cards (Cards.cs) with up to 5 ranks. The active ones are the big moments, where when you
+// use them matters: they wait for their key (StarlitInput, RunCards.KeyOf). The passive ones work by
+// themselves: they are always on, or act when there is something to do. Each has a job no other one has;
+// Abilities.cs lists them. Recharges are long on purpose: they are a safety net, not a shield.
 //
-//   Active
-//   Lantern Flare  a burst of light from the boat stuns everything close by
-//   Moonbeam       a column of moonlight sweeps across the sea ahead of you
-//   Siren Song, Lotus Bloom, Whale Song (Abilities.New.cs)
-//   Passive
-//   Wisp Orbit     little wisps of light circle the boat and stun what they touch
-//   Starcall       a falling star strikes the nearest hunting creature
-//   Glow Trail     dashing leaves glowing plankton that stuns whatever follows
-//   Bubble Shield  a bubble around the boat that blocks one hit, then regrows
-//   Breakwater     a rock that hits the boat bursts into orbs instead
-//   Firefly Lure, Paper Cranes (Abilities.New.cs)
+//   Active    Lantern Flare, Breakwater, Siren Song, Whale Leap
+//   Passive   Firefly Lure, Moonbeam, Starcall, Lotus Bloom, Wisp Orbit, Glow Trail, Paper Double,
+//             Bubble Shield
+//
+// Only Wisp Orbit (and Second Wind) stuns (Obstacle.Stun): it stops an attack mid-strike, costs the hunter
+// one attempt and leaves orbs behind. Lantern Flare pushes (Obstacle.Shove), Siren Song charms
+// (Obstacle.Charm) and Paper Double draws an attack off (AttackDirector.Decoy).
 //
 // The light itself is drawn with StarlitTides/AbilityGlow (Resources), on
 // spheres and an open cylinder generated here; the flashes, shockwaves,
@@ -40,8 +30,8 @@ namespace StarlitTides
         public static AbilitySystem Instance { get; private set; }
         /// <summary>An ability went off (its card id).</summary>
         public static event System.Action<string> OnAbilityFired;
-        /// <summary>Orbs this close drift to the boat while a lotus is open (0 = none is).</summary>
-        public static float OrbPull;
+        /// <summary>How fast the lantern burns (Glow Trail: below 1 at full speed). DifficultyManager reads it.</summary>
+        public static float DrainMul = 1f;
         /// <summary>A held ability finished recharging (its card id).</summary>
         public static event System.Action<string> OnAbilityReady;
         /// <summary>An active ability's key was pressed before it had recharged (its card id).</summary>
@@ -66,25 +56,27 @@ namespace StarlitTides
             sphere = MakeSphere(20, 14);
             column = MakeColumn(28);
             AbilityFx.Ensure();
-            Add(new LanternFlare(this));
-            Add(new WispOrbit(this));
-            Add(new Moonbeam(this));
-            Add(new Starcall(this));
-            Add(new GlowTrail(this));
-            Add(new WhaleSong(this));    // before the other blockers: a hit the whale takes costs neither of them
-            Add(new Breakwater(this));   // before the bubble: a rock it can burst doesn't cost a charge
-            Add(new BubbleShield(this));
-            Add(new FireflyLure(this));
-            Add(new PaperCranes(this));
+            // (blocking order: a rock Breakwater smashes or a hit an ally takes doesn't cost the bubble)
+            Add(new Breakwater(this));
             Add(new SirenSong(this));
+            Add(new BubbleShield(this));
+            Add(new LanternFlare(this));
+            Add(new WhaleLeap(this));
+            Add(new WispOrbit(this));
+            Add(new GlowTrail(this));
+            Add(new PaperDouble(this));
+            Add(new Moonbeam(this));
             Add(new LotusBloom(this));
+            Add(new FireflyLure(this));
+            Add(new Starcall(this));
         }
 
         void Add(Ability a) { abilities.Add(a); byId[a.Id] = a; }
 
         void OnDestroy()
         {
-            if (Instance == this) { Instance = null; OrbPull = 0f; claims.Clear(); }
+            if (Instance == this) { Instance = null; DrainMul = 1f; }
+            if (hurtMeter != null) hurtMeter.OnDamaged -= HandleHurt;
             if (BoatController.BlockHit == TryBlock) BoatController.BlockHit = null;
             foreach (Material m in materials) if (m != null) Destroy(m);
             if (sphere != null) Destroy(sphere);
@@ -130,6 +122,13 @@ namespace StarlitTides
             bool live = game != null && (game.State == GameState.Playing || game.State == GameState.LevelUp || game.State == GameState.Paused);
             bool playing = game != null && game.State == GameState.Playing;
             BoatController boat = BoatController.Instance;
+            LightMeter meter = game != null ? game.lightMeter : null;
+            if (meter != hurtMeter)
+            {
+                if (hurtMeter != null) hurtMeter.OnDamaged -= HandleHurt;
+                hurtMeter = meter;
+                if (meter != null) meter.OnDamaged += HandleHurt;
+            }
             if (playing && boat != null) ReadKeys();
             foreach (Ability a in abilities)
             {
@@ -140,7 +139,7 @@ namespace StarlitTides
                 float seen;
                 if (!lastSeenFire.TryGetValue(a, out seen)) seen = a.LastFired;
                 if (a.LastFired > seen && OnAbilityFired != null) OnAbilityFired(a.Id);
-                if (a.LastFired > seen && RunModifiers.EchoChance > 0f && Random.value < RunModifiers.EchoChance)
+                if (a.LastFired > seen && a.Echoes && RunModifiers.EchoChance > 0f && Random.value < RunModifiers.EchoChance)
                 {
                     a.Echo();
                     Vector3 p = boat.transform.position;
@@ -166,6 +165,28 @@ namespace StarlitTides
                 if (a.Rank <= 0 || !input.AbilityPressed(RunCards.KeyOf(Cards.Find(a.Id)))) continue;
                 if (!a.Press() && OnAbilityDenied != null) OnAbilityDenied(a.Id);
             }
+        }
+
+        LightMeter hurtMeter;
+        void HandleHurt(float amount)
+        {
+            BoatController boat = BoatController.Instance;
+            GameManager game = GameManager.Instance;
+            if (boat == null || game == null || !game.IsPlaying) return;
+            foreach (Ability a in abilities) if (a.Rank > 0) a.OnHurt(amount, boat);
+        }
+
+        /// <summary>Starcall: every other ability held gets 'share' of its recharge back.</summary>
+        public void FeedOthers(Ability giver, float share)
+        {
+            foreach (Ability a in abilities) if (a != giver && a.Rank > 0) a.Refund(share);
+        }
+
+        /// <summary>True while another ability is recharging, so a blue star has something to feed.</summary>
+        public bool AnyRecharging(Ability giver)
+        {
+            foreach (Ability a in abilities) if (a != giver && a.Rank > 0 && !(a is GlowTrail) && a.Ready01 < 0.9f) return true;
+            return false;
         }
 
         void ResetSecondWind() { secondWindUsed = false; }
@@ -246,7 +267,7 @@ namespace StarlitTides
         public float SinceFired(string id) { Ability a; return byId.TryGetValue(id, out a) ? Time.time - a.LastFired : 99f; }
 
         public float SinceDenied(string id) { Ability a; return byId.TryGetValue(id, out a) ? Time.time - a.LastDenied : 99f; }
-        /// <summary>Casting this active ability now would catch a hunter.</summary>
+        /// <summary>This is a good moment to cast this active ability.</summary>
         public bool WouldCatch(string id)
         {
             Ability a;
@@ -260,7 +281,7 @@ namespace StarlitTides
         /// 'already' (optional) skips creatures this effect has hit before. Returns how many were stunned.</summary>
         public static int StunAround(Vector3 centre, float radius, float seconds, HashSet<Obstacle> already = null)
         {
-            // Reuse one list (Glow Trail calls this for every plankton spot, every frame);
+            // Reuse one list (Wisp Orbit calls this for every wisp, every frame);
             // a stun that sets off another StunAround gets a list of its own.
             bool owned = !stunListBusy;
             List<Obstacle> hits = owned ? stunList : new List<Obstacle>();
@@ -311,31 +332,6 @@ namespace StarlitTides
             }
             return count;
         }
-
-        /// <summary>Hostile creatures within 'range' of the boat (and not far behind it) that nothing else is
-        /// already flying at, the ones attacking first, then the nearest.</summary>
-        public static List<Obstacle> Targets(Vector3 boat, float range, List<Obstacle> into)
-        {
-            into.Clear();
-            foreach (DriftingObject thing in DriftingObject.Active)
-            {
-                Obstacle o = thing as Obstacle;
-                if (o == null || !o.Stunnable || !o.IsHostile || IsClaimed(o)) continue;
-                Vector3 d = o.transform.position - boat; d.y = 0f;
-                if (d.z >= -6f && d.magnitude <= range) into.Add(o);
-            }
-            into.Sort((x, y) =>
-            {
-                if (x.IsThreatening != y.IsThreatening) return x.IsThreatening ? -1 : 1;
-                return (x.transform.position - boat).sqrMagnitude.CompareTo((y.transform.position - boat).sqrMagnitude);
-            });
-            return into;
-        }
-
-        // A star or a crane on its way to a creature claims it, so the next one picks another.
-        static readonly Dictionary<Obstacle, float> claims = new Dictionary<Obstacle, float>();
-        public static void Claim(Obstacle o, float seconds) { claims[o] = Time.time + seconds; }
-        static bool IsClaimed(Obstacle o) { float until; return claims.TryGetValue(o, out until) && Time.time < until; }
 
         public Material Glow(Color color, float core, float rim, float edge, float beam = 0f, float shimmer = 0.3f)
         {

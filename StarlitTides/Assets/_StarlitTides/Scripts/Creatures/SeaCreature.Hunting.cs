@@ -55,7 +55,9 @@
 // not follow you) and lunge up through it as you arrive (BeginBubbleNet).
 //
 // A burst of light stuns a creature (Stun): it stops, dims, drifts away,
-// leaves orbs and swims off.
+// leaves orbs and swims off. A blast that only pushes (Shove) breaks off the
+// attack and throws it back, but it keeps its attempt and comes again. A charmed
+// one (Charm) gives up the hunt and swims beside the boat for a while.
 
 using UnityEngine;
 
@@ -64,11 +66,12 @@ namespace StarlitTides
     public partial class SeaCreature
     {
         public enum HuntStyle { None, BowRider, PodPass, Surfacer, Breacher, Carousel }
-        enum HuntStep { Enter, Position, Windup, Strike, Regroup, Stunned, Flee }
+        enum HuntStep { Enter, Position, Windup, Strike, Regroup, Stunned, Flee, Shoved, Charmed }
 
         static readonly Color WarnGlow = new Color(4.6f, 1.5f, 0.4f, 1f);
         static readonly Color StunGlow = new Color(0.12f, 0.2f, 0.45f, 1f);
         static readonly Color DazedGlow = new Color(0.9f, 1.5f, 2.2f, 1f);
+        static readonly Color CharmGlow = new Color(2.2f, 1.3f, 3.2f, 1f);
         static readonly int GlowColorId = Shader.PropertyToID("_GlowColor");
         static readonly int RimColorId = Shader.PropertyToID("_RimColor");
 
@@ -133,13 +136,17 @@ namespace StarlitTides
         float nextRoll, rollStart = -100f;
         // humpbacks
         bool netWarn;
+        // pushed back, or charmed
+        const float ShoveTime = 0.8f, ShoveEase = 3f;
+        Vector3 shoveVelocity;
+        float charmLeft, charmSide = 1f, passAhead = 0.5f;
 
         public bool IsHunting { get { return hunt != HuntStyle.None; } }
         public override bool IsCreature { get { return true; } }
         /// <summary>A boss (the Old Bull) shrugs off every stun.</summary>
         [System.NonSerialized] public bool stunImmune;
         // Not while already stunned or leaving, nor while wary from the last stun.
-        public override bool Stunnable { get { return !stunImmune && step != HuntStep.Flee && !IsStunned && Time.time >= stunWaryUntil; } }
+        public override bool Stunnable { get { return !stunImmune && step != HuntStep.Flee && step != HuntStep.Charmed && !IsStunned && Time.time >= stunWaryUntil; } }
         /// <summary>Hunting and stunned by light right now.</summary>
         public bool IsStunned { get { return hunt != HuntStyle.None && step == HuntStep.Stunned; } }
         public override bool IsThreatening
@@ -149,7 +156,7 @@ namespace StarlitTides
 
         public override bool IsHostile
         {
-            get { return hunt != HuntStyle.None ? attemptsLeft > 0 && step != HuntStep.Flee && step != HuntStep.Stunned : IsThreatening; }
+            get { return hunt != HuntStyle.None ? attemptsLeft > 0 && step != HuntStep.Flee && step != HuntStep.Stunned && step != HuntStep.Charmed : IsThreatening; }
         }
 
         // ------------------------------------------------------------------ set-up
@@ -269,7 +276,7 @@ namespace StarlitTides
         float LeadX(float seconds)
         {
             AttackDirector director = AttackDirector.Instance;
-            Vector3 p = director != null ? director.Aim(seconds, aimMode) : BoatPosition();
+            Vector3 p = director != null ? director.Aim(seconds, aimMode, this) : BoatPosition();
             return Mathf.Clamp(p.x, -PlayArea.HalfWidth + 1f, PlayArea.HalfWidth - 1f);
         }
 
@@ -329,6 +336,39 @@ namespace StarlitTides
                 else TickLimp(dt, ref height);
                 stunLeft -= dt;
                 if (stunLeft <= 0f) RecoverFromStun();
+            }
+            else if (step == HuntStep.Shoved)
+            {
+                // Thrown back by a blast of light: it tumbles off, then gathers itself and comes again.
+                huntPos += shoveVelocity * dt;
+                shoveVelocity *= Mathf.Exp(-ShoveEase * dt);
+                targetDepth = RestDepth(); depthRate = 3f;
+                float tumble = 1f - Mathf.Clamp01(stepTime / ShoveTime);
+                roll = waitSide * 70f * tumble * Mathf.Sin(stepTime * 9f);
+                if (limpHeight > 0f)
+                {
+                    limpFall += 16f * dt;
+                    limpHeight = Mathf.Max(0f, limpHeight - limpFall * dt);
+                    if (limpHeight <= 0f) Splash(huntPos, 0.8f);
+                    height = limpHeight;
+                }
+                if (stepTime >= ShoveTime && limpHeight <= 0f)
+                {
+                    if (attemptsLeft <= 0) StartFlee();
+                    else { regroupTime = 1.6f * Haste; SetStep(hunt == HuntStyle.BowRider ? HuntStep.Position : HuntStep.Regroup); }
+                }
+            }
+            else if (step == HuntStep.Charmed)
+            {
+                // Under the song: it keeps pace beside the boat, close to the surface, and harms nothing.
+                charmLeft -= dt;
+                Vector3 b = BoatPosition(), spot = EscortSpot(b, charmSide);
+                huntPos = Vector3.MoveTowards(huntPos, Vector3.Lerp(huntPos, spot, 1f - Mathf.Exp(-3f * dt)), (tide + 18f) * dt);
+                bool leaper = hunt == HuntStyle.PodPass || hunt == HuntStyle.BowRider;
+                targetDepth = leaper ? -0.05f : -bodyLength * 0.06f; depthRate = 2.5f;
+                if (leaper) height = Mathf.Max(0f, Mathf.Sin(huntTime * 2.4f + Seed)) * 0.7f;
+                face = Vector3.forward;
+                if (charmLeft <= 0f || BoatController.Instance == null) StartFlee();
             }
             else if (step == HuntStep.Flee && drowned)
             {
@@ -531,7 +571,7 @@ namespace StarlitTides
                         {
                             // Where a charge at full speed from here actually meets the boat.
                             AttackDirector director = AttackDirector.Instance;
-                            aim = director != null ? director.Intercept(huntPos, RamSpeed(), windupTime - stepTime, aimMode) : b;
+                            aim = director != null ? director.Intercept(huntPos, RamSpeed(), windupTime - stepTime, aimMode, this) : b;
                             if (t >= 0.8f || SignUp(windupTime - stepTime + StrikeLead(), RamEscapeAlong(aim - huntPos))) aimLocked = true;
                         }
                         targetDepth = -bodyLength * 0.05f; depthRate = 1.5f;
@@ -787,10 +827,14 @@ namespace StarlitTides
         {
             float dir = huntPos.x >= b.x ? -1f : 1f;
             passSpeed = 8f + 1.5f * Pressure;
+            // Fooled by a paper double: the line crosses well ahead, where the double has sailed to.
+            AttackDirector.Decoy decoy = AttackDirector.DecoyFor(this);
+            passAhead = decoy != null ? 9f : 0.5f;
+            if (decoy != null) decoy.ahead = passAhead;
             strikeDir = new Vector3(dir, 0f, 0f);
             // Swim against the tide just enough to cross the boat's path as the sea brings the line to it.
             float secondsToBoat = Mathf.Abs(huntPos.x - b.x) / passSpeed;
-            float close = huntPos.z - (b.z + 0.5f);
+            float close = huntPos.z - (b.z + passAhead);
             float approach = close / Mathf.Max(0.5f, secondsToBoat);
             passHold = Mathf.Clamp01(1f - approach / Mathf.Max(1f, tide));
             nextLeap = Time.time + podSlot * 0.22f;
@@ -808,7 +852,7 @@ namespace StarlitTides
             {
                 case HuntStep.Enter:
                 case HuntStep.Position:
-                    if (playing && !AttackDirector.IsLulled(this)) StartPass(b, tide);
+                    if (playing) StartPass(b, tide);
                     break;
                 case HuntStep.Strike:
                 {
@@ -818,7 +862,7 @@ namespace StarlitTides
                     if (ahead > 6f)
                     {
                         float secondsToBoat = ahead / passSpeed;
-                        float close = huntPos.z - (b.z + 0.5f);
+                        float close = huntPos.z - (b.z + passAhead);
                         float wantHold = Mathf.Clamp01(1f - close / Mathf.Max(0.5f, secondsToBoat) / Mathf.Max(1f, tide));
                         passHold = Mathf.MoveTowards(passHold, wantHold, dt * 0.8f);
                     }
@@ -865,7 +909,7 @@ namespace StarlitTides
                     float side = huntPos.x >= 0f ? 1f : -1f;
                     Vector3 spot = new Vector3(side * (PlayArea.ObstacleHalfWidth + 8f + podSlot * 1.8f), 0f, b.z + 26f + podSlot * 4f);
                     huntPos = Vector3.MoveTowards(huntPos, spot, (tide + 10f) * dt);
-                    if (stepTime >= regroupTime && (huntPos - spot).sqrMagnitude < 4f && playing && !AttackDirector.IsLulled(this)) StartPass(b, tide);
+                    if (stepTime >= regroupTime && (huntPos - spot).sqrMagnitude < 4f && playing) StartPass(b, tide);
                     break;
                 }
             }
@@ -1114,6 +1158,62 @@ namespace StarlitTides
             hasToken = false;
         }
 
+        /// <summary>Thrown back about 'metres' by a blast of light: the attack is broken off, the attempt is kept.</summary>
+        public override void Shove(Vector3 from, float metres)
+        {
+            if (!isActiveAndEnabled || stunImmune) return;
+            if (hunt == HuntStyle.None && !IsThreatening) { Vector3 d = transform.position - from; d.y = 0f; Slide(d, metres); return; }
+            if (hunt != HuntStyle.None && (step == HuntStep.Flee || step == HuntStep.Stunned || step == HuntStep.Charmed)) return;
+            OceanController sea = OceanController.Instance;
+            float level = transform.position.y - (sea != null ? sea.GetWaterHeight(transform.position) : 0f) * followWaves - floatOffset;
+            if (hunt == HuntStyle.None)
+            {
+                // A lunging humpback has one lunge: thrown off it, it leaves.
+                BeginHunting(HuntStyle.Breacher, transform.position.x >= 0f ? 1f : -1f, 0, 1);
+                attemptsLeft = 0;
+                netWarn = false;
+            }
+            depth = targetDepth = Mathf.Min(level, 0f);
+            limpHeight = Mathf.Max(level, 0f);
+            limpFall = -1.5f;
+            breathClock = -1f;
+            BreakOff();
+            Vector3 away = huntPos - from; away.y = 0f;
+            if (away.sqrMagnitude < 0.01f) away = new Vector3(waitSide, 0f, 0f);
+            shoveVelocity = away.normalized * metres * ShoveEase;
+            SetStep(HuntStep.Shoved);
+            Splash(huntPos, 0.8f);
+        }
+
+        // Stops whatever attack it was making, with nothing learned from it.
+        void BreakOff()
+        {
+            ReleaseToken();
+            if (telegraph != null) telegraph.Stop();
+            if (AttackDirector.Instance != null) AttackDirector.Instance.ReportAttackEnd(this, true);
+            warmth = 0f;
+            if (hitCollider != null) hitCollider.enabled = false;
+        }
+
+        public override bool Charmable { get { return hunt != HuntStyle.None && !stunImmune && IsHostile && step != HuntStep.Shoved; } }
+        public override bool IsCharmed { get { return hunt != HuntStyle.None && step == HuntStep.Charmed; } }
+
+        public override void Charm(float seconds, float side)
+        {
+            if (!Charmable) return;
+            BreakOff();
+            charmLeft = seconds;
+            charmSide = side;
+            waitSide = side;      // (and leaves on that side)
+            attemptsLeft = 0;
+            breathClock = -1f;
+            depth = targetDepth = Mathf.Min(depth, 0f);
+            SetStep(HuntStep.Charmed);
+            Splash(huntPos, 0.5f);
+        }
+
+        public override void EndCharm() { if (IsCharmed) StartFlee(); }
+
         public override void SendAway(Vector3 from)
         {
             attemptsLeft = 0;
@@ -1253,6 +1353,7 @@ namespace StarlitTides
             Color glow = Color.Lerp(baseGlowColor, WarnGlow, warmth);
             Color rim = Color.Lerp(baseRimColor, WarnGlow * 0.8f, warmth);
             if (stunned) { glow = Color.Lerp(glow, stunGlow, dim); rim = Color.Lerp(rim, stunGlow, dim); }
+            if (step == HuntStep.Charmed) { glow = Color.Lerp(glow, CharmGlow, 0.65f); rim = Color.Lerp(rim, CharmGlow, 0.65f); }
             materialInstance.SetColor(GlowColorId, glow);
             if (materialInstance.HasProperty(RimColorId)) materialInstance.SetColor(RimColorId, rim);
         }

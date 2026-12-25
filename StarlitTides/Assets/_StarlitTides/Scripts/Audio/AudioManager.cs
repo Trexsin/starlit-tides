@@ -1520,11 +1520,11 @@ namespace StarlitTides
                 case "glow_trail": Play("glow_trail", 1f, ChordPitch()); break;
                 case "bubble_shield": Play("bubble_shield", 1f, ChordPitch()); break;
                 case "firefly_lure": Play("firefly", 1f, ChordPitch()); break;
-                case "paper_cranes": Play("cranes", 1f, ChordPitch()); break;
+                case "paper_double": Play("cranes", 1f, ChordPitch()); break;
                 case "siren_song": Play("siren", 1f, ChordPitch()); break;
                 case "lotus_bloom": Play("lotus", 1f, ChordPitch()); break;
                 case "breakwater": Play("breakwater", 1f, ChordPitch()); break;
-                case "whale_song": Play("whale_song", 1f); Play("undertow", 0.5f); break;
+                case "whale_leap": Play("whale_song", 1f); Play("undertow", 0.5f); break;
             }
         }
 

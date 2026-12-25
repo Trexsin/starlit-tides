@@ -137,7 +137,16 @@ namespace StarlitTides
         public float Throttle { get; private set; }
         /// <summary>1 right after a forward dash, fading to 0: a short burst of extra speed.</summary>
         public float Surge { get; private set; }
-        public bool IsInvulnerable { get { return Time.time < invulnerableUntil || BossCinematic.Safe; } }
+        public bool IsInvulnerable { get { return Time.time < invulnerableUntil || IsAirborne || BossCinematic.Safe; } }
+
+        // ---- carried over the sea (Whale Leap) ----
+        float airborneUntil, lift;
+        /// <summary>Metres above the water the boat is being carried (0 = afloat).</summary>
+        public float Lift { get; set; }
+        /// <summary>Up in the air: nothing on the water can touch it, and it can't pick up orbs.</summary>
+        public bool IsAirborne { get { return Time.time < airborneUntil; } }
+        /// <summary>Off the water for 'seconds' (whatever carries it sets Lift).</summary>
+        public void TakeOff(float seconds) { airborneUntil = Time.time + seconds; Release(); }
 
         // ---- held by a tentacle (Kraken Hollow) ----
         /// <summary>Raised when a dash tears the boat out of a tentacle's grip.</summary>
@@ -153,6 +162,7 @@ namespace StarlitTides
         /// <summary>Grabbed: held for 'seconds', dragged toward 'anchor' at up to 'pull' m/s.</summary>
         public void Grab(Vector3 anchor, float seconds, float pull)
         {
+            if (IsAirborne) return;
             heldUntil = Mathf.Max(heldUntil, Time.time + seconds);
             heldAnchor = anchor;
             heldPull = pull;
@@ -282,6 +292,7 @@ namespace StarlitTides
         /// <summary>Shoves the boat (the orcas' wave-wash). The push fades out by itself.</summary>
         public void Push(Vector3 push)
         {
+            if (IsAirborne) return;
             push.y = 0f;
             externalVelocity += push;
         }
@@ -380,6 +391,7 @@ namespace StarlitTides
             // boat about, so they never take a step longer than MaxStep.
             float dt = Mathf.Min(Time.deltaTime, MaxStep);
             Vector3 position = transform.position;
+            position.y -= lift;   // the springs work on where it would float; the lift goes back on at the end
             Vector3 waterNormal = Vector3.up;
             float halfLength = shapeHalfLength, halfBeam = shapeHalfBeam;
 
@@ -473,6 +485,8 @@ namespace StarlitTides
                 HeaveVelocity = floatReady ? heaveVel : 0f;
                 floatReady = true;
             }
+            lift = Lift;
+            position.y += lift;
             transform.position = position;
 
             if (visual != null)
@@ -499,6 +513,7 @@ namespace StarlitTides
         {
             if (sinking) return;
             if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
+            if (IsAirborne) return;
 
             Orb orb = other.GetComponentInParent<Orb>();
             if (orb != null)
@@ -570,7 +585,7 @@ namespace StarlitTides
             {
                 t += Time.unscaledDeltaTime / duration;
                 float eased = t * t;   // starts slow, speeds up
-                transform.position = startPosition + Vector3.down * (1.2f * eased) + Vector3.back * (3f * t);
+                transform.position = startPosition + Vector3.down * ((1.2f + lift) * eased) + Vector3.back * (3f * t);
                 if (visual != null) visual.rotation = Quaternion.Slerp(startRotation, endRotation, eased);
                 yield return null;
             }

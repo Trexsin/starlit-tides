@@ -85,7 +85,6 @@ namespace StarlitTides
                     Vector3 future = director.Aim(when, director.PickAim());
                     Vector3 baseThen = basePos + Vector3.back * Tide * when;
                     if (Flat(future - baseThen).magnitude > range - 0.3f) break;
-                    if (AttackDirector.IsLulled(this)) break;
                     mode = director.PickAim();
                     aim = Clamp(Flat(future), baseThen);
                     step = Step.Aim; t = 0f; locked = false;

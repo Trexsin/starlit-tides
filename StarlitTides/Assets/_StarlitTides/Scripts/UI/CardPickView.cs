@@ -21,7 +21,7 @@
 // Swapping: when a new card's slots are full, OpenReplace asks which held card
 // to drop for it. Each held card wears a red DROP badge and says what you lose
 // (its rank, and its evolution); the subheading spells out the trade for the
-// card under the cursor ("Drop Wisp Orbit (rank 3) for Paper Cranes"). The
+// card under the cursor ("Drop Wisp Orbit (rank 3) for Paper Double"). The
 // incoming card stands on the left under "TAKING", apart from the held cards
 // under "DROP ONE" (it can't be clicked; it stays lit through the pick). Escape,
 // Backspace, the gamepad's B or the Back button return to the offer.
