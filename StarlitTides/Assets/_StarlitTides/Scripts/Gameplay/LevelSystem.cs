@@ -18,8 +18,10 @@
 // over the sea, a chime climbs a little higher with each level, then the run
 // freezes (GameState.LevelUp) and CardPickView offers three cards. Taking a
 // new card when its group's slots are full asks which held card it replaces
-// (RunCards.NeedsReplace). Several level-ups in a row are picked one after
-// another before the run continues, which eases back in from slow motion.
+// (RunCards.NeedsReplace); an offer with such a card can also be turned down,
+// for nothing in return, so nobody is forced to give up a card. Several level-ups
+// in a row are picked one after another before the run continues, which eases
+// back in from slow motion.
 // At level 8 a fourth ability slot opens.
 //
 // Each new zone after the first also gives back a little light.
@@ -181,7 +183,7 @@ namespace StarlitTides
 
         void ShowOffer()
         {
-            CardPickView.Instance.Open(offer, PickingLevel, Choose);
+            CardPickView.Instance.Open(offer, PickingLevel, Choose, Picked);
         }
 
         void Choose(Card card)
@@ -197,6 +199,7 @@ namespace StarlitTides
             Picked();
         }
 
+        // A card was taken, or the offer was turned down.
         void Picked()
         {
             Pending = Mathf.Max(0, Pending - 1);
