@@ -10,6 +10,8 @@
 // - Who played: a random number made up on the first launch. Never the device's own
 //   serial number, and nothing about the person except the name they typed for the
 //   leaderboard. The device's model and system version go along.
+// - The run's story goes along too (class Story): what happened when, how the light went, and how
+//   smoothly the game ran. The portal draws it and works out what to fix from it.
 // - Tampering that RunGuard noticed goes along too. If the server's ban bot bans the player,
 //   its answer says so (BanNotice).
 //
@@ -33,6 +35,9 @@ namespace StarlitTides
         const float TokenWait = 4f;          // the first report waits this long, so the run's token can go with it
         const float RetryDelay = 60f;
         const float SaveEvery = 15f;         // a crash loses no more of the run than this
+        const int StoriesKept = 20;          // older runs still waiting offline keep their numbers but not their story
+        const int MaxLight = 60, MaxNotes = 150, MaxHitNotes = 110;   // keeps a report under the server's 16 KB
+        const int TopFps = 240;
         const string Sailing = "sailing", Sunk = "sunk", Left = "left";
 
         // One run. The names match the JSON the API reads (leaderboard-api/lib/run-log.js).
@@ -43,6 +48,23 @@ namespace StarlitTides
             public long started;             // the player's own clock, Unix seconds
             public int daily, pact, score, orbs, distance, duration, zone, level, bestCombo, nearMisses, bosses, pearls;
             public bool unsent;              // something changed since the server last heard of it
+            public string leftBy;            // a run that was left: "menu", "quit", "away" (closed in the background), "crash"
+            public bool away;                // the game is in the background right now
+            public Story story;
+        }
+
+        // How the run went, for the portal's charts (checked by leaderboard-api/lib/run-story.js).
+        [Serializable]
+        class Story
+        {
+            public List<string> log = new List<string>();        // "second|kind|what|number", see Note()
+            public List<int> light = new List<int>();            // the light in percent, every lightEvery seconds from 0
+            public int lightEvery = 5;
+            public List<string> abilities = new List<string>();  // "Starcall 12": how often each went off
+            public int dashes, blocked;
+            public int fps, fpsLow;                              // average, and what 95% of the seconds were better than
+            public int quality, heat;                            // 0 low, 1 medium, 2 high; 0 cool to 3 critical, the worst of the run
+            public string input, screen, language, gpu;
         }
 
         [Serializable] class Waiting { public List<Run> runs = new List<Run>(); }
@@ -59,6 +81,13 @@ namespace StarlitTides
         string address;
         float nextSend, nextSnapshot, nextSave;
         bool sending;
+
+        // the story under way
+        readonly Dictionary<string, int> cardsNoted = new Dictionary<string, int>();   // ranks already in the log
+        readonly Dictionary<string, int> fired = new Dictionary<string, int>();
+        readonly int[] secondsAtFps = new int[TopFps + 1];
+        int frames, framesThisSecond, hitNotes;
+        float frameTime, thisSecond;
 
         static string FilePath
         {
@@ -84,6 +113,15 @@ namespace StarlitTides
             GameManager.OnGameOver += HandleGameOver;
             VoyageDirector.OnZoneStarted += HandleZoneStarted;
             BossDirector.OnBossCalmed += HandleBossCalmed;
+            BossDirector.OnBossStarted += HandleBossStarted;
+            SeaEventDirector.OnEventStarted += HandleEventStarted;
+            SeaEventDirector.OnEventEnded += HandleEventEnded;
+            ActivityDirector.OnActivityStarted += HandleActivityStarted;
+            ActivityDirector.OnActivityEnded += HandleActivityEnded;
+            RunCards.OnChanged += HandleCards;
+            AbilitySystem.OnAbilityFired += HandleAbility;
+            BoatController.OnDash += HandleDash;
+            BoatController.OnHitBlocked += HandleBlocked;
         }
 
         void OnDestroy()
@@ -93,6 +131,15 @@ namespace StarlitTides
             GameManager.OnGameOver -= HandleGameOver;
             VoyageDirector.OnZoneStarted -= HandleZoneStarted;
             BossDirector.OnBossCalmed -= HandleBossCalmed;
+            BossDirector.OnBossStarted -= HandleBossStarted;
+            SeaEventDirector.OnEventStarted -= HandleEventStarted;
+            SeaEventDirector.OnEventEnded -= HandleEventEnded;
+            ActivityDirector.OnActivityStarted -= HandleActivityStarted;
+            ActivityDirector.OnActivityEnded -= HandleActivityEnded;
+            RunCards.OnChanged -= HandleCards;
+            AbilitySystem.OnAbilityFired -= HandleAbility;
+            BoatController.OnDash -= HandleDash;
+            BoatController.OnHitBlocked -= HandleBlocked;
             if (instance == this) instance = null;
         }
 
@@ -117,8 +164,16 @@ namespace StarlitTides
                 pact = TidePact.RunLevel,
                 boat = BoatSkins.Equipped.name,
                 unsent = true,
+                story = new Story
+                {
+                    screen = Screen.width + "x" + Screen.height,
+                    language = Application.systemLanguage.ToString(),
+                    gpu = SystemInfo.graphicsDeviceName,
+                },
             };
+            BeginStory();
             waiting.runs.Add(current);
+            for (int i = waiting.runs.Count - 1 - StoriesKept; i >= 0 && waiting.runs[i].story != null; i--) waiting.runs[i].story = null;
             if (waiting.runs.Count > MaxWaiting) waiting.runs.RemoveRange(0, waiting.runs.Count - MaxWaiting);
             Save();
             nextSnapshot = Time.unscaledTime + 1f;
@@ -128,11 +183,18 @@ namespace StarlitTides
 
         void HandleZoneStarted(VoyageDirector.Zone zone, int voyage)
         {
-            if (current == null || current.duration == 0) return;   // (the first zone starts with the run)
+            if (current == null) return;
+            Note("zone", zone.name, VoyageDirector.Instance != null ? VoyageDirector.Instance.Stage + 1 : 1);
+            if (current.duration == 0) return;   // (the first zone starts with the run)
             Report();
         }
 
-        void HandleBossCalmed(Boss boss) { if (current != null) current.bosses++; }
+        void HandleBossCalmed(Boss boss)
+        {
+            if (current == null) return;
+            current.bosses++;
+            Note("calmed", boss.Title);
+        }
 
         // The light just ran out: what took the last of it is known now, the final pearls only at OnGameOver.
         void HandleState(GameState state)
@@ -151,15 +213,139 @@ namespace StarlitTides
             End(Sunk);
         }
 
+        // ------------------------------------------------------------------ its story
+
+        void BeginStory()
+        {
+            cardsNoted.Clear();
+            fired.Clear();
+            Array.Clear(secondsAtFps, 0, secondsAtFps.Length);
+            frames = framesThisSecond = hitNotes = 0;
+            frameTime = thisSecond = 0f;
+            LightMeter light = GameManager.Instance != null ? GameManager.Instance.lightMeter : null;
+            if (light == null) return;
+            light.OnDamaged -= HandleDamage;   // (the same one, if the scene wasn't reloaded)
+            light.OnDamaged += HandleDamage;
+        }
+
+        /// <summary>One line of the log. Kinds: zone, hit (light lost, percent), card (its new rank), drop, event, event_end,
+        /// task, task_won, task_lost, boss, calmed.</summary>
+        void Note(string kind, string what, int number = 0)
+        {
+            if (current == null || GameManager.Instance == null || current.story.log.Count >= MaxNotes) return;
+            current.story.log.Add(Mathf.FloorToInt(GameManager.Instance.RunTime) + "|" + kind + "|" + what + "|" + number);
+        }
+
+        void HandleDamage(float amount)
+        {
+            if (hitNotes >= MaxHitNotes) return;
+            hitNotes++;
+            Note("hit", LastBlow(), Mathf.RoundToInt(amount * 100f));
+        }
+
+        // What ends because the run does isn't noted: the portal sees that it was still going on.
+        static bool Playing { get { return GameManager.Instance != null && GameManager.Instance.IsPlaying; } }
+
+        void HandleBossStarted(Boss boss) { Note("boss", boss.Title); }
+        void HandleEventStarted(SeaEvent e) { Note("event", e.Title); }
+        void HandleEventEnded(SeaEvent e) { if (Playing) Note("event_end", e.Title); }
+        void HandleActivityStarted(Activity a) { Note("task", a.Title); }
+        void HandleActivityEnded(Activity a, bool won) { if (Playing) Note(won ? "task_won" : "task_lost", a.Title); }
+        void HandleDash() { if (current != null) current.story.dashes++; }
+        void HandleBlocked(Obstacle obstacle) { if (current != null) current.story.blocked++; }
+
+        void HandleAbility(string id)
+        {
+            int times;
+            fired.TryGetValue(id, out times);
+            fired[id] = times + 1;
+        }
+
+        void HandleCards()
+        {
+            if (current == null) return;
+            var held = new HashSet<string>();
+            foreach (KeyValuePair<Card, int> card in RunCards.Held)
+            {
+                int before;
+                cardsNoted.TryGetValue(card.Key.name, out before);
+                held.Add(card.Key.name);
+                if (card.Value == before) continue;
+                cardsNoted[card.Key.name] = card.Value;
+                Note("card", card.Key.name, card.Value);
+            }
+            foreach (string name in new List<string>(cardsNoted.Keys))
+                if (!held.Contains(name)) { cardsNoted.Remove(name); Note("drop", name); }
+        }
+
+        // Counts frames while the boat is sailing: menus and pauses say nothing about how the game runs.
+        void CountFrame()
+        {
+            float real = FramePacer.Instance != null ? FramePacer.RealDeltaTime : Time.unscaledDeltaTime;
+            if (!Playing || real > 1f) { framesThisSecond = 0; thisSecond = 0f; return; }   // (over a second: the game was away)
+            frames++; framesThisSecond++;
+            frameTime += real; thisSecond += real;
+            if (thisSecond < 1f) return;
+            secondsAtFps[Mathf.Clamp(Mathf.RoundToInt(framesThisSecond / thisSecond), 0, TopFps)]++;
+            framesThisSecond = 0; thisSecond = 0f;
+        }
+
+        // Once a second. A long run is kept in ever wider steps, so it never takes more room.
+        void NoteLight()
+        {
+            LightMeter light = GameManager.Instance.lightMeter;
+            Story story = current.story;
+            if (light == null) return;
+            while (story.light.Count * story.lightEvery <= GameManager.Instance.RunTime)
+            {
+                story.light.Add(Mathf.RoundToInt(light.Value * 100f));
+                if (story.light.Count < MaxLight) continue;
+                for (int i = 0; i < MaxLight / 2; i++) story.light[i] = story.light[i * 2];
+                story.light.RemoveRange(MaxLight / 2, story.light.Count - MaxLight / 2);
+                story.lightEvery *= 2;
+            }
+        }
+
+        void SnapshotStory()
+        {
+            Story story = current.story;
+            story.fps = frameTime > 0f ? Mathf.RoundToInt(frames / frameTime) : 0;
+            int seconds = 0, slow = 0;
+            foreach (int n in secondsAtFps) seconds += n;
+            for (int fps = 0; fps <= TopFps && seconds > 0; fps++)
+            {
+                slow += secondsAtFps[fps];
+                if (slow * 20 < seconds) continue;
+                story.fpsLow = fps;
+                break;
+            }
+            story.quality = SettingsManager.Instance != null ? SettingsManager.Instance.QualityLevel : 0;
+            story.heat = Mathf.Max(story.heat, (int)PhoneHeat.Now);
+            story.input = StarlitInput.UsingGamepad ? "Gamepad" : Application.isMobilePlatform ? "Touch" : "Keyboard";
+            story.abilities.Clear();
+            foreach (KeyValuePair<string, int> ability in fired)
+            {
+                Card card = Cards.Find(ability.Key);
+                story.abilities.Add((card != null ? card.name : ability.Key) + " " + ability.Value);
+            }
+        }
+
+        // ------------------------------------------------------------------ every frame
+
         void Update()
         {
             float now = Time.unscaledTime;
+            if (current != null) CountFrame();
             if (current != null && now >= nextSnapshot)
             {
                 nextSnapshot = now + 1f;
                 // Back to the menu, or a retry from the pause screen: the run's scene was reloaded.
                 if (GameManager.Instance == null || GameManager.Instance.State == GameState.Menu) End(current.outcome == Sunk ? Sunk : Left);
-                else if (GameManager.Instance.State != GameState.GameOver) Snapshot();
+                else if (GameManager.Instance.State != GameState.GameOver)
+                {
+                    Snapshot();
+                    if (Playing) NoteLight();
+                }
             }
             if (current != null && now >= nextSave)
             {
@@ -170,12 +356,18 @@ namespace StarlitTides
         }
 
         // Phones close games in the background without a word, so the file is brought up to date first.
-        void OnApplicationPause(bool paused) { if (paused) Report(); }
+        void OnApplicationPause(bool paused)
+        {
+            if (current == null) return;
+            current.away = paused;
+            if (paused) Report(); else Save();
+        }
+
         void OnApplicationQuit()
         {
             if (current == null) return;
             Snapshot();
-            if (current.outcome == Sailing) current.outcome = Left;
+            if (current.outcome == Sailing) { current.outcome = Left; current.leftBy = "quit"; }
             current.unsent = true;
             Save();   // sent on the next launch
         }
@@ -192,6 +384,7 @@ namespace StarlitTides
         {
             if (current == null) return;
             current.outcome = outcome;
+            if (outcome == Left) current.leftBy = "menu";
             current.unsent = true;
             current = null;
             Save();
@@ -227,6 +420,7 @@ namespace StarlitTides
                 cards.Append(held.Key.name).Append(' ').Append(held.Value);
             }
             current.cards = cards.ToString();
+            SnapshotStory();
         }
 
         // "Orca", or "The dark" when the light simply burned down.
@@ -361,7 +555,7 @@ namespace StarlitTides
             // Whatever was under way when the game closed is over.
             foreach (Run run in waiting.runs)
             {
-                if (run.outcome == Sailing) run.outcome = Left;
+                if (run.outcome == Sailing) { run.outcome = Left; run.leftBy = run.away ? "away" : "crash"; }
                 run.unsent = true;
             }
         }
