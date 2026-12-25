@@ -11,8 +11,8 @@ export function openCors(res, methods) {
 }
 
 /** The JSON object in the request body, or null after answering with an error. */
-export function readJson(req, res) {
-  if (Number(req.headers['content-length'] || 0) > MAX_BODY_BYTES) {
+export function readJson(req, res, maxBytes = MAX_BODY_BYTES) {
+  if (Number(req.headers['content-length'] || 0) > maxBytes) {
     res.status(413).json({ error: 'Request is too large.' });
     return null;
   }

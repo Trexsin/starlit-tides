@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS runs (
   cards       VARCHAR(600) NOT NULL DEFAULT '',   -- "Glow Trail 3, Swift Sail 1"
   verified    BOOLEAN      NOT NULL DEFAULT false, -- it had a run token
   flag        VARCHAR(12)  NOT NULL DEFAULT '',   -- practice, changed, implausible
+  story       JSONB,                              -- what happened when, light, frame rate (lib/run-story.js)
   started_at  TIMESTAMPTZ  NOT NULL,
   updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
 );

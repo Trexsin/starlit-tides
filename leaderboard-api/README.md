@@ -21,7 +21,7 @@ The game never connects to the database directly. A database password inside a g
 | `GET` | `/api/scores?limit=10&daily=20261204` | `limit` 1–50; `daily` (optional) a daily voyage's UTC date, otherwise the main board | `{ "scores": [ { "rank", "name", "score", "orbs", "distance", "zone", "pact", "created_at" } ] }` |
 | `POST` | `/api/scores` | `{ "name", "score", "orbs", "distance", "duration", "version", "zone", "run" }` (`zone` reached, `run` the token from `/api/runs`) | `201 { "id", "rank", "score" }` (rank on that board) |
 | `POST` | `/api/log` | a whole run so far: see `lib/run-log.js` | `200 { "ok": true }`, plus `"banned": true, "message"` for a banned player |
-| `GET` | `/api/portal?view=summary` (or `runs`, `players`, `bans`, `csv`) | filters, listed in `api/portal.js`; needs the portal's sign-in cookie | the data behind the portal |
+| `GET` | `/api/portal?view=summary` (or `runs`, `run&id=…`, `players`, `bans`, `csv`) | filters, listed in `api/portal.js`; needs the portal's sign-in cookie | the data behind the portal |
 | `PUT` | `/api/portal` | `{ "player", "action" }`: `ban`, `lift` or `trust`; needs the sign-in cookie | `200 { "ok": true }` |
 | `GET` | `/api/health` | | `{ "ok": true, "database": true, "scores": 42 }` |
 
@@ -35,7 +35,7 @@ The game never connects to the database directly. A database password inside a g
 - Names are 1–16 letters, numbers, spaces, `_` `.` or `-`.
 - Runs faster than the game's top speed are rejected, and so are more orbs, or a further zone, than the run's time and distance allow.
 - Scores above what the run's distance and orbs could earn (raised 25% per pact level) are rejected.
-- Bodies over 4 KB, and bodies that aren't JSON, are rejected.
+- Bodies over 4 KB (16 KB for `/api/log`, which carries the run's story), and bodies that aren't JSON, are rejected.
 
 **Rate limit:** 20 tries per 10 minutes per client. Clients are identified by a keyed hash of the IP address Vercel saw (a whole /64 for IPv6), and the raw IP is never stored.
 
@@ -68,13 +68,29 @@ Signs from the last 90 days add up, and 100 points is a ban:
 
 ## The data portal
 
-`https://<your-project>.vercel.app/portal` shows every run from every device: runs per day, where runs end, what sank them, devices, a list of runs and players to filter, sort and search, and a CSV download. Click a bar to filter by it, or a run to see all of it.
+`https://<your-project>.vercel.app/portal` shows every run from every device.
+
+| Tab | What you see |
+|---|---|
+| **Sea** | All seven zones side by side. The golden trail is the boats still sailing, and every sunk boat is a light on the seabed where it went down. Below it: what stands out, and runs over time |
+| **Dangers** | What sinks and hurts boats, in which zone, and how long boats last |
+| **Players** | Who keeps playing, whether they get better, when they play, their boats and languages |
+| **Cards** | The card table (right: boats last longer with it, higher: picked more), guardians, activities, sea events, abilities |
+| **Devices** | An even wave runs smoothly, stairs stutter, a crack means crashes |
+| **Runs** | Every run as its way through the zones. Open one to replay its light, hits, cards and events |
+| **Bans** | See [the ban bot](#the-ban-bot) |
+
+It is pictures first. Hover (or tap) for the numbers, use the small table button on a panel for all of them, and click a picture to look at only those runs. The funnel holds the other filters. Test and flagged runs are hidden until you untick the box there. The pictures come from the game's screenshots and card art: `python3 dev/art/bake.py` makes them again.
+
+**What stands out** (the picture cards; click one for the details; `lib/insights.js`) is a set of rules and statistics, not an AI model. It compares zones, cards, devices, versions and time ranges, and speaks up only when a difference is too large to be chance. Below 20 runs it says it is too early.
+
+**A run's story** (`lib/run-story.js`): game versions after 0.4.0 also send what happened in a run and when, its light over time, frame rates and how it was left. Card strength, damage, frame rates and crashes come from these. Older versions only send how a run ended. Deploy the API before releasing a game version that sends more.
 
 **To open it:** in the Vercel project → **Settings** → **Environment Variables**, add `PORTAL_PASSWORD` (12 characters or more, a long random one is best) and redeploy. Until then the portal stays locked. Changing it signs everyone out.
 
 **Where the data comes from:** the game's `RunReporter` sends a run when it starts, at every new zone and when it ends. Runs played offline wait on the device and are sent later. Only game versions with `RunReporter` do this. Scores posted by older versions are listed too, without a device.
 
-**What is stored about a player:** a random ID the game makes up on its first launch, the leaderboard name if they typed one, the device's model and system version, and the run itself. No IP address and no serial number. App stores ask you to declare this ("gameplay data" and "device model", linked to a random ID).
+**What is stored about a player:** a random ID the game makes up on its first launch, the leaderboard name if they typed one, the device's model, system version, graphics chip, screen size and language, how they steer, how smoothly the game ran and whether the device got hot, and the run itself, step by step. No IP address and no serial number. App stores ask you to declare this (gameplay data, performance data, crashes and device details, linked to a random ID).
 
 **Flags:** nothing is thrown away for looking odd. A run is marked when a testing shortcut was used, when the game noticed it was tampered with, or when its numbers break the leaderboard's rules. Runs that began offline are marked too, since their start time is the player's own clock. As with scores, a patient faker can still send a believable run.
 

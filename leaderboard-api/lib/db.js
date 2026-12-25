@@ -85,6 +85,8 @@ export function ensureSchema() {
       await sql`CREATE INDEX IF NOT EXISTS runs_started_idx ON runs (started_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS runs_player_idx ON runs (player_id, started_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS runs_run_idx ON runs (run_id)`;
+      // What happened in it, second by second (lib/run-story.js; null: older game versions).
+      await sql`ALTER TABLE runs ADD COLUMN IF NOT EXISTS story JSONB`;
       // Signs of tampering and what came of them (lib/ban-bot.js).
       await sql`ALTER TABLE scores ADD COLUMN IF NOT EXISTS player_id CHAR(32)`;
       await sql`CREATE INDEX IF NOT EXISTS scores_player_idx ON scores (player_id)`;

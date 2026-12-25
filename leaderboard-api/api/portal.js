@@ -4,16 +4,20 @@
 //  POST   { "password" }                  -> signs in (cookie)
 //  DELETE                                 -> signs out
 //  PUT    { "player", "action" }          -> bans a player, lifts a ban, or trusts them (ban, lift, trust)
-//  GET    ?view=summary|runs|players|bans|csv -> data, only when signed in
-//         filters: since, until (ms), platform, version, status, mode, zone, sunk, player, clean, q
+//  GET    ?view=summary|runs|run|players|bans|csv -> data, only when signed in
+//         summary: everything the charts show, and what stands out (lib/insights.js); by=hour for hourly bars
+//         run:     one run (id) with its story
+//         filters: since, until (ms), platform, device, version, status, left, mode, zone, sunk, card, first, player, clean, q
 //         lists:   sort, dir, page
 //  No CORS headers: only the portal page itself may read this.
 // =============================================================================
 import { cases, ownerDecides } from '../lib/ban-bot.js';
 import { sql, ensureSchema, clientHash, countAttempt } from '../lib/db.js';
 import { readJson } from '../lib/http.js';
-import { CSV_ROWS, PAGE, playersQuery, runsQuery, summaryQuery, toCsv } from '../lib/portal-query.js';
+import { insights } from '../lib/insights.js';
+import { CSV_ROWS, PAGE, playersQuery, runQuery, runsQuery, toCsv } from '../lib/portal-query.js';
 import { MIN_PASSWORD, clearedCookie, hasSession, passwordMatches, portalPassword, sessionCookie } from '../lib/portal-session.js';
+import { summaryQuery } from '../lib/summary-query.js';
 
 const SIGN_IN_TRIES = 10;
 const SIGN_IN_WINDOW_MINUTES = 10;
@@ -67,7 +71,11 @@ async function answer(query, res) {
 
   if (query.view === 'summary') {
     const [summary] = await ask(summaryQuery(query));
-    return res.status(200).json(summary);
+    return res.status(200).json({ ...summary, insights: insights(summary, query) });
+  }
+  if (query.view === 'run') {
+    const [run] = await ask(runQuery(query));
+    return run ? res.status(200).json(run) : res.status(404).json({ error: 'This run is gone.' });
   }
   if (query.view === 'runs' || query.view === 'players') {
     const rows = await ask(query.view === 'runs' ? runsQuery(query) : playersQuery(query));

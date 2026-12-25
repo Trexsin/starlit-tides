@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Run log · Starlit Tides</title>
+<title>Data portal · Starlit Tides</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/portal/portal.css">
@@ -14,7 +14,7 @@
 
 <main id="gate" class="gate" hidden>
   <form id="sign-in">
-    <h1>Starlit Tides <span>Run log</span></h1>
+    <h1>Starlit Tides</h1>
     <label for="password">Password</label>
     <input id="password" type="password" autocomplete="current-password" required>
     <button class="primary">Sign in</button>
@@ -24,15 +24,17 @@
 
 <div id="portal" hidden>
   <header class="top">
-    <h1>Starlit Tides <span>Run log</span></h1>
-    <p id="updated" role="status"></p>
-    <button id="refresh">Refresh</button>
-    <button id="csv">Download CSV</button>
-    <button id="sign-out">Sign out</button>
+    <h1>Starlit Tides</h1>
+    <nav id="tabs" aria-label="Pages"></nav>
+    <button id="refresh" class="tool" aria-label="Refresh"></button>
+    <button id="sign-out" class="tool" aria-label="Sign out" title="Sign out"></button>
   </header>
 
-  <section class="filters" aria-label="Filters">
+  <section id="filters" class="filters" aria-label="Filters">
     <div class="ranges" id="ranges" role="group" aria-label="Time range"></div>
+    <button id="more" class="tool" aria-label="More filters" title="More filters" aria-expanded="false" aria-controls="extra"></button>
+    <div id="chips" class="chips"></div>
+    <div id="extra" class="extra" hidden>
     <label><span>Device</span><select id="platform"></select></label>
     <label><span>Game version</span><select id="version"></select></label>
     <label><span>Voyage</span>
@@ -41,38 +43,26 @@
       </select></label>
     <label><span>Ending</span>
       <select id="status">
-        <option value="">Any</option><option value="sunk">Sunk</option><option value="left">Left early</option><option value="sailing">Sailing now</option><option value="lost">No ending received</option>
+        <option value="">Any</option><option value="sunk">Sunk</option><option value="left">Left early</option><option value="crash">Crashed</option><option value="sailing">Sailing now</option><option value="lost">No ending received</option>
       </select></label>
     <label class="search"><span>Search</span><input id="q" type="search" placeholder="Name, device or ID" autocomplete="off"></label>
-    <label class="check"><input id="clean" type="checkbox"> Hide test and flagged runs</label>
+    <label class="check"><input id="clean" type="checkbox"> <span class="inline">Hide test and flagged runs<span id="hidden-runs"></span></span></label>
+    </div>
   </section>
-  <div id="chips" class="chips"></div>
   <p id="error" class="error" role="alert"></p>
 
-  <div id="data">
-    <dl id="figures" class="figures"></dl>
-
-    <div class="charts">
-      <section class="wide"><h2 id="days-title">Runs per day</h2><div id="days" class="days"></div></section>
-      <section><h2>Where runs ended</h2><div id="zones" class="bars"></div></section>
-      <section><h2>What sank them</h2><div id="sunk" class="bars"></div></section>
-      <section><h2>Devices</h2><div id="platforms" class="bars"></div></section>
-    </div>
-
-    <section class="list">
+  <main id="data">
+    <div id="page" class="page"></div>
+    <section id="list" class="list" hidden>
       <div class="list-head">
-        <div class="tabs" role="group" aria-label="List">
-          <button id="tab-runs" aria-pressed="true">Runs</button>
-          <button id="tab-players" aria-pressed="false">Players</button>
-          <button id="tab-bans" aria-pressed="false">Bans</button>
-        </div>
+        <h2 id="list-title"></h2>
         <p id="count"></p>
-        <div class="pager"><button id="prev">Newer</button><button id="next">Older</button></div>
+        <div class="pager"><button id="csv">Download CSV</button><button id="prev">Newer</button><button id="next">Older</button></div>
       </div>
-      <div class="scroll" tabindex="0" role="region" aria-label="List of runs or players"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+      <div class="scroll" tabindex="0" role="region" aria-labelledby="list-title"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
       <p id="empty" class="empty" hidden></p>
     </section>
-  </div>
+  </main>
 </div>
 
 <dialog id="details" aria-labelledby="details-title">
@@ -80,6 +70,6 @@
   <div id="details-body"></div>
 </dialog>
 
-<div id="tip" class="tip" hidden></div>
+<div id="tip" class="tip" popover="manual"></div>
 </body>
 </html>
