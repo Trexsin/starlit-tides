@@ -1,0 +1,1375 @@
+diff --git a/StarlitTides/Assets/_StarlitTides/Scripts/Core/StarlitDiagnostics.cs b/StarlitTides/Assets/_StarlitTides/Scripts/Core/StarlitDiagnostics.cs
+index fa456e8..49a3a57 100644
+--- a/StarlitTides/Assets/_StarlitTides/Scripts/Core/StarlitDiagnostics.cs
++++ b/StarlitTides/Assets/_StarlitTides/Scripts/Core/StarlitDiagnostics.cs
+@@ -24,9 +24,10 @@
+ //   the loop back round, counts every error, exception and failed assertion the game
+ //   logged, and quits. Result line: "[Starlit Diag] TOUR RESULT".
+ //
+-//   -starlitSwap (with -starlitDiag): opens the "drop a card" screen with 3, 4 and 5
+-//   abilities held (Paper Cranes coming in) and photographs each, plain and with the
+-//   second held card selected, as swap_<n>.png and swap_<n>_hover.png next to Player.log.
++//   -starlitSwap (with -starlitDiag): opens a full-slots offer with 3, 4 and 5 abilities
++//   held and photographs it (offer_<n>.png), then the "replace which one" step, plain
++//   (swap_<n>.png) and with the second held card selected (swap_<n>_hover.png), next to
++//   Player.log.
+ //
+ //   -starlitHarbour (with -starlitDiag): opens the harbour on the main menu and photographs
+ //   each tab (harbour_0_upgrades, harbour_1_log, harbour_2_pact, harbour_3_shipyard, plus a node selected) next to
+@@ -844,29 +845,26 @@ IEnumerator SwapShots()
+             yield return new WaitForSecondsRealtime(3f);
+             if (GameManager.Instance != null) GameManager.Instance.BeginLevelUp();
+             string[] ids = { "wisp_orbit", "lantern_flare", "bubble_shield", "starcall", "moonbeam" };
+-            Card incoming = Cards.Find("paper_cranes");
++            var offer = new List<Card> { Cards.Find("wisp_orbit"), Cards.Find("paper_cranes"), Cards.Find("breakwater") };
+             CardPickView view = CardPickView.Instance;
+-            for (int n = 3; n <= 5 && view != null && incoming != null; n++)
++            for (int n = 3; n <= 5 && view != null; n++)
+             {
+                 RunCards.Clear();
+-                var held = new List<Card>();
++                if (n == 5) RunCards.Take(Cards.Find("heart_of_the_sea"));
+                 for (int i = 0; i < n; i++)
+-                {
+-                    Card c = Cards.Find(ids[i]);
+-                    if (c == null) continue;
+-                    for (int r = 0; r <= i % 3; r++) RunCards.Take(c);
+-                    held.Add(c);
+-                }
+-                view.OpenReplace(incoming, held, _ => { }, () => { });
++                    for (int r = 0; r <= i % 3; r++) RunCards.Take(Cards.Find(ids[i]));
++                view.Open(offer, n == 3 ? 5 : LevelSystem.UnlockSlotLevel, _ => { }, (_, __) => { }, () => { });
+                 yield return new WaitForSecondsRealtime(1.6f);
+-                view.DebugSelect(-1);
+-                yield return new WaitForSecondsRealtime(0.3f);
++                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "offer_" + n + ".png"));
++                yield return new WaitForSecondsRealtime(0.4f);
++                view.DebugChoose(1);
++                yield return new WaitForSecondsRealtime(0.8f);
+                 ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "swap_" + n + ".png"));
+                 yield return new WaitForSecondsRealtime(0.4f);
+                 view.DebugSelect(1);
+                 yield return new WaitForSecondsRealtime(0.8f);
+                 ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "swap_" + n + "_hover.png"));
+-                Log("screenshot swap_" + n + " and swap_" + n + "_hover");
++                Log("screenshot offer_" + n + ", swap_" + n + " and swap_" + n + "_hover");
+                 yield return new WaitForSecondsRealtime(0.4f);
+             }
+             Log("SWAP DONE, problems " + problemCount);
+diff --git a/StarlitTides/Assets/_StarlitTides/Scripts/Gameplay/LevelSystem.cs b/StarlitTides/Assets/_StarlitTides/Scripts/Gameplay/LevelSystem.cs
+index 91bdff0..127f715 100644
+--- a/StarlitTides/Assets/_StarlitTides/Scripts/Gameplay/LevelSystem.cs
++++ b/StarlitTides/Assets/_StarlitTides/Scripts/Gameplay/LevelSystem.cs
+@@ -18,15 +18,16 @@
+ // over the sea, a chime climbs a little higher with each level, then the run
+ // freezes (GameState.LevelUp) and CardPickView offers three cards. Taking a
+ // new card when its group's slots are full asks which held card it replaces
+-// (RunCards.NeedsReplace). Several level-ups in a row are picked one after
+-// another before the run continues, which eases back in from slow motion.
++// (RunCards.NeedsReplace); an offer with such a card can also be turned
++// down (for nothing), so nobody is forced to give up a card. Several level-ups
++// in a row are picked one after another before the run continues, which eases
++// back in from slow motion.
+ // At level 8 a fourth ability slot opens.
+ //
+ // Each new zone after the first also gives back a little light.
+ 
+ using System;
+ using System.Collections;
+-using System.Collections.Generic;
+ using UnityEngine;
+ 
+ namespace StarlitTides
+@@ -66,7 +67,6 @@ public class LevelSystem : MonoBehaviour
+         public int PickingLevel { get; private set; }
+ 
+         Coroutine ease, beat;
+-        List<Card> offer;
+ 
+         void Awake()
+         {
+@@ -175,28 +175,13 @@ IEnumerator LevelBeat()
+         void OpenPick()
+         {
+             PickingLevel = Level - Pending + 1;
+-            offer = RunCards.Offer(3, PickingLevel);
+-            ShowOffer();
+-        }
+-
+-        void ShowOffer()
+-        {
+-            CardPickView.Instance.Open(offer, PickingLevel, Choose);
+-        }
+-
+-        void Choose(Card card)
+-        {
+-            List<Card> rivals = RunCards.NeedsReplace(card, PickingLevel);
+-            if (rivals != null)
+-            {
+-                // Its slots are full: pick the card it replaces (or go back to the offer).
+-                CardPickView.Instance.OpenReplace(card, rivals, old => { RunCards.Replace(old, card); Picked(); }, ShowOffer);
+-                return;
+-            }
+-            RunCards.Take(card);
+-            Picked();
++            CardPickView.Instance.Open(RunCards.Offer(3, PickingLevel), PickingLevel,
++                card => { RunCards.Take(card); Picked(); },
++                (card, old) => { RunCards.Replace(old, card); Picked(); },   // its slots were full
++                Picked);
+         }
+ 
++        // A card was taken, or the offer was turned down.
+         void Picked()
+         {
+             Pending = Mathf.Max(0, Pending - 1);
+diff --git a/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.Table.cs b/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.Table.cs
+new file mode 100644
+index 0000000..1f9199d
+--- /dev/null
++++ b/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.Table.cs
+@@ -0,0 +1,603 @@
++// CardPickView, the "one table" layout: used when the slots are full and a card on
++// offer would have to replace one the player holds.
++//
++// The offer stands on top, and everything the player holds of that kind lies in a
++// tray below, so nobody has to remember what they have. It goes in two numbered steps
++// on the same screen:
++//
++//   1  Choose a card. A button on each says what it does: green UPGRADE, gold SWAP IN,
++//      pale TAKE (needs no slot, or there is a free one). The tray's right-hand line says
++//      what the card under the cursor would do, and the held card it upgrades lights up.
++//      "Keep my cards" (K, or the gamepad's Y) turns the offer down.
++//   2  After SWAP IN the tray turns red and each held card gets a REPLACE button; the line
++//      at the top spells the trade out ("Lantern Flare leaves, Starcall comes in").
++//      Nothing is picked beforehand, so a second press by mistake can't lose a card.
++//      Escape, Backspace, the gamepad's B or the Back button return to step 1.
++//
++// The new card then flies into the place of the one it replaced.
++
++using System;
++using System.Collections.Generic;
++using TMPro;
++using UnityEngine;
++using UnityEngine.EventSystems;
++using UnityEngine.InputSystem;
++using UnityEngine.UI;
++
++namespace StarlitTides
++{
++    public partial class CardPickView
++    {
++        const float TableCardH = 452f, TableArtH = 150f, TableCardY = 144f, TableHeadY = 488f, StepY = 434f,
++                    TrayW = 1500f, TrayH = 236f, TrayY = -236f, TileH = 150f, TileY = -30f, TileGap = 20f, FootY = -396f,
++                    SwapLock = 0.3f, SwapTime = 0.6f;
++        const int MaxTiles = 5;
++
++        static readonly Color UpgradeTone = new Color(0.49f, 1f, 0.76f);
++        static readonly Color FreeTone = new Color(0.78f, 0.87f, 1f);
++        static readonly Color ReplaceTone = new Color(1f, 0.46f, 0.4f);
++
++        /// <summary>A solid button face: a word, a smaller line under it and the key that presses it.</summary>
++        class Face
++        {
++            public RectTransform root;
++            public Image glow, back;
++            public TextMeshProUGUI text, note, key;
++            public Image keyEdge;
++            public Color tone;
++        }
++
++        /// <summary>A numbered instruction: "1  Choose a card".</summary>
++        class Step
++        {
++            public RectTransform root;
++            public Image disc;
++            public TextMeshProUGUI number, text;
++        }
++
++        /// <summary>A held card (or a free slot) in the tray.</summary>
++        class Tile
++        {
++            public RectTransform root;
++            public CanvasGroup group;
++            public Button button;
++            public CardSlotView view;
++            public Image aura, body, frame;
++            public RectTransform art;
++            public RawImage picture;
++            public TextMeshProUGUI title, tag, description, free;
++            public Image[] pips;
++            public Face replace;
++            public Card card;
++            public float lift;
++        }
++
++        bool table;                    // this offer uses the table
++        int coming = -1;               // step 2: the slot of the card that is coming in
++        int dropped = -1;              // step 2: the tile it replaces, once picked
++        float stepAt;                  // when the current step began
++        Action<Card, Card> onSwap;     // (new, old)
++        RectTransform tray;
++        CanvasGroup trayGroup;
++        Image trayBack, trayFrame;
++        TextMeshProUGUI trayTitle, trayCount, trayLine;
++        Image trayCountBack;
++        Step stepOne, stepTwo;
++        readonly List<Tile> tiles = new List<Tile>();
++        CardKind trayKind;
++        int tileCount, shownFor = -2;  // which card (or, in step 2, tile) the lines describe
++
++        bool Swapping { get { return coming >= 0; } }
++
++        static CardKind? GroupOf(Card card)
++        {
++            if (card == null || card.noSlot) return null;
++            if (card.kind == CardKind.Ability || card.kind == CardKind.Evolution) return CardKind.Ability;
++            return card.kind == CardKind.Blessing ? CardKind.Blessing : (CardKind?)null;
++        }
++
++        // ------------------------------------------------------------------ the two steps
++
++        void OpenTable(List<Card> cards)
++        {
++            coming = dropped = -1;
++            shownFor = -2;
++            stepAt = Time.unscaledTime;
++            tray.gameObject.SetActive(table);
++            stepOne.root.gameObject.SetActive(table);
++            subheading.gameObject.SetActive(!table);
++            keepButton.gameObject.SetActive(table && onKeep != null);
++            backButton.gameObject.SetActive(false);
++            foreach (Slot s in slots)
++            {
++                Shape(s, table);
++                s.button.interactable = s.body.raycastTarget = true;
++            }
++            headY = table ? TableHeadY : 380f;
++            heading.fontSize = table ? 58f : 70f;
++            heading.rectTransform.anchoredPosition = new Vector2(0f, headY);
++            hint.rectTransform.anchoredPosition = new Vector2(0f, table ? -452f : -408f);
++            if (!table) return;
++
++            CardKind kind = CardKind.Ability;
++            foreach (Card c in cards) if (RunCards.NeedsReplace(c, pickLevel) != null) { kind = c.kind; break; }
++            FillTray(kind);
++            bool upgrades = false;
++            foreach (Card c in cards) upgrades |= RunCards.Rank(c) > 0;
++            SetStep(stepOne, UiKit.Gold, "Choose a card.  " + (upgrades ? Tint("UPGRADE", UpgradeTone) + " makes one of yours stronger.  " : "")
++                + Tint("SWAP IN", UiKit.Gold) + " replaces one of yours.");
++            ShowStep();
++        }
++
++        void ShowStep()
++        {
++            bool two = Swapping;
++            stepTwo.root.gameObject.SetActive(two);
++            trayTitle.gameObject.SetActive(!two);
++            trayCountBack.gameObject.SetActive(!two);
++            keepButton.gameObject.SetActive(!two && onKeep != null);
++            backButton.gameObject.SetActive(two);
++            stepOne.disc.gameObject.SetActive(!two);
++            foreach (Slot s in slots)
++            {
++                // Only the row the step is about can be pointed at.
++                s.button.interactable = !two;
++                s.body.raycastTarget = !two;
++                if (s.card != null) s.action.root.gameObject.SetActive(!two);
++            }
++            if (two)
++            {
++                Face face = slots[coming].action;
++                face.root.gameObject.SetActive(true);
++                SetFace(face, "COMING IN", "starts at rank 1", UiKit.Gold, "");
++            }
++            else for (int i = 0; i < slots.Count; i++) if (slots[i].card != null) FillAction(slots[i], slots[i].card, i);
++            for (int i = 0; i < tiles.Count; i++)
++            {
++                Tile t = tiles[i];
++                bool on = two && t.card != null;
++                t.button.interactable = on;
++                t.body.raycastTarget = on;
++                t.replace.root.gameObject.SetActive(on);
++                t.description.rectTransform.sizeDelta = new Vector2(t.description.rectTransform.sizeDelta.x, two ? 38f : 74f);
++            }
++            shownFor = -2;
++        }
++
++        void BeginSwap(int index)
++        {
++            coming = index;
++            stepAt = Time.unscaledTime;
++            Card card = slots[index].card;
++            FillTray(card.kind);
++            heading.text = "REPLACE WHICH ONE?";
++            PlaceOrnaments();
++            SetStep(stepTwo, ReplaceTone, "Choose the " + (card.kind == CardKind.Ability ? "ability " : "blessing ") + Tint(card.name, UiKit.Gold) + " will replace");
++            ShowStep();
++            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
++            if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(AudioManager.Ui.Open);
++            Haptics.Play(Haptics.Kind.Light);
++        }
++
++        void Back()
++        {
++            if (!open || !Swapping || Decided) return;
++            int was = coming;
++            coming = -1;
++            stepAt = Time.unscaledTime;
++            heading.text = tableTitle;
++            PlaceOrnaments();
++            SetStep(stepOne, UiKit.Gold, stepOneText);
++            ShowStep();
++            if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(AudioManager.Ui.Back);
++            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(slots[was].button.gameObject);
++        }
++
++        void Replace(int index)
++        {
++            if (!open || !Swapping || Decided || Time.unscaledTime - stepAt < SwapLock) return;
++            if (index < 0 || index >= tileCount || tiles[index].card == null) return;
++            dropped = index;
++            chosenAt = Time.unscaledTime;
++            screen.interactable = false;
++            if (AudioManager.Instance != null) AudioManager.Instance.PlayCardPicked();
++            Haptics.Play(Haptics.Kind.Medium);
++        }
++
++        // Step 2 starts with nothing picked: the first arrow press picks a held card to start from.
++        void StartBrowsing(Keyboard kb, Gamepad pad)
++        {
++            EventSystem es = EventSystem.current;
++            if (es == null || es.currentSelectedGameObject != null || Time.unscaledTime - stepAt < 0.1f) return;
++            bool keys = kb != null && (kb.leftArrowKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame
++                || kb.aKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame);
++            bool stick = pad != null && (pad.dpad.ReadValue().sqrMagnitude > 0.25f || pad.leftStick.ReadValue().sqrMagnitude > 0.25f);
++            if (keys || stick) es.SetSelectedGameObject(tiles[0].button.gameObject);
++        }
++
++        // ------------------------------------------------------------------ every frame
++
++        void UpdateTable(float now, float dt, float age, float pick)
++        {
++            int under = -1;
++            if (Swapping) { for (int i = 0; i < tileCount; i++) if (tiles[i].card != null && (dropped >= 0 ? i == dropped : tiles[i].view.Highlighted)) { under = i; break; } }
++            else for (int i = 0; i < shownCount; i++) if (chosen >= 0 ? i == chosen : unlocked && slots[i].view.Highlighted) { under = i; break; }
++            if (under != shownFor) { shownFor = under; Describe(under); }
++
++            Card focus = !Swapping && under >= 0 ? slots[under].card : null;
++            bool swapFocus = focus != null && RunCards.NeedsReplace(focus, pickLevel) != null;
++            string upgraded = focus == null ? null : focus.kind == CardKind.Evolution ? focus.requiresAbility : RunCards.Rank(focus) > 0 ? focus.id : null;
++
++            float t = Mathf.Clamp01((age - 0.28f) / 0.4f);
++            float pulse = 0.5f + 0.5f * Mathf.Sin(now * 3.2f);
++            tray.anchoredPosition = new Vector2(0f, TrayY - 60f * (1f - UiKit.EaseOut(t)));
++            trayGroup.alpha = t * (kept ? 1f : 1f - pick * pick);
++            Color edge = Swapping ? UiKit.Alpha(ReplaceTone, 0.65f + 0.35f * pulse) : swapFocus ? UiKit.Alpha(UiKit.Gold, 0.45f + 0.3f * pulse) : UiKit.Alpha(UiKit.Ink, 0.2f);
++            trayFrame.color = Color.Lerp(trayFrame.color, edge, 1f - Mathf.Exp(-dt * 10f));
++            stepTwo.disc.rectTransform.localScale = Vector3.one * (1f + 0.06f * pulse);
++
++            for (int i = 0; i < tileCount; i++)
++            {
++                Tile tile = tiles[i];
++                if (tile.card == null) continue;
++                bool up = tile.card.id == upgraded;
++                bool lit = Swapping ? i == under : up;
++                tile.lift = Mathf.MoveTowards(tile.lift, lit ? 1f : 0f, dt * 7f);
++                float lift = UiKit.EaseOut(tile.lift);
++                Color tone = Swapping ? ReplaceTone : up ? UpgradeTone : tile.card.RarityColor;
++                tile.frame.color = Color.Lerp(tile.frame.color, UiKit.Alpha(tone, Mathf.Lerp(Swapping ? 0.7f : 0.55f, 1f, lift)), 1f - Mathf.Exp(-dt * 12f));
++                tile.aura.color = UiKit.Alpha(tone, 0.4f * lift);
++                tile.replace.back.color = Color.Lerp(tile.replace.tone, Color.white, 0.12f * lift);
++                float scale = 1f + 0.03f * lift, y = TileY + 4f * lift, alpha = 1f;
++                if (dropped == i) { alpha = 1f - Mathf.Clamp01(pick * 2.2f); scale *= 1f - 0.15f * pick; y -= 40f * pick; }
++                tile.root.localScale = new Vector3(scale, scale, 1f);
++                tile.root.anchoredPosition = new Vector2(tile.root.anchoredPosition.x, y);
++                tile.group.alpha = alpha;
++
++                // The rank an upgrade would add blinks on the held card.
++                int rank = RunCards.Rank(tile.card);
++                if (rank < tile.pips.Length && rank < tile.card.maxRank)
++                    tile.pips[rank].color = up && focus.kind != CardKind.Evolution ? UiKit.Alpha(UpgradeTone, 0.35f + 0.65f * pulse) : EmptyPip;
++            }
++        }
++
++        // The lines that say what the card under the cursor would do.
++        void Describe(int under)
++        {
++            if (Swapping)
++            {
++                Card gain = slots[coming].card;
++                Card old = under >= 0 ? tiles[under].card : null;
++                if (old == null) SetStep(stepOne, UiKit.Gold, Tint(gain.name, UiKit.Gold) + " comes in at rank 1.  Which one leaves?");
++                else
++                {
++                    Card evolved = old.kind == CardKind.Ability ? Cards.EvolutionOf(old.id) : null;
++                    bool both = evolved != null && RunCards.Rank(evolved) > 0;
++                    SetStep(stepOne, UiKit.Gold, Tint(old.name + " (rank " + RunCards.Rank(old) + ")" + (both ? " and " + evolved.name : ""), ReplaceTone) + (both ? " leave,  " : " leaves,  ")
++                        + Tint(gain.name, UiKit.Gold) + " comes in at rank 1");
++                }
++                trayLine.text = "The one you replace loses all its ranks";
++                trayLine.color = UiKit.Alpha(UiKit.Ink, 0.75f);
++                return;
++            }
++            Card card = under >= 0 ? slots[under].card : null;
++            trayLine.color = UiKit.Ink;
++            if (card == null) { trayLine.text = ""; return; }
++            CardKind? group = GroupOf(card);
++            if (group != null && group.Value != trayKind) FillTray(group.Value);
++            int rank = RunCards.Rank(card);
++            if (card.kind == CardKind.Evolution) trayLine.text = Tint(Cards.Find(card.requiresAbility).name, UpgradeTone) + " evolves.  You lose nothing";
++            else if (rank > 0) trayLine.text = Tint(card.name, UpgradeTone) + " goes up to rank " + (rank + 1) + ".  You lose nothing";
++            else if (RunCards.NeedsReplace(card, pickLevel) != null) trayLine.text = Tint(card.name, UiKit.Gold) + " takes the place of one of these.  You choose which";
++            else if (group != null) trayLine.text = Tint(card.name, FreeTone) + " goes in your free slot.  You lose nothing";
++            else trayLine.text = Tint(card.name, FreeTone) + " needs no slot.  You lose nothing";
++        }
++
++        // Dark letters on a bright button come out thin: these are drawn a little fatter.
++        static Material inkMaterial;
++        static void Ink(TextMeshProUGUI t)
++        {
++            if (inkMaterial == null)
++            {
++                inkMaterial = new Material(t.font.material) { name = "Dark Ink" };
++                inkMaterial.SetFloat(ShaderUtilities.ID_FaceDilate, 0.22f);
++            }
++            t.fontStyle = FontStyles.Bold;
++            t.fontSharedMaterial = inkMaterial;
++            t.color = new Color(0.03f, 0.03f, 0.07f, 1f);
++        }
++
++        static string Tint(string text, Color c) { return "<color=#" + ColorUtility.ToHtmlStringRGB(c) + ">" + text + "</color>"; }
++
++        // ------------------------------------------------------------------ content
++
++        /// <summary>The button on an offered card: what taking it does.</summary>
++        void FillAction(Slot s, Card card, int index)
++        {
++            string key = (index + 1).ToString();
++            int rank = RunCards.Rank(card);
++            if (card.kind == CardKind.Evolution) SetFace(s.action, "EVOLVE", "you lose nothing", UpgradeTone, key);
++            else if (rank > 0) SetFace(s.action, "UPGRADE", "rank " + rank + " becomes rank " + (rank + 1), UpgradeTone, key);
++            else if (RunCards.NeedsReplace(card, pickLevel) != null) SetFace(s.action, "SWAP IN", "replaces one of yours", UiKit.Gold, key);
++            else SetFace(s.action, "TAKE", GroupOf(card) != null ? "you have a free slot" : "needs no slot", FreeTone, key);
++        }
++
++        void FillTray(CardKind kind)
++        {
++            trayKind = kind;
++            List<Card> held = RunCards.HeldIn(kind);
++            int capacity = kind == CardKind.Ability ? RunCards.AbilitySlots(pickLevel) : Cards.BlessingSlots;
++            tileCount = Mathf.Min(Mathf.Max(capacity, held.Count), MaxTiles);
++            trayTitle.text = kind == CardKind.Ability ? "YOUR ABILITIES" : "YOUR BLESSINGS";
++            bool full = held.Count >= capacity;
++            trayCount.text = held.Count + " / " + capacity + (full ? "  FULL" : "");
++            trayCountBack.color = full ? UiKit.Gold : FreeTone;
++            float titleW = trayTitle.GetPreferredValues(trayTitle.text).x, countW = trayCount.GetPreferredValues(trayCount.text).x + 28f;
++            trayCountBack.rectTransform.sizeDelta = new Vector2(countW, 30f);
++            trayCountBack.rectTransform.anchoredPosition = new Vector2(34f + titleW + 18f, -21f);
++
++            float width = Mathf.Min(460f, (TrayW - 48f - TileGap * (tileCount - 1)) / tileCount);
++            for (int i = 0; i < tiles.Count; i++)
++            {
++                Tile t = tiles[i];
++                t.root.gameObject.SetActive(i < tileCount);
++                if (i >= tileCount) { t.card = null; continue; }
++                t.root.anchoredPosition = new Vector2((i - (tileCount - 1) * 0.5f) * (width + TileGap), TileY);
++                FillTile(t, i < held.Count ? held[i] : null, width, i);
++                Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
++                int n = Mathf.Max(1, Mathf.Min(held.Count, tileCount));
++                nav.selectOnLeft = tiles[(i + n - 1) % n].button;
++                nav.selectOnRight = tiles[(i + 1) % n].button;
++                nav.selectOnDown = backButton;
++                t.button.navigation = nav;
++            }
++            Navigation back = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = tiles[0].button };
++            backButton.navigation = back;
++        }
++
++        void FillTile(Tile t, Card card, float width, int index)
++        {
++            t.card = card;
++            t.lift = 0f;
++            t.root.sizeDelta = t.body.rectTransform.sizeDelta = t.frame.rectTransform.sizeDelta = new Vector2(width, TileH);
++            t.aura.rectTransform.sizeDelta = new Vector2(width + 120f, TileH + 120f);
++            bool used = card != null;
++            t.free.gameObject.SetActive(!used);
++            t.art.gameObject.SetActive(used);
++            t.title.gameObject.SetActive(used);
++            t.tag.gameObject.SetActive(used);
++            t.description.gameObject.SetActive(used && width > 300f);
++            t.replace.root.gameObject.SetActive(used && Swapping);
++            t.body.color = UiKit.Alpha(UiKit.Night, used ? 0.96f : 0.4f);
++            t.frame.color = used ? UiKit.Alpha(card.RarityColor, 0.55f) : UiKit.Alpha(FreeTone, 0.3f);
++            t.aura.color = Color.clear;
++            t.group.alpha = 1f;
++            t.root.localScale = Vector3.one;
++            foreach (Image p in t.pips) p.gameObject.SetActive(false);
++            if (!used) return;
++
++            float artW = width > 400f ? 124f : width > 300f ? 92f : 64f, x = artW + 24f, room = width - x - 14f;
++            t.art.sizeDelta = new Vector2(artW, TileH - 20f);
++            t.picture.texture = UiKit.CardArt(card);
++            t.picture.enabled = t.picture.texture != null;
++            t.title.text = card.name;
++            t.title.color = Color.Lerp(card.RarityColor, Color.white, 0.5f);
++            Place(t.title.rectTransform, x, -9f, room, 32f);
++            int rank = RunCards.Rank(card);
++            for (int p = 0; p < t.pips.Length && p < card.maxRank; p++)
++            {
++                t.pips[p].gameObject.SetActive(true);
++                t.pips[p].rectTransform.anchoredPosition = new Vector2(x + 7f + p * 18f, -52f);
++                t.pips[p].color = p < rank ? Color.Lerp(card.RarityColor, Color.white, 0.15f) : EmptyPip;
++            }
++            string key = card.IsActive ? StarlitInput.AbilityKeyName(RunCards.KeyOf(card)) : "";
++            t.tag.text = card.kind != CardKind.Ability ? "" : !card.IsActive ? "PASSIVE" : key.Length > 0 ? "ACTIVE [" + key + "]" : "ACTIVE";
++            t.tag.color = card.IsActive ? UiKit.Gold : UiKit.Muted;
++            float pipsW = card.maxRank * 18f + 14f;
++            bool wide = width > 300f;   // (a narrow tile has no description: the tag takes its line)
++            t.tag.alignment = wide ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
++            if (wide) Place(t.tag.rectTransform, x + pipsW, -42f, room - pipsW, 20f);
++            else Place(t.tag.rectTransform, x, -68f, room, 20f);
++            t.description.text = card.describe != null ? card.describe(Mathf.Max(1, rank)) : "";
++            Place(t.description.rectTransform, x, -67f, room, Swapping ? 38f : 74f);
++            t.replace.root.anchoredPosition = new Vector2(x, 8f);
++            t.replace.root.sizeDelta = new Vector2(room, 34f);
++            SetFace(t.replace, "REPLACE", "", ReplaceTone, (index + 1).ToString());
++        }
++
++        static void Place(RectTransform rt, float x, float y, float w, float h)
++        {
++            rt.anchoredPosition = new Vector2(x, y);
++            rt.sizeDelta = new Vector2(w, h);
++        }
++
++        static void SetFace(Face f, string text, string note, Color tone, string key)
++        {
++            f.tone = tone;
++            f.back.color = tone;
++            f.text.text = text;
++            f.note.text = note;
++            f.key.text = key;
++            f.text.rectTransform.anchoredPosition = new Vector2(0f, note.Length > 0 ? 10f : 0f);
++            bool keys = !Application.isMobilePlatform;
++            f.key.enabled = f.keyEdge.enabled = keys && key.Length > 0;
++        }
++
++        string stepOneText = "", tableTitle = "";
++
++        // The number, then the text, centred together (or from the left, in the tray).
++        void SetStep(Step s, Color tone, string text)
++        {
++            if (s == stepOne && !Swapping) stepOneText = text;
++            s.text.text = text;
++            s.disc.color = tone;
++            float w = s.text.GetPreferredValues(text).x;
++            bool number = s == stepTwo || !Swapping;
++            if (s == stepOne)
++            {
++                float left = -(w + (number ? 48f : 0f)) * 0.5f;
++                s.disc.rectTransform.anchoredPosition = new Vector2(left + 17f, 0f);
++                s.text.rectTransform.anchoredPosition = new Vector2(left + (number ? 48f : 0f), 0f);
++            }
++        }
++
++        // ------------------------------------------------------------------ shape and building
++
++        /// <summary>Offered cards are shorter on the table, to make room for the tray, and carry a button.</summary>
++        void Shape(Slot s, bool small)
++        {
++            float h = small ? TableCardH : CardH, artH = small ? TableArtH : ArtH, divY = -Inset - artH - (small ? 68f : 74f);
++            s.artH = artH;
++            Vector2 size = new Vector2(CardW, h);
++            s.root.sizeDelta = s.body.rectTransform.sizeDelta = s.frame.rectTransform.sizeDelta = s.dimmer.rectTransform.sizeDelta = s.flash.rectTransform.sizeDelta = size;
++            s.aura.rectTransform.sizeDelta = size + new Vector2(300f, 300f);
++            s.shadow.rectTransform.sizeDelta = size + new Vector2(10f, 10f);
++            s.frameInner.rectTransform.sizeDelta = size - new Vector2(12f, 12f);
++            s.tint.rectTransform.sizeDelta = new Vector2(CardW - 12f, h * 0.55f);
++            s.art.sizeDelta = s.artEdge.rectTransform.sizeDelta = new Vector2(ArtW, artH);
++            s.pipRow.anchoredPosition = new Vector2(0f, -Inset - artH);
++            s.title.rectTransform.anchoredPosition = new Vector2(0f, -Inset - artH - (small ? 17f : 22f));
++            s.divider.rectTransform.anchoredPosition = s.dividerGem.rectTransform.anchoredPosition = new Vector2(0f, divY);
++            s.description.rectTransform.anchoredPosition = new Vector2(0f, divY - (small ? 12f : 16f));
++            s.description.rectTransform.sizeDelta = new Vector2(CardW - 56f, small ? 122f : 150f);
++            s.note.gameObject.SetActive(!small);
++            s.action.root.gameObject.SetActive(small);
++            bool keys = !small && !Application.isMobilePlatform;
++            s.keyBack.enabled = s.keyRing.enabled = s.key.enabled = keys;
++            s.fade = 1f;
++        }
++
++        void BuildTable(Transform root)
++        {
++            Vector2 centre = new Vector2(0.5f, 0.5f), topLeft = new Vector2(0f, 1f), topRight = new Vector2(1f, 1f);
++            stepOne = BuildStep("Step 1", root, "1", centre, new Vector2(0f, StepY), 25f);
++
++            tray = Rect("Tray", root, centre, new Vector2(0f, TrayY), new Vector2(TrayW, TrayH));
++            trayGroup = tray.gameObject.AddComponent<CanvasGroup>();
++            trayBack = UiKit.Image("Back", tray, UiKit.Rounded, new Color(0.02f, 0.028f, 0.085f, 0.86f), centre, Vector2.zero, Vector2.zero, true);
++            Stretchy(trayBack.rectTransform);
++            trayFrame = UiKit.Image("Frame", tray, UiKit.Outline, UiKit.Alpha(UiKit.Ink, 0.2f), centre, Vector2.zero, Vector2.zero, true);
++            Stretchy(trayFrame.rectTransform);
++            trayTitle = UiKit.Text("Title", tray, "YOUR ABILITIES", true, 24, UiKit.Ink, TextAlignmentOptions.Left, topLeft, new Vector2(34f, -18f), new Vector2(420f, 36f), 5f);
++            trayCountBack = UiKit.Image("Count", tray, UiKit.Pill, UiKit.Gold, topLeft, Vector2.zero, new Vector2(120f, 30f), true, 1.1f);
++            trayCount = UiKit.Text("Text", trayCountBack.transform, "", false, 18, UiKit.Night, TextAlignmentOptions.Center, centre, Vector2.zero, Vector2.zero, 1f);
++            Ink(trayCount);
++            Stretchy(trayCount.rectTransform);
++            trayLine = UiKit.Text("Line", tray, "", false, 22, UiKit.Ink, TextAlignmentOptions.Right, topRight, new Vector2(-34f, -18f), new Vector2(860f, 36f));
++            stepTwo = BuildStep("Step 2", tray, "2", topLeft, new Vector2(34f, -18f), 25f);
++            for (int i = 0; i < MaxTiles; i++) tiles.Add(BuildTile(tray, i));
++
++            keepButton = FootButton("Keep", root, 440f, "KEEP MY CARDS", "take nothing", "K", Keep);
++            backButton = FootButton("Back", root, 260f, "GO BACK", "", "ESC", Back);
++        }
++
++        Step BuildStep(string name, Transform parent, string number, Vector2 anchor, Vector2 position, float size)
++        {
++            Step s = new Step();
++            bool middle = anchor.x == 0.5f;
++            Vector2 left = new Vector2(middle ? 0.5f : 0f, 0.5f), centre = new Vector2(0.5f, 0.5f);
++            s.root = Rect(name, parent, anchor, position, new Vector2(middle ? 1700f : 800f, 36f));
++            s.disc = UiKit.Image("Disc", s.root, UiKit.Circle, UiKit.Gold, left, Vector2.zero, new Vector2(34f, 34f));
++            s.disc.rectTransform.pivot = centre;
++            if (!middle) s.disc.rectTransform.anchoredPosition = new Vector2(17f, 0f);
++            s.number = UiKit.Text("Number", s.disc.transform, number, false, 22, UiKit.Night, TextAlignmentOptions.Center, centre, Vector2.zero, new Vector2(34f, 34f));
++            Ink(s.number);
++            s.text = UiKit.Text("Text", s.root, "", false, size, UiKit.Ink, TextAlignmentOptions.Left, left, new Vector2(48f, 0f), new Vector2(1600f, 40f));
++            s.text.rectTransform.pivot = new Vector2(0f, 0.5f);
++            s.text.textWrappingMode = TextWrappingModes.NoWrap;
++            return s;
++        }
++
++        Tile BuildTile(Transform parent, int index)
++        {
++            Vector2 centre = new Vector2(0.5f, 0.5f), topLeft = new Vector2(0f, 1f), left = new Vector2(0f, 0.5f);
++            Tile t = new Tile();
++            t.root = Rect("Held " + (index + 1), parent, centre, new Vector2(0f, TileY), new Vector2(440f, TileH));
++            t.group = t.root.gameObject.AddComponent<CanvasGroup>();
++            t.aura = UiKit.Image("Aura", t.root, UiKit.Glow, Color.clear, centre, Vector2.zero, new Vector2(560f, TileH + 120f));
++            t.body = UiKit.Image("Body", t.root, UiKit.Rounded, UiKit.Night, centre, Vector2.zero, new Vector2(440f, TileH), true, 1.4f);
++            t.art = UiKit.Mask("Art", t.root, UiKit.Rounded, left, new Vector2(10f, 0f), new Vector2(124f, TileH - 20f), 1.8f);
++            t.picture = UiKit.Raw("Picture", t.art, null, centre, Vector2.zero, new Vector2((TileH - 20f) * ArtW / ArtH, TileH - 20f));
++            t.title = UiKit.Text("Name", t.root, "", true, 25, UiKit.Gold, TextAlignmentOptions.Left, topLeft, Vector2.zero, new Vector2(200f, 32f), 1f);
++            t.title.enableAutoSizing = true;
++            t.title.fontSizeMin = 14f;
++            t.title.fontSizeMax = 25f;
++            t.title.textWrappingMode = TextWrappingModes.NoWrap;
++            t.pips = new Image[5];
++            for (int p = 0; p < 5; p++)
++            {
++                t.pips[p] = UiKit.Image("Rank " + (p + 1), t.root, UiKit.Diamond, Color.white, topLeft, Vector2.zero, new Vector2(12f, 12f));
++                t.pips[p].rectTransform.pivot = centre;
++            }
++            t.tag = UiKit.Text("Use", t.root, "", false, 14, UiKit.Muted, TextAlignmentOptions.Right, topLeft, Vector2.zero, new Vector2(120f, 20f), 2f);
++            t.tag.fontStyle = FontStyles.Bold;
++            t.tag.textWrappingMode = TextWrappingModes.NoWrap;
++            t.description = UiKit.Text("Description", t.root, "", false, 17, UiKit.Alpha(UiKit.Ink, 0.85f), TextAlignmentOptions.TopLeft, topLeft, Vector2.zero, new Vector2(200f, 74f));
++            t.description.textWrappingMode = TextWrappingModes.Normal;
++            t.description.enableAutoSizing = true;
++            t.description.fontSizeMin = 14f;
++            t.description.fontSizeMax = 17f;
++            t.description.overflowMode = TextOverflowModes.Ellipsis;
++            t.free = UiKit.Text("Free", t.root, "FREE SLOT", false, 18, UiKit.Alpha(FreeTone, 0.7f), TextAlignmentOptions.Center, centre, Vector2.zero, new Vector2(240f, 30f), 4f);
++            t.replace = BuildFace("Replace", t.root, new Vector2(0f, 0f), new Vector2(200f, 34f), 18f, 24f);
++            t.frame = UiKit.Image("Frame", t.root, UiKit.Outline, Color.white, centre, Vector2.zero, new Vector2(440f, TileH), true, 1.4f);
++            t.button = t.root.gameObject.AddComponent<Button>();
++            t.button.transition = Selectable.Transition.None;
++            t.button.targetGraphic = t.body;
++            int captured = index;
++            t.button.onClick.AddListener(() => Replace(captured));
++            t.view = t.root.gameObject.AddComponent<CardSlotView>();
++            return t;
++        }
++
++        static Face BuildFace(string name, Transform parent, Vector2 anchor, Vector2 size, float textSize, float keySize)
++        {
++            Vector2 centre = new Vector2(0.5f, 0.5f), left = new Vector2(0f, 0.5f);
++            Face f = new Face();
++            f.root = Rect(name, parent, anchor, Vector2.zero, size);
++            f.glow = UiKit.Image("Glow", f.root, UiKit.Glow, Color.clear, centre, Vector2.zero, size + new Vector2(70f, 60f));
++            f.back = UiKit.Image("Back", f.root, UiKit.Pill, UiKit.Gold, centre, Vector2.zero, Vector2.zero, true, 1.15f);
++            Stretchy(f.back.rectTransform);
++            Color ink = new Color(0.05f, 0.05f, 0.1f, 1f);
++            f.text = UiKit.Text("Text", f.root, "", false, textSize, ink, TextAlignmentOptions.Center, centre, Vector2.zero, new Vector2(300f, 30f), 2f);
++            Ink(f.text);
++            f.note = UiKit.Text("Note", f.root, "", false, 17, ink, TextAlignmentOptions.Center, centre, new Vector2(0f, -14f), new Vector2(320f, 24f));
++            Ink(f.note);
++            f.keyEdge = UiKit.Image("Key", f.root, UiKit.OutlineThin, UiKit.Alpha(ink, 0.6f), left, new Vector2(size.y > 40f ? 14f : 6f, 0f), new Vector2(keySize, keySize), true, 1f);
++            f.key = UiKit.Text("Key Text", f.keyEdge.transform, "", false, keySize * 0.62f, ink, TextAlignmentOptions.Center, centre, Vector2.zero, new Vector2(keySize, keySize));
++            Ink(f.key);
++            return f;
++        }
++
++        Button FootButton(string name, Transform parent, float width, string text, string note, string key, UnityEngine.Events.UnityAction click)
++        {
++            Vector2 centre = new Vector2(0.5f, 0.5f), left = new Vector2(0f, 0.5f);
++            RectTransform rect = Rect(name, parent, centre, new Vector2(0f, FootY), new Vector2(width, 54f));
++            Image back = UiKit.Image("Back", rect, UiKit.Pill, new Color(0.02f, 0.03f, 0.08f, 0.92f), centre, Vector2.zero, Vector2.zero, true, 0.8f);
++            Stretchy(back.rectTransform);
++            back.raycastTarget = true;
++            Image edge = UiKit.Image("Edge", rect, UiKit.OutlineThin, UiKit.Ink, centre, Vector2.zero, Vector2.zero, true, 0.5f);
++            Stretchy(edge.rectTransform);
++            bool keys = !Application.isMobilePlatform;
++            float keyW = key.Length > 1 ? 50f : 32f, indent = keys ? keyW * 0.5f : 0f;
++            string label = "<b>" + text + "</b>" + (note.Length > 0 ? "   <size=19><color=#94A8CC>" + note + "</color></size>" : "");
++            UiKit.Text("Label", rect, label, false, 23, Color.white, TextAlignmentOptions.Center, centre, new Vector2(indent, 0f), new Vector2(width - 30f, 40f), 1f);
++            if (keys)
++            {
++                Image cap = UiKit.Image("Key", rect, UiKit.OutlineThin, UiKit.Gold, left, new Vector2(18f, 0f), new Vector2(keyW, 30f), true, 1f);
++                TextMeshProUGUI k = UiKit.Text("Key Text", cap.transform, key, false, 18, UiKit.Gold, TextAlignmentOptions.Center, centre, Vector2.zero, new Vector2(keyW, 30f));
++                k.fontStyle = FontStyles.Bold;
++            }
++            Button button = rect.gameObject.AddComponent<Button>();
++            button.targetGraphic = edge;   // the edge lights up under the cursor
++            ColorBlock colors = button.colors;
++            colors.normalColor = colors.disabledColor = new Color(1f, 1f, 1f, 0.4f);
++            colors.highlightedColor = colors.selectedColor = colors.pressedColor = new Color(1f, 0.86f, 0.55f, 1f);
++            button.colors = colors;
++            rect.gameObject.AddComponent<CardSlotView>();   // hovering selects it, so no card stays lit behind it
++            button.onClick.AddListener(click);
++            rect.gameObject.SetActive(false);
++            return button;
++        }
++    }
++}
+diff --git a/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.Table.cs.meta b/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.Table.cs.meta
+new file mode 100644
+index 0000000..4bfd235
+--- /dev/null
++++ b/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.Table.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: e94693eb509a64391983967cf0d3b959
+\ No newline at end of file
+diff --git a/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.cs b/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.cs
+index 6f6331f..62e2c27 100644
+--- a/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.cs
++++ b/StarlitTides/Assets/_StarlitTides/Scripts/UI/CardPickView.cs
+@@ -18,13 +18,8 @@
+ // Mythic, and before they land a beam in the colour of the best card on offer
+ // rises behind them (with a chime for Legendary and Mythic).
+ //
+-// Swapping: when a new card's slots are full, OpenReplace asks which held card
+-// to drop for it. Each held card wears a red DROP badge and says what you lose
+-// (its rank, and its evolution); the subheading spells out the trade for the
+-// card under the cursor ("Drop Wisp Orbit (rank 3) for Paper Cranes"). The
+-// incoming card stands on the left under "TAKING", apart from the held cards
+-// under "DROP ONE" (it can't be clicked; it stays lit through the pick). Escape,
+-// Backspace, the gamepad's B or the Back button return to the offer.
++// When a card on offer would have to replace one the player holds, the offer opens
++// on a table with everything they hold (CardPickView.Table.cs).
+ //
+ // Built in code at runtime on its own overlay canvas. Works with the mouse
+ // (hover and click), the keyboard (arrows + Enter, or 1 / 2 / 3) and a gamepad
+@@ -41,7 +36,7 @@
+ 
+ namespace StarlitTides
+ {
+-    public class CardPickView : MonoBehaviour
++    public partial class CardPickView : MonoBehaviour
+     {
+         public static CardPickView Instance { get; private set; }
+ 
+@@ -50,13 +45,12 @@ public class CardPickView : MonoBehaviour
+         [Tooltip("Real seconds the chosen card is shown before the screen closes.")]
+         public float chooseTime = 0.42f;
+ 
+-        const float CardW = 372f, CardH = 576f, ArtW = 348f, ArtH = 244f, Inset = 12f, Spacing = 410f, TightSpacing = 330f, TightScale = 0.82f,
+-                     SwapSpacing = 280f, SwapScale = 0.7f, SwapGap = 90f, LabelY = 250f;
++        const float CardW = 372f, CardH = 576f, ArtW = 348f, ArtH = 244f, Inset = 12f, Spacing = 410f, TightSpacing = 330f, TightScale = 0.82f;
+         const int MaxSlots = 5, MoteCount = 5;
+ 
+         static readonly Color BargainTone = new Color(1f, 0.42f, 0.52f);
+         static readonly Color BargainBody = new Color(0.075f, 0.03f, 0.055f, 1f);
+-        static readonly Color DropTone = new Color(1f, 0.55f, 0.48f);
++        static readonly Color EmptyPip = new Color(0.25f, 0.3f, 0.42f, 0.9f);
+ 
+         class Slot
+         {
+@@ -75,7 +69,8 @@ class Slot
+             public Image ribbonBack, ribbonGemL, ribbonGemR;
+             public TextMeshProUGUI ribbonText;
+             public Color tone;
+-            public float lift;
++            public Face action;     // on the table only: what taking the card does
++            public float lift, fade, artH;
+             public Card card;
+         }
+ 
+@@ -83,34 +78,35 @@ class Slot
+         CanvasGroup screen;
+         TextMeshProUGUI heading, subheading, hint;
+         Image spot, beam, ornamentL, ornamentR, gemL, gemR;
+-        Button backButton;
++        Button backButton, keepButton;
+         readonly List<Slot> slots = new List<Slot>();
+-        Slot incomingSlot;                               // swapping: the card coming in, shown left of the held ones
+-        TextMeshProUGUI takeLabel, dropLabel;
+-        Image swapLine, swapGem;
+ 
+         Action<Card> onChosen;
+-        Action onBack;
+-        Card incoming;          // while swapping: the card that takes the dropped one's place
+-        int shownTrade = -2;    // which held card the swap subheading describes (-1: none)
+-        bool open, unlocked, replacing;
++        Action onKeep;          // null when the offer can't be turned down
++        bool open, unlocked;
+         int pickLevel = 1, shownCount;
+-        float cardScale = 1f, cardY = -26f;
++        const string BrowseHint = "<color=#FFD27A>ARROWS</color>   browse        <color=#FFD27A>ENTER</color>   pick";
++        float cardScale = 1f, cardSpacing = Spacing, cardY = -26f, headY = 380f;
+         Color beamColor;
+         float beamStrength;
+         float openedAt;
+         int chosen = -1;
+-        float chosenAt;
++        bool kept;              // the offer was turned down
++        float chosenAt;         // when either happened
++        bool Decided { get { return chosen >= 0 || dropped >= 0 || kept; } }
+         Color spotColor = new Color(0.5f, 0.7f, 1f);
+ 
+         public bool IsOpen { get { return open; } }
+ 
+-        /// <summary>Diagnostics only: selects card 'index' as the keyboard would (-1 selects nothing).</summary>
++        /// <summary>Diagnostics only: picks card 'index' of the offer.</summary>
++        public void DebugChoose(int index) { Choose(index); }
++
++        /// <summary>Diagnostics only: selects card 'index' (or held card, once swapping) as the keyboard would (-1 selects nothing).</summary>
+         public void DebugSelect(int index)
+         {
+             EventSystem es = EventSystem.current;
+             if (es == null) return;
+-            es.SetSelectedGameObject(index >= 0 && index < slots.Count ? slots[index].button.gameObject : null);
++            es.SetSelectedGameObject(index < 0 ? null : Swapping ? tiles[index].button.gameObject : slots[index].button.gameObject);
+         }
+ 
+         void Awake()
+@@ -125,41 +121,34 @@ void OnDestroy()
+ 
+         // ------------------------------------------------------------------ open / choose
+ 
+-        public void Open(List<Card> cards, int level, Action<Card> done)
++        /// <summary>A level's offer. If a card in it would have to replace a held one it opens on the table:
++        /// 'swap' (new card, old card) runs when the player trades one, 'keep' when they turn the offer down.</summary>
++        public void Open(List<Card> cards, int level, Action<Card> done, Action<Card, Card> swap = null, Action keep = null)
+         {
+             pickLevel = level;
+-            bool fullAbility = false, fullBlessing = false;
+-            foreach (Card c in cards)
+-                if (RunCards.NeedsReplace(c, level) != null) { if (c.kind == CardKind.Ability) fullAbility = true; else fullBlessing = true; }
+-            string group = fullAbility && fullBlessing ? "card" : fullAbility ? "ability" : "blessing";
+-            Open(cards, "LEVEL " + level, fullAbility || fullBlessing
+-                ? "Slots full: a new " + group + " means dropping one you hold. Upgrades are free"
+-                : null, done);
++            bool full = false;
++            foreach (Card c in cards) full |= RunCards.NeedsReplace(c, level) != null;
++            table = full && swap != null;
++            onSwap = swap;
++            onKeep = table ? keep : null;
++            OpenInternal(cards, "LEVEL " + level, null, done);
+         }
+ 
+         /// <summary>Opens with a custom heading; a null subheading is worked out from the cards.</summary>
+         public void Open(List<Card> cards, string title, string sub, Action<Card> done)
+         {
+-            incoming = null;
+-            OpenInternal(cards, title, sub, done, false, null);
++            table = false;
++            onSwap = null;
++            onKeep = null;
++            OpenInternal(cards, title, sub, done);
+         }
+ 
+-        /// <summary>Asks which held card 'incoming' replaces. 'back' returns to the offer.</summary>
+-        public void OpenReplace(Card incoming, List<Card> held, Action<Card> replace, Action back)
+-        {
+-            string group = incoming.kind == CardKind.Ability ? "AN ABILITY" : "A BLESSING";
+-            this.incoming = incoming;
+-            shownTrade = -2;
+-            OpenInternal(held, "DROP " + group, TradeText(-1), replace, true, back);
+-        }
+-
+-        void OpenInternal(List<Card> cards, string title, string sub, Action<Card> done, bool replace, Action back)
++        void OpenInternal(List<Card> cards, string title, string sub, Action<Card> done)
+         {
+             if (canvas == null) Build();
+             onChosen = done;
+-            onBack = back;
+-            replacing = replace;
+-            heading.text = title;
++            heading.text = tableTitle = title;
++            OpenTable(cards);
+             bool anyBargain = false, anyEvolution = false;
+             for (int i = 0; i < slots.Count; i++)
+             {
+@@ -171,9 +160,6 @@ void OpenInternal(List<Card> cards, string title, string sub, Action<Card> done,
+                 if (cards[i].kind == CardKind.Bargain) anyBargain = true;
+                 if (cards[i].kind == CardKind.Evolution) anyEvolution = true;
+             }
+-            bool showIncoming = replace && incoming != null;
+-            incomingSlot.root.gameObject.SetActive(showIncoming);
+-            if (showIncoming) Fill(incomingSlot, incoming, -1); else incomingSlot.card = null;
+             subheading.text = sub != null ? sub : anyEvolution ? "An ability is ready to evolve" : anyBargain ? "Choose a card, or strike a bargain" : "Choose a card";
+             Layout(cards.Count);
+ 
+@@ -182,21 +168,13 @@ void OpenInternal(List<Card> cards, string title, string sub, Action<Card> done,
+             bool anyRoute = false;
+             foreach (Card c in cards) { if (c.rarity > best) best = c.rarity; if (c.kind == CardKind.Route) anyRoute = true; }
+             beamColor = Rarities.Color(best);
+-            beamStrength = replace || anyRoute ? 0f : best >= Rarity.Legendary ? 1f : best == Rarity.Rare ? 0.45f : 0.15f;
+-            spotColor = replace || anyRoute ? new Color(0.5f, 0.7f, 1f) : beamColor;
+-            if (AudioManager.Instance != null) AudioManager.Instance.PlayCardsOpen(best, replace || anyRoute);
+-            if (Application.isMobilePlatform) hint.text = replace ? "Tap the card to drop" : "Tap a card to take it";
+-            else hint.text = replace
+-                ? "<color=#FFD27A>1 - " + cards.Count + "</color>   drop that card        <color=#FFD27A>ESC</color>   back to the offer"
+-                : "<color=#FFD27A>1 - " + cards.Count + "</color>   choose        <color=#FFD27A>ARROWS</color>   browse        <color=#FFD27A>ENTER</color>   take";
+-            backButton.gameObject.SetActive(replace);
+-
+-            // Space the ornaments to the heading's width.
+-            float half = heading.GetPreferredValues(title).x * 0.5f + 40f;
+-            ornamentL.rectTransform.anchoredPosition = new Vector2(-half - 130f, 380f);
+-            ornamentR.rectTransform.anchoredPosition = new Vector2(half + 130f, 380f);
+-            gemL.rectTransform.anchoredPosition = new Vector2(-half, 380f);
+-            gemR.rectTransform.anchoredPosition = new Vector2(half, 380f);
++            beamStrength = anyRoute ? 0f : best >= Rarity.Legendary ? 1f : best == Rarity.Rare ? 0.45f : 0.15f;
++            spotColor = anyRoute ? new Color(0.5f, 0.7f, 1f) : beamColor;
++            if (AudioManager.Instance != null) AudioManager.Instance.PlayCardsOpen(best, anyRoute);
++            if (table) hint.text = Application.isMobilePlatform ? "" : BrowseHint;   // (its buttons carry their keys)
++            else if (Application.isMobilePlatform) hint.text = "Tap a card to take it";
++            else hint.text = "<color=#FFD27A>1 - " + cards.Count + "</color>   choose        <color=#FFD27A>ARROWS</color>   browse        <color=#FFD27A>ENTER</color>   take";
++            PlaceOrnaments();
+ 
+             canvas.enabled = true;
+             screen.alpha = 0f;
+@@ -205,14 +183,26 @@ void OpenInternal(List<Card> cards, string title, string sub, Action<Card> done,
+             open = true;
+             unlocked = false;
+             chosen = -1;
++            kept = false;
+             openedAt = Time.unscaledTime;
+             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+         }
+ 
++        // Spaces the ornaments to the heading's width.
++        void PlaceOrnaments()
++        {
++            float half = heading.GetPreferredValues(heading.text).x * 0.5f + 40f;
++            ornamentL.rectTransform.anchoredPosition = new Vector2(-half - 130f, headY);
++            ornamentR.rectTransform.anchoredPosition = new Vector2(half + 130f, headY);
++            gemL.rectTransform.anchoredPosition = new Vector2(-half, headY);
++            gemR.rectTransform.anchoredPosition = new Vector2(half, headY);
++        }
++
+         void Choose(int index)
+         {
+-            if (!open || !unlocked || chosen >= 0) return;
++            if (!open || !unlocked || Decided || Swapping) return;
+             if (index < 0 || index >= slots.Count || slots[index].card == null || !slots[index].root.gameObject.activeSelf) return;
++            if (table && RunCards.NeedsReplace(slots[index].card, pickLevel) != null) { BeginSwap(index); return; }
+             chosen = index;
+             chosenAt = Time.unscaledTime;
+             screen.interactable = false;
+@@ -220,24 +210,28 @@ void Choose(int index)
+             Haptics.Play(Haptics.Kind.Medium);
+         }
+ 
+-        void Back()
++        // Turns the offer down: every card sinks away.
++        void Keep()
+         {
+-            if (!open || !replacing || chosen >= 0) return;
+-            Action back = onBack;
+-            if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(AudioManager.Ui.Back);
+-            Close();
+-            if (back != null) back();
++            if (!open || !unlocked || onKeep == null || Decided || Swapping) return;
++            kept = true;
++            chosenAt = Time.unscaledTime;
++            screen.interactable = false;
++            if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(AudioManager.Ui.Close);
++            Haptics.Play(Haptics.Kind.Light);
+         }
+ 
+         void Close()
+         {
+             open = false;
+-            incoming = null;
+             canvas.enabled = false;
+             screen.blocksRaycasts = false;
+             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+         }
+ 
++        // A number key: a card of the offer or, once swapping, a held one.
++        void Pick(int index) { if (Swapping) Replace(index); else Choose(index); }
++
+         void Update()
+         {
+             if (!open) return;
+@@ -254,36 +248,36 @@ void Update()
+                 if (es != null && slots.Count > 0) es.SetSelectedGameObject(slots[0].button.gameObject);
+             }
+ 
+-            if (unlocked && chosen < 0)
++            if (unlocked && !Decided)
+             {
+                 Keyboard kb = Keyboard.current;
+                 if (kb != null)
+                 {
+-                    if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) Choose(0);
+-                    else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) Choose(1);
+-                    else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) Choose(2);
+-                    else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) Choose(3);
+-                    else if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) Choose(4);
+-                    else if (replacing && (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame)) { Back(); return; }
++                    if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) Pick(0);
++                    else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) Pick(1);
++                    else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) Pick(2);
++                    else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) Pick(3);
++                    else if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) Pick(4);
++                    else if (Swapping && (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame)) { Back(); return; }
++                    else if (kb.kKey.wasPressedThisFrame) Keep();
+                 }
+                 Gamepad pad = Gamepad.current;
+-                if (replacing && pad != null && pad.buttonEast.wasPressedThisFrame) { Back(); return; }
++                if (Swapping && pad != null && pad.buttonEast.wasPressedThisFrame) { Back(); return; }
++                if (pad != null && pad.buttonNorth.wasPressedThisFrame) Keep();
+                 // Keep something selected for keyboard / gamepad players.
+                 EventSystem es = EventSystem.current;
+-                if (es != null && es.currentSelectedGameObject == null && slots.Count > 0) es.SetSelectedGameObject(slots[0].button.gameObject);
++                if (Swapping) StartBrowsing(kb, pad);
++                else if (es != null && es.currentSelectedGameObject == null && slots.Count > 0) es.SetSelectedGameObject(slots[0].button.gameObject);
+             }
+ 
+-            float pick = chosen >= 0 ? Mathf.Clamp01((now - chosenAt) / chooseTime) : 0f;
++            float pick = Decided ? Mathf.Clamp01((now - chosenAt) / (dropped >= 0 ? SwapTime : chooseTime)) : 0f;
+             Color wantSpot = spotColor;
+-            bool swapping = replacing && incomingSlot.card != null && incomingSlot.root.gameObject.activeSelf;
+-            for (int i = -1; i < slots.Count; i++)
++            int winner = chosen >= 0 ? chosen : coming;   // the card that is (or is being) taken
++            for (int i = 0; i < slots.Count; i++)
+             {
+-                // i = -1 is the incoming card while swapping: lit throughout, never picked. On a
+-                // swap the incoming card is the one that rises; the dropped card sinks with the rest.
+-                bool incomingCard = i < 0;
+-                Slot s = incomingCard ? incomingSlot : slots[i];
+-                if (s == null || s.card == null || !s.root.gameObject.activeSelf) continue;
+-                bool lit = incomingCard ? unlocked || chosen >= 0 : chosen < 0 ? unlocked && s.view.Highlighted : i == chosen;
++                Slot s = slots[i];
++                if (s.card == null || !s.root.gameObject.activeSelf) continue;
++                bool lit = Decided || Swapping ? i == winner && !kept : unlocked && s.view.Highlighted;
+                 if (lit) wantSpot = s.card.kind == CardKind.Route ? s.card.color : s.tone;
+                 bool route = s.card.kind == CardKind.Route;
+                 Rarity rarity = s.card.rarity;
+@@ -297,14 +291,23 @@ void Update()
+                 float bob = Mathf.Sin(now * 1.3f + i * 1.7f) * 3f;
+                 float y = cardY + (1f - appear) * -90f + lift * 18f + bob;
+                 float scale = Mathf.Lerp(0.92f, 1f, appear) * (1f + 0.035f * lift) * cardScale;
+-                float alpha = Mathf.Clamp01(t * 2.2f);
+-                if (chosen >= 0)
++                s.fade = Mathf.MoveTowards(s.fade, Swapping && i != coming ? 0.2f : 1f, dt * 5f);
++                float x = (i - (shownCount - 1) * 0.5f) * cardSpacing, alpha = Mathf.Clamp01(t * 2.2f) * s.fade;
++                if (Decided)
+                 {
+-                    bool rises = swapping ? incomingCard : i == chosen;
+-                    if (rises) { scale *= 1f + 0.07f * UiKit.EaseOut(pick); y += 10f * pick; }
++                    if (i == winner && dropped >= 0)
++                    {
++                        // Into the place of the card it replaces.
++                        float fly = pick * pick * (3f - 2f * pick);
++                        x = Mathf.Lerp(x, tiles[dropped].root.anchoredPosition.x, fly);
++                        y = Mathf.Lerp(y, TrayY + TileY, fly);
++                        scale *= Mathf.Lerp(1f, 0.32f, fly);
++                        alpha *= 1f - Mathf.Clamp01((pick - 0.8f) / 0.2f);
++                    }
++                    else if (i == winner && !kept) { scale *= 1f + 0.07f * UiKit.EaseOut(pick); y += 10f * pick; }
+                     else { scale *= 1f - 0.08f * pick; y -= 60f * pick * pick; alpha *= 1f - pick; }
+                 }
+-                s.root.anchoredPosition = new Vector2(s.root.anchoredPosition.x, y);
++                s.root.anchoredPosition = new Vector2(x, y);
+                 s.root.localScale = new Vector3(scale, scale, 1f);
+                 s.group.alpha = alpha;
+ 
+@@ -326,7 +329,7 @@ void Update()
+                 s.crestGlow.color = UiKit.Alpha(s.tone, 0.2f + 0.3f * lift + 0.1f * pulse);
+                 s.artEdge.color = UiKit.Alpha(s.tone, Mathf.Lerp(0.25f, 0.6f, lift));
+                 s.keyRing.color = UiKit.Alpha(s.tone, Mathf.Lerp(0.35f, 0.9f, lift));
+-                s.dimmer.color = UiKit.Alpha(Color.black, unlocked && chosen < 0 ? 0.22f * (1f - lift) : 0f);
++                s.dimmer.color = UiKit.Alpha(Color.black, unlocked && !Decided ? 0.22f * (1f - lift) : 0f);
+                 if (s.artFallbackGlow.enabled) s.artFallbackGlow.color = UiKit.Alpha(s.card.color, 0.5f + 0.2f * pulse);
+ 
+                 // Light runs over the picture: always on Rare and better (faster the rarer), on hover for the rest.
+@@ -341,59 +344,37 @@ void Update()
+                     s.shine.color = UiKit.Alpha(Color.white, (rarity >= Rarity.Legendary ? 0.17f : 0.11f) * Mathf.Sin(sweep * Mathf.PI));
+                 }
+ 
+-                float flash = (swapping ? incomingCard && chosen >= 0 : i == chosen) ? Mathf.Clamp01(1f - pick * 1.6f) : 0f;
++                s.action.back.color = Color.Lerp(s.action.tone, Color.white, 0.12f * lift);
++                s.action.glow.color = UiKit.Alpha(s.action.tone, 0.45f * lift);
++
++                float flash = Decided && !kept && i == winner ? Mathf.Clamp01(1f - pick * 1.6f) : 0f;
+                 s.flash.color = UiKit.Alpha(Color.white, 0.55f * flash * flash);
+             }
+ 
+-            // While swapping, the subheading spells out the trade for the card under the cursor.
+-            if (replacing && incoming != null)
+-            {
+-                int under = -1;
+-                for (int i = 0; i < slots.Count; i++)
+-                    if (slots[i].card != null && slots[i].root.gameObject.activeSelf && (chosen >= 0 ? i == chosen : unlocked && slots[i].view.Highlighted)) { under = i; break; }
+-                if (under != shownTrade) { shownTrade = under; subheading.text = TradeText(under); }
+-            }
++            if (table) UpdateTable(now, dt, age, pick);
+ 
+             spotColor = Color.Lerp(spotColor, wantSpot, 1f - Mathf.Exp(-dt * 5f));
+             spot.color = UiKit.Alpha(spotColor, 0.16f);
+-            if (takeLabel.gameObject.activeSelf)
+-            {
+-                float show = Mathf.Clamp01((age - 0.2f) / 0.3f) * (1f - pick);
+-                takeLabel.alpha = show;
+-                dropLabel.alpha = show;
+-                swapLine.color = UiKit.Alpha(UiKit.Gold, 0.5f * show);
+-                swapGem.color = UiKit.Alpha(UiKit.Gold, show);
+-            }
+-
+             // The beam rises fast as the screen opens, then settles to a soft column.
+             float rise = Mathf.Clamp01(age / 0.35f);
+             float settle = Mathf.Lerp(1f, 0.35f, Mathf.Clamp01((age - 0.35f) / 0.8f));
+             beam.color = UiKit.Alpha(beamColor, 0.55f * beamStrength * rise * settle * (1f - pick));
+             beam.rectTransform.sizeDelta = new Vector2(Mathf.Lerp(340f, 760f, 1f - settle) * (0.5f + 0.5f * rise), 1700f * UiKit.EaseOut(rise));
+ 
+-            if (chosen >= 0 && pick >= 1f)
++            if (Decided && pick >= 1f)
+             {
+-                Card card = slots[chosen].card;
+-                Action<Card> done = onChosen;
++                Card card = winner >= 0 ? slots[winner].card : null, old = dropped >= 0 ? tiles[dropped].card : null;
++                bool turnedDown = kept;
+                 Close();
+-                if (done != null) done(card);   // may open the screen again for the next level
++                // (any of these may open the screen again, for the next level)
++                if (turnedDown) onKeep();
++                else if (old != null) onSwap(card, old);
++                else if (onChosen != null) onChosen(card);
+             }
+         }
+ 
+         // ------------------------------------------------------------------ content
+ 
+-        /// <summary>The swap subheading: what you give up for the incoming card ('held' = slot index, -1 = none yet).</summary>
+-        string TradeText(int held)
+-        {
+-            if (incoming == null) return "";
+-            string gain = "<color=#FFD27A>" + incoming.name + "</color>";
+-            if (held < 0 || held >= slots.Count || slots[held].card == null)
+-                return "Choose the card to give up for " + gain + ". It starts at rank 1";
+-            Card old = slots[held].card;
+-            string lose = "<color=#FF9A8A>" + old.name + " (rank " + RunCards.Rank(old) + ")</color>";
+-            return "Drop " + lose + " for " + gain + " at rank 1";
+-        }
+-
+         static Color ToneOf(Card card)
+         {
+             if (card.kind == CardKind.Route) return Color.Lerp(card.color, Color.white, 0.2f);
+@@ -409,7 +390,7 @@ void AnimateMotes(Slot s, float now, int index, bool on)
+                 if (!on) continue;
+                 float k = Mathf.Repeat(now * 0.32f + m * 0.21f + index * 0.37f, 1f);
+                 float x = (Mathf.Repeat(m * 0.618f + index * 0.29f, 1f) - 0.5f) * ArtW * 0.85f + Mathf.Sin(now * 1.7f + m) * 8f;
+-                mote.rectTransform.anchoredPosition = new Vector2(x, -Inset - ArtH + 20f + k * (ArtH - 30f));
++                mote.rectTransform.anchoredPosition = new Vector2(x, -Inset - s.artH + 20f + k * (s.artH - 30f));
+                 float size = 9f + 6f * Mathf.Repeat(m * 0.37f, 1f);
+                 mote.rectTransform.sizeDelta = new Vector2(size, size);
+                 mote.color = UiKit.Alpha(Color.Lerp(s.tone, Color.white, 0.4f), Mathf.Sin(k * Mathf.PI) * 0.85f);
+@@ -422,10 +403,7 @@ void Fill(Slot s, Card card, int index)
+             s.tone = ToneOf(card);
+             s.lift = 0f;
+             bool route = card.kind == CardKind.Route;
+-            bool isIncoming = index < 0;
+-            bool dropping = replacing && !isIncoming;   // a held card on the swap screen
+-            int held = RunCards.Rank(card);
+-            int rank = dropping ? Mathf.Max(1, held) : held + 1;   // the rank this pick would give (or, dropping, the rank held)
++            int rank = RunCards.Rank(card) + 1;   // the rank this pick would give
+ 
+             // The painting (or, if a card has none, its letters in a glow).
+             Texture2D art = UiKit.CardArt(card);
+@@ -446,12 +424,11 @@ void Fill(Slot s, Card card, int index)
+                 case CardKind.Gift: tag = "GIFT"; break;
+                 case CardKind.Route: tag = "ROUTE"; break;
+                 case CardKind.Evolution: tag = "EVOLUTION"; break;
+-                case CardKind.Ability: tag = rank == 1 && !dropping ? "NEW ABILITY" : "ABILITY"; break;
+-                default: tag = rank == 1 && !dropping ? "NEW BLESSING" : "BLESSING"; break;
++                case CardKind.Ability: tag = rank == 1 ? "NEW ABILITY" : "ABILITY"; break;
++                default: tag = rank == 1 ? "NEW BLESSING" : "BLESSING"; break;
+             }
+-            if (dropping) tag = "DROP";
+             s.tag.text = tag;
+-            s.tag.color = dropping ? DropTone : card.kind == CardKind.Bargain ? BargainTone : Color.Lerp(s.tone, Color.white, 0.25f);
++            s.tag.color = card.kind == CardKind.Bargain ? BargainTone : Color.Lerp(s.tone, Color.white, 0.25f);
+             s.badge.sizeDelta = new Vector2(s.tag.GetPreferredValues(tag).x + 30f, 28f);
+             s.badgeBack.color = new Color(0.02f, 0.03f, 0.08f, 0.78f);
+ 
+@@ -461,7 +438,7 @@ void Fill(Slot s, Card card, int index)
+             if (castable)
+             {
+                 // A card that has to replace another gets its key when you choose which.
+-                string key = card.IsActive && !isIncoming && RunCards.NeedsReplace(card, pickLevel) == null ? StarlitInput.AbilityKeyName(RunCards.KeyOf(card)) : "";
++                string key = card.IsActive && RunCards.NeedsReplace(card, pickLevel) == null ? StarlitInput.AbilityKeyName(RunCards.KeyOf(card)) : "";
+                 string use = !card.IsActive ? "PASSIVE" : key.Length > 0 ? "ACTIVE  [" + key + "]" : "ACTIVE";
+                 s.useText.text = use;
+                 s.useText.color = card.IsActive ? UiKit.Night : UiKit.Ink;
+@@ -480,10 +457,10 @@ void Fill(Slot s, Card card, int index)
+                 if (!used) continue;
+                 shown++;
+                 Color c = route ? card.color : s.tone;
+-                bool fresh = !dropping && p == rank - 1;
+-                if (p < rank - 1 || (dropping && p < rank)) c.a = 0.85f;
++                bool fresh = p == rank - 1;
++                if (p < rank - 1) c.a = 0.85f;
+                 else if (fresh) c = Color.Lerp(c, Color.white, 0.45f);
+-                else c = new Color(0.25f, 0.3f, 0.42f, 0.9f);
++                else c = EmptyPip;
+                 s.pips[p].color = c;
+                 s.pips[p].rectTransform.localScale = Vector3.one * (fresh ? 1.25f : 1f);
+             }
+@@ -512,29 +489,7 @@ void Fill(Slot s, Card card, int index)
+ 
+             // Abilities say what they evolve with, so evolutions can be planned.
+             s.note.text = "";
+-            Card evolved = card.kind == CardKind.Ability ? Cards.EvolutionOf(card.id) : null;
+-            if (dropping)
+-            {
+-                s.note.text = evolved != null && RunCards.Rank(evolved) > 0
+-                    ? "You lose rank " + rank + " and " + evolved.name
+-                    : "You lose rank " + rank + " of " + card.maxRank;
+-                s.note.color = UiKit.Alpha(DropTone, 0.95f);
+-                s.key.text = (index + 1).ToString();
+-                return;
+-            }
+-            if (isIncoming)
+-            {
+-                s.note.text = "Comes in at rank 1";
+-                s.note.color = UiKit.Alpha(UiKit.Gold, 0.95f);
+-                return;
+-            }
+-            if (!route && RunCards.NeedsReplace(card, pickLevel) != null)
+-            {
+-                s.note.text = "Slots full: you'll pick one to drop";
+-                s.note.color = UiKit.Alpha(new Color(1f, 0.7f, 0.6f), 0.95f);
+-                s.key.text = (index + 1).ToString();
+-                return;
+-            }
++            if (table) FillAction(s, card, index);
+             if (card.kind == CardKind.Ability)
+             {
+                 Card evolution = Cards.EvolutionOf(card.id);
+@@ -549,54 +504,19 @@ void Fill(Slot s, Card card, int index)
+         void Layout(int count)
+         {
+             shownCount = Mathf.Min(count, slots.Count);
+-            bool swap = incomingSlot.root.gameObject.activeSelf;
+-            takeLabel.gameObject.SetActive(swap);
+-            dropLabel.gameObject.SetActive(swap);
+-            swapLine.gameObject.SetActive(swap);
+-            swapGem.gameObject.SetActive(swap);
+-            if (swap)
+-            {
+-                // The incoming card on the left, a gap with a gold line, then the held cards.
+-                int total = count + 1;
+-                float spacing = total > 5 ? SwapSpacing : TightSpacing;
+-                cardScale = total > 5 ? SwapScale : TightScale;
+-                cardY = -44f;
+-                float width = (total - 1) * spacing + SwapGap;
+-                float left = -width * 0.5f;
+-                incomingSlot.root.anchoredPosition = new Vector2(left, cardY);
+-                for (int i = 0; i < slots.Count; i++)
+-                    slots[i].root.anchoredPosition = new Vector2(left + SwapGap + (i + 1) * spacing, cardY);
+-                float firstHeld = left + SwapGap + spacing, lastHeld = left + SwapGap + count * spacing;
+-                takeLabel.rectTransform.anchoredPosition = new Vector2(left, LabelY);
+-                dropLabel.rectTransform.anchoredPosition = new Vector2((firstHeld + lastHeld) * 0.5f, LabelY);
+-                float mid = (left + firstHeld) * 0.5f;
+-                swapLine.rectTransform.anchoredPosition = new Vector2(mid, cardY);
+-                swapLine.rectTransform.sizeDelta = new Vector2(CardH * cardScale, 2f);
+-                swapGem.rectTransform.anchoredPosition = new Vector2(mid, cardY);
+-            }
+-            else
+-            {
+-                float spacing = count > 3 ? TightSpacing : Spacing;
+-                cardScale = count > 3 ? TightScale : 1f;
+-                cardY = -26f;
+-                for (int i = 0; i < slots.Count; i++)
+-                {
+-                    float x = (i - (count - 1) * 0.5f) * spacing;
+-                    slots[i].root.anchoredPosition = new Vector2(x, cardY);
+-                }
+-            }
++            cardSpacing = count > 3 ? TightSpacing : Spacing;
++            cardScale = count > 3 ? TightScale : 1f;
++            cardY = table ? TableCardY : -26f;
+             // Arrow keys move among the cards on show only.
+             for (int i = 0; i < shownCount; i++)
+             {
+                 Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
+                 nav.selectOnLeft = slots[(i + shownCount - 1) % shownCount].button;
+                 nav.selectOnRight = slots[(i + 1) % shownCount].button;
+-                if (replacing) nav.selectOnDown = backButton;
++                if (onKeep != null) nav.selectOnDown = keepButton;
+                 slots[i].button.navigation = nav;
+             }
+-            Navigation backNav = new Navigation { mode = Navigation.Mode.Explicit };
+-            if (shownCount > 0) backNav.selectOnUp = slots[0].button;
+-            backButton.navigation = backNav;
++            keepButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = shownCount > 0 ? slots[shownCount / 2].button : null };
+         }
+ 
+         // ------------------------------------------------------------------ building
+@@ -641,41 +561,7 @@ void Build()
+ 
+             for (int i = 0; i < MaxSlots; i++) slots.Add(BuildSlot(root, i));
+ 
+-            // Swapping: the incoming card (shown, not pickable), the two group labels and a line between them.
+-            incomingSlot = BuildSlot(root, -1);
+-            incomingSlot.root.name = "Incoming Card";
+-            incomingSlot.button.interactable = false;
+-            incomingSlot.button.navigation = new Navigation { mode = Navigation.Mode.None };
+-            incomingSlot.body.raycastTarget = false;
+-            incomingSlot.view.enabled = false;
+-            incomingSlot.keyBack.enabled = incomingSlot.keyRing.enabled = incomingSlot.key.enabled = false;
+-            incomingSlot.root.gameObject.SetActive(false);
+-            takeLabel = UiKit.Text("Take Label", root, "TAKING", true, 24, UiKit.Gold, TextAlignmentOptions.Center, centre, new Vector2(0, LabelY), new Vector2(360, 36), 8f);
+-            dropLabel = UiKit.Text("Drop Label", root, "DROP ONE", true, 24, DropTone, TextAlignmentOptions.Center, centre, new Vector2(0, LabelY), new Vector2(600, 36), 8f);
+-            swapLine = UiKit.Image("Swap Line", root, UiKit.FadeSide, UiKit.Gold, centre, Vector2.zero, new Vector2(400, 2));
+-            swapLine.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+-            swapGem = UiKit.Image("Swap Gem", root, UiKit.Diamond, UiKit.Gold, centre, Vector2.zero, new Vector2(14, 14));
+-            takeLabel.gameObject.SetActive(false);
+-            dropLabel.gameObject.SetActive(false);
+-            swapLine.gameObject.SetActive(false);
+-            swapGem.gameObject.SetActive(false);
+-
+-            // Back (replacing only): returns to the offer.
+-            RectTransform back = Rect("Back", root, centre, new Vector2(0, -360), new Vector2(200, 44));
+-            Image backBack = UiKit.Image("Back", back, UiKit.Pill, new Color(0.02f, 0.03f, 0.08f, 0.85f), centre, Vector2.zero, Vector2.zero, true, 1.15f);
+-            Stretchy(backBack.rectTransform);
+-            backBack.raycastTarget = true;
+-            Image backEdge = UiKit.Image("Edge", back, UiKit.OutlineThin, UiKit.Alpha(UiKit.Gold, 0.5f), centre, Vector2.zero, Vector2.zero, true, 0.7f);
+-            Stretchy(backEdge.rectTransform);
+-            UiKit.Text("Label", back, "BACK", true, 20, UiKit.Gold, TextAlignmentOptions.Center, centre, Vector2.zero, new Vector2(200, 44), 4f);
+-            backButton = back.gameObject.AddComponent<Button>();
+-            backButton.targetGraphic = backBack;
+-            ColorBlock colors = backButton.colors;
+-            colors.highlightedColor = new Color(1f, 0.95f, 0.8f);
+-            colors.selectedColor = new Color(1f, 0.95f, 0.8f);
+-            backButton.colors = colors;
+-            backButton.onClick.AddListener(Back);
+-            back.gameObject.SetActive(false);
++            BuildTable(root);
+             canvas.enabled = false;
+         }
+ 
+@@ -806,6 +692,9 @@ Slot BuildSlot(Transform parent, int index)
+                 s.motes[m] = UiKit.Image("Mote " + (m + 1), r, UiKit.Sparkle, Color.clear, top, Vector2.zero, new Vector2(12, 12));
+                 s.motes[m].enabled = false;
+             }
++            s.action = BuildFace("Action", r, bottom, new Vector2(CardW - 36f, 58f), 23f, 32f);
++            s.action.root.anchoredPosition = new Vector2(0f, 18f);
++            s.artH = ArtH;
+             s.dimmer = UiKit.Image("Dimmer", r, UiKit.Rounded, Color.clear, centre, Vector2.zero, new Vector2(CardW, CardH), true);
+             s.flash = UiKit.Image("Flash", r, UiKit.Rounded, Color.clear, centre, Vector2.zero, new Vector2(CardW, CardH), true);
+             return s;

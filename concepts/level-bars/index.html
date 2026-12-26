@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8"><title>Level bar designs</title>
+<style>
+@font-face{font-family:Cz;src:url(../../StarlitTides/Assets/_StarlitTides/UI/Fonts/Cinzel.ttf)}
+@font-face{font-family:Qs;src:url(../../StarlitTides/Assets/_StarlitTides/UI/Fonts/Quicksand.ttf)}
+body{margin:0;background:#0a0d1c}canvas{display:block;width:1600px}
+</style><canvas id="c" width="1600" height="1650"></canvas>
+<script>
+// Six level bars, drawn at the game's own HUD sizes (a 1920 wide screen), enlarged. Open the page to see them move; ?still=1 for the sheet.
+const still=new URLSearchParams(location.search).get('still'),c=document.getElementById('c'),g=c.getContext('2d'),T=Math.PI*2;
+const MINT='#8cffc7',GOLD='#ffd180',INK='#dbebff',MUTE='#7f8aa8',CY='#5ce1ff',W=300;
+const rgba=(h,a)=>{const n=parseInt(h.slice(1),16);return`rgba(${n>>16},${n>>8&255},${n&255},${a})`};
+const glow=(x,y,r,col,a)=>{const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,rgba(col,a));q.addColorStop(.4,rgba(col,a*.35));q.addColorStop(1,rgba(col,0));g.fillStyle=q;g.fillRect(x-r,y-r,2*r,2*r)};
+const lin=(x0,y0,x1,y1,...s)=>{const q=g.createLinearGradient(x0,y0,x1,y1);s.forEach((v,i)=>q.addColorStop(i/(s.length-1),v));return q};
+const pill=(x,y,w,h)=>{g.beginPath();g.roundRect(x,y-h/2,Math.max(w,0),h,Math.min(h/2,Math.max(w,0)/2))};
+const txt=(s,x,y,sz,col,al='left',f='Cz',sp=0)=>{g.font=`${f=='Cz'?500:600} ${sz}px ${f}`;g.letterSpacing=sp+'px';g.textAlign=al;g.fillStyle='rgba(0,0,10,.6)';g.fillText(s,x+1,y+1.5);g.fillStyle=col;g.fillText(s,x,y);g.letterSpacing='0px'};
+const star4=(x,y,r,col='#fff')=>{g.fillStyle=col;g.beginPath();for(let i=0;i<4;i++){const a=i*T/4-T/4,b=a+T/4;if(!i)g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);g.quadraticCurveTo(x+Math.cos(a+T/8)*r*.1,y+Math.sin(a+T/8)*r*.1,x+Math.cos(b)*r,y+Math.sin(b)*r)}g.fill()};
+const star5=(x,y,r,k=.46)=>{g.beginPath();for(let i=0;i<10;i++){const a=i*T/10-T/4,q=i%2?r*k:r;g[i?'lineTo':'moveTo'](x+Math.cos(a)*q,y+Math.sin(a)*q)}g.closePath()};
+const head=(x,y,t,r=14,col=MINT)=>{const p=1+.08*Math.sin(t*4);glow(x,y,r*2,col,.75);star4(x,y,r*p);g.fillStyle='#fff';g.beginPath();g.arc(x,y,r*.27,0,T);g.fill()};
+const xp=(p,y=28)=>txt(`${Math.floor(p*18)} / 18 XP`,W,y,15,INK,'right','Qs',.5);
+const level=(y=28)=>{txt('LEVEL',0,y,20,GOLD,'left','Cz',3);txt('4',92,y,26,GOLD)};
+function meter(x,y){g.save();g.translate(x,y);glow(0,0,118,CY,.5);g.fillStyle='rgba(5,8,20,.72)';g.beginPath();g.arc(0,0,75,0,T);g.fill();g.lineWidth=14;g.strokeStyle='rgba(255,255,255,.1)';g.beginPath();g.arc(0,0,68,0,T);g.stroke();g.strokeStyle=CY;g.beginPath();g.arc(0,0,68,-T/4,-T/4-T*.8,true);g.stroke();txt('80%',0,8,34,'#eef6ff','center','Qs');txt('LIGHT',2,30,13,'#aeb9d6','center','Cz',3);g.restore()}
+
+const D=[
+['1  Comet','The line itself is the star\u2019s tail: thin at the start, bright where it meets the star',(p,t)=>{level();xp(p);const y=46,x=W*p;
+  g.fillStyle='rgba(255,255,255,.16)';pill(0,y,W,2);g.fill();star4(W,y,7,rgba(GOLD,.75));
+  g.fillStyle=lin(0,0,x,0,rgba(CY,0),rgba(MINT,.75),'#fff');g.beginPath();g.moveTo(0,y);g.quadraticCurveTo(x*.7,y-2.2,x,y-5);g.arc(x,y,5,-T/4,T/4);g.quadraticCurveTo(x*.7,y+2.2,0,y);g.fill();
+  for(let i=0;i<9;i++){const k=(i*.137+t*.12)%1,q=x*(1-k*.6);star4(q,y+Math.sin(i*4.1+t)*8*k,2.4*(1-k),rgba(MINT,.8*(1-k)))}
+  head(x,y,t,16)}],
+['2  Constellation','Stars light up one by one along the line; the last one is your next level',(p,t)=>{level();xp(p);const y=48,ys=[0,-5,3,-4,4,0],N=5,at=q=>{const k=Math.min(q*N,N-1e-6),i=Math.floor(k),f=k-i;return[W*q,y+ys[i]+(ys[i+1]-ys[i])*f]};
+  const path=q=>{g.beginPath();g.moveTo(0,y+ys[0]);for(let i=1;i<=N;i++)if(i/N<q)g.lineTo(W*i/N,y+ys[i]);const e=at(q);g.lineTo(...e)};
+  g.lineJoin=g.lineCap='round';g.setLineDash([2,5]);g.lineWidth=1.5;g.strokeStyle='rgba(219,235,255,.35)';path(1);g.stroke();g.setLineDash([]);
+  g.lineWidth=7;g.strokeStyle=rgba(MINT,.22);path(p);g.stroke();g.lineWidth=2.6;g.strokeStyle='#d9ffee';path(p);g.stroke();
+  for(let i=0;i<=N;i++){const X=W*i/N,Y=y+ys[i],on=p>=i/N-.001;if(i==N){star5(X,Y,10);g.fillStyle='rgba(8,12,30,.9)';g.fill();g.lineWidth=1.6;g.strokeStyle=GOLD;g.stroke()}else{if(on)glow(X,Y,13,MINT,.6);star4(X,Y,on?8:5,on?'#fff':'rgba(180,195,225,.6)')}}
+  head(...at(p),t,14)}],
+['3  Paper boat','Your boat sails to the star, and its glowing wake is the bar',(p,t)=>{level(24);xp(p,24);const y=54,x=W*p,wv=q=>Math.sin(q*.075-t*2.2)*1.8;
+  const wave=(a,b)=>{g.beginPath();for(let q=a;q<=b;q+=2)g[q==a?'moveTo':'lineTo'](q,y+wv(q));g.lineTo(b,y+wv(b))};
+  g.lineCap='round';g.lineWidth=2;g.strokeStyle='rgba(219,235,255,.25)';wave(0,W);g.stroke();
+  g.lineWidth=9;g.strokeStyle=lin(0,0,x,0,rgba(CY,.05),rgba(CY,.4));wave(0,x);g.stroke();g.lineWidth=4;g.strokeStyle=lin(0,0,x+1,0,rgba(CY,.35),MINT,'#fff');wave(0,x);g.stroke();
+  star4(W+4,y-3,11,GOLD);glow(W+4,y-3,20,GOLD,.5);
+  g.save();g.translate(x,y+wv(x));g.rotate(Math.sin(t*1.8)*.05);glow(0,-6,26,MINT,.55);g.scale(1.1,1.1);g.lineWidth=1.7;g.lineJoin='round';g.fillStyle='rgba(12,30,60,.9)';
+  const P=a=>{g.beginPath();a.forEach((v,i)=>g[i?'lineTo':'moveTo'](v[0],v[1]));g.closePath();g.fill();g.stroke()};g.strokeStyle='#ffe2a6';P([[0,-23],[7,-6],[-7,-6]]);g.strokeStyle='#eafff6';P([[-17,-9],[0,-4],[17,-9],[9,2],[-9,2]]);g.restore()}],
+['4  Star medal','The level sits in a gold star and the bar grows straight out of it',(p,t)=>{const y=38,x0=40,L=W-x0,x=x0+L*p;xp(p,20);txt('TO LEVEL 5',68,20,13,MUTE,'left','Cz',2);
+  g.fillStyle='rgba(4,8,20,.8)';pill(x0,y,L,12);g.fill();g.lineWidth=1;g.strokeStyle=rgba(GOLD,.4);g.stroke();
+  g.save();pill(x0,y,L,12);g.clip();g.fillStyle=lin(x0,0,x0+L,0,'#ffb347',GOLD,'#fff3cf');g.fillRect(x0,y-6,x-x0,12);g.fillStyle='rgba(255,255,255,.35)';g.fillRect(x0,y-5,x-x0,3.5);g.restore();
+  head(x,y,t,14,GOLD);glow(24,y,48,GOLD,.4);g.lineJoin='round';star5(24,y,33,.56);g.fillStyle=lin(0,y-33,0,y+33,'#ffe9b8','#e79a3c');g.fill();g.lineWidth=2.5;g.strokeStyle='#fff3d6';g.stroke();g.font='700 25px Cz';g.textAlign='center';g.fillStyle='#3a1c05';g.fillText('4',24,y+9)}],
+['5  Halo','No bar: the star travels around the light dial, so everything is in one place',(p,t)=>{const X=-95,Y=27,R=88,a0=-T/4,a=a0+T*p;g.lineCap='round';g.lineWidth=3;g.strokeStyle='rgba(219,235,255,.2)';g.beginPath();g.arc(X,Y,R,0,T);g.stroke();
+  g.lineWidth=11;g.strokeStyle=rgba(GOLD,.22);g.beginPath();g.arc(X,Y,R,a0,a);g.stroke();for(let i=0;i<60;i++){const u=i/60,v=(i+1.3)/60;g.lineWidth=2+3.5*v;g.strokeStyle=rgba(GOLD,.35+.65*v);g.beginPath();g.arc(X,Y,R,a0+(a-a0)*u,a0+(a-a0)*Math.min(v,1));g.stroke()}
+  star5(X,Y-R,9);g.fillStyle='#0b1024';g.fill();g.lineWidth=1.6;g.strokeStyle=GOLD;g.stroke();head(X+Math.cos(a)*R,Y+Math.sin(a)*R,t,15,GOLD);
+  txt('LEVEL',18,20,20,GOLD,'left','Cz',3);txt('4',110,20,28,GOLD);txt(`${Math.floor(p*18)} / 18 XP`,18,46,16,INK,'left','Qs',.5)}],
+['6  Bottled tide','A glass tube filling with glowing water; the star floats on its surface',(p,t)=>{level(22);xp(p,22);const y=46,h=22,x=Math.max(W*p,4);
+  g.fillStyle='rgba(5,10,28,.78)';pill(0,y,W,h);g.fill();g.save();pill(0,y,W,h);g.clip();
+  const edge=q=>x+Math.sin(q*.35+t*3)*2.5;g.fillStyle=lin(0,0,x,0,'#1267a8','#25c7d9',MINT);g.beginPath();g.moveTo(0,y-h/2);for(let q=-h/2;q<=h/2;q++)g.lineTo(edge(q),y+q);g.lineTo(0,y+h/2);g.fill();
+  g.fillStyle='rgba(255,255,255,.18)';g.beginPath();g.moveTo(0,y+3);for(let q=0;q<=x;q+=3)g.lineTo(q,y+2+Math.sin(q*.06-t*2)*3);g.lineTo(x,y+h/2);g.lineTo(0,y+h/2);g.fill();
+  for(let i=0;i<14;i++){const q=(i*.618%1)*x,r=1+i%3*.7;g.fillStyle=`rgba(255,255,255,${.35+.35*Math.sin(t*2+i)})`;g.beginPath();g.arc(q,y+7-((i*5.3+t*5)%15),r,0,T);g.fill()}g.restore();
+  g.fillStyle='rgba(255,255,255,.28)';pill(9,y-6.5,W-18,2.6);g.fill();g.lineWidth=1.5;g.strokeStyle='rgba(219,245,255,.6)';pill(0,y,W,h);g.stroke();head(x,y,t,17)}]];
+
+const bg=new Image();bg.src='../../docs/images/zone-4-orca-strait.jpg';
+function frame(ms){const t=still?1.2:ms/1000;g.setTransform(1,0,0,1,0,0);g.fillStyle='#0a0d1c';g.fillRect(0,0,1600,1650);
+ D.forEach(([n,d,f],i)=>{const X=20+(i%2)*790,Y=20+Math.floor(i/2)*543,w=770,h=523;g.save();g.beginPath();g.roundRect(X,Y,w,h,16);g.clip();g.fillStyle='#10152b';g.fillRect(X,Y,w,h);
+  g.save();g.beginPath();g.rect(X,Y,w,300);g.clip();g.drawImage(bg,230,0,520,203,X,Y,w,300);g.translate(X+60,Y+46);g.scale(1.38,1.38);g.translate(75,75);meter(0,0);g.translate(95,-27);f(still?.62:(t*.09+i*.13)%1,t);g.restore();
+  txt(n,X+24,Y+342,27,'#fff','left','Cz',1);txt(d,X+24,Y+370,16.5,'#a9b6d6','left','Qs');
+  [.12,.96].forEach((p,k)=>{g.save();const bx=X+24+k*370;g.beginPath();g.roundRect(bx,Y+388,352,117,10);g.clip();g.drawImage(bg,260,20,352,117,bx,Y+388,352,117);g.translate(bx+18,Y+402);g.scale(.82,.82);if(i==4){g.translate(112,27);g.scale(.62,.62);g.translate(0,25);meter(-95,27)}else g.translate(20,22);f(p,t);g.restore()});g.restore()});
+ if(!still)requestAnimationFrame(frame)}
+Promise.all([document.fonts.load('20px Cz'),document.fonts.load('20px Qs'),bg.decode()]).then(()=>frame(0));
+</script>

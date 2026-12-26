@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Cards to replace Bright Wake and Moonlit Gamble</title>
+<style>
+@font-face{font-family:Cz;src:url(../../StarlitTides/Assets/_StarlitTides/UI/Fonts/Cinzel.ttf);font-weight:400 900}
+@font-face{font-family:Qs;src:url(../../StarlitTides/Assets/_StarlitTides/UI/Fonts/Quicksand.ttf);font-weight:300 700}
+*{box-sizing:border-box}body{margin:0;color:#dbebff;font:500 22px/1.32 Qs}
+.s{position:relative;width:1400px;height:820px;overflow:hidden;text-align:center;isolation:isolate}.s:before{content:"";position:absolute;inset:-40px;z-index:-1;filter:blur(14px);background:linear-gradient(#03040ed0,#050716a8 40%,#03040ee0),url(../../docs/images/zone-1-lantern-bay.jpg) center/cover}
+h1{font:500 42px Cz;letter-spacing:4px;color:#ffd180;margin:34px 0 2px}.sub{color:#dbebffd0;font-size:22px}
+.row{display:flex;justify-content:center;gap:42px;margin-top:44px}.col{width:372px}
+.card{position:relative;width:372px;height:460px;border-radius:24px;border:2px solid var(--t);background:linear-gradient(#090b1c 50%,color-mix(in srgb,var(--t) 16%,#090b1c));box-shadow:0 18px 40px #000a,0 0 46px color-mix(in srgb,var(--t) 28%,transparent)}
+.card:after{content:"";position:absolute;inset:5px;border-radius:19px;border:1px solid color-mix(in srgb,var(--t) 40%,transparent);pointer-events:none}
+.art{position:absolute;left:12px;top:12px;width:344px;height:244px;border-radius:15px;background:center/cover;border:1px solid color-mix(in srgb,var(--c) 60%,transparent)}
+.rar{position:absolute;top:-16px;left:50%;transform:translateX(-50%);height:30px;padding:0 26px;border-radius:15px;background:#0a0c1e;border:1.5px solid var(--t);font:600 15px/27px Cz;letter-spacing:4px;color:var(--t)}
+.kind{position:absolute;left:24px;top:24px;height:28px;padding:0 13px;border-radius:14px;background:#060818e0;border:1px solid var(--c);font:700 14px/26px Qs;letter-spacing:3px;color:#fff}
+.pips{position:absolute;top:244px;left:50%;transform:translateX(-50%);display:flex;gap:10px;padding:6px 14px;border-radius:12px;background:#0a0c1e}.pips i{width:10px;height:10px;transform:rotate(45deg);border:1.5px solid var(--c)}.pips i:first-child{background:var(--c);box-shadow:0 0 8px var(--c)}
+.card h2{position:absolute;top:276px;width:100%;margin:0;font:500 29px Cz;letter-spacing:2px;color:#ffd180}
+.card hr{position:absolute;top:322px;left:70px;right:70px;margin:0;border:0;height:2px;background:linear-gradient(90deg,transparent,var(--c),transparent)}
+.card p{position:absolute;top:338px;left:26px;right:26px;margin:0}.n{position:absolute;bottom:20px;left:0;right:0;font-size:17px;color:#ffd180}
+.num{display:inline-block;margin-top:24px;font:600 20px Qs;color:#fff}.num b{color:var(--c)}.job{font:600 21px Cz;letter-spacing:3px;color:var(--c)}
+</style><body><script>
+const s=new URLSearchParams(location.search).get('s')||'blessing';
+const S={blessing:['INSTEAD OF BRIGHT WAKE','Common blessing, 3 ranks','#c7d1e0','COMMON','BLESSING',[
+['1','last_ember','Last Ember','#ff8c4d','COMEBACK','Below 30% light, orbs give 15% more light.','Orbs +15 / 30 / 45% at ranks 1 / 2 / 3'],
+['2','full_net','Full Net','#73ffbf','PRECISION','Catch every orb in a chain of 4 or more for 1% extra light.','Extra light 1 / 2 / 3% at ranks 1 / 2 / 3'],
+['3','rose_gold','Rose Gold','#ff9994','DARING','Rose-gold orbs beside rocks are worth 2 orbs.','Worth 2 / 2.5 / 3 orbs (1.5 today)']]],
+bargain:['INSTEAD OF MOONLIT GAMBLE','Rare bargain, one rank, takes no slot','#52a6ff','RARE','BARGAIN',[
+['4','moonlit_gamble','Moonlit Gamble','#ff7399','POWER OR CHOICE','Take two more cards now. After that, every level offers 2 cards, not 3.','Same name, new deal'],
+['5','small_flame','Small Flame','#ffc261','GAIN OR RESERVE','Orbs give 25% more light, but your lantern holds 30% less.','Full lantern: 70% of today&rsquo;s'],
+['6','stone_hull','Stone Hull','#9ec2ff','ARMOUR OR DASH','Hits cost 25% less light, but your dash takes twice as long to recharge.','Dash every 7 s (3.5 s today)']]]}[s];
+document.body.innerHTML=`<div class="s"><h1>${S[0]}</h1><div class="sub">${S[1]}</div><div class="row">${S[5].map(c=>`<div class="col" style="--t:${S[2]};--c:${c[3]}"><div class="card"><div class="art" style="background-image:url(art/${c[1]}.jpg)"></div><span class="kind">${S[4]}</span><span class="rar">${S[3]}</span>${s=='blessing'?'<span class="pips"><i></i><i></i><i></i></span>':''}<h2>${c[2]}</h2><hr><p>${c[5]}</p></div><div class="num"><div class="job">${c[0]} &nbsp;${c[4]}</div>${c[6]}</div></div>`).join('')}</div></div>`;
+</script>

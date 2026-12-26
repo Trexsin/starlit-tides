@@ -1,0 +1,61 @@
+<!doctype html><meta charset="utf-8"><title>Starlit Tides app icons, round 3: one idea each</title>
+<style>body{margin:0;background:#0b0a1c}canvas{display:block}</style>
+<canvas id="c" width="1024" height="1024"></canvas>
+<script src="../round2/kit.js"></script>
+<script>
+// index.html?i=0 ... 5. One subject, two or three colours, empty space.
+const sky=(...s)=>full(lin(0,-512,0,512,...s));
+const path=(f,fill)=>{g.beginPath();f();g.closePath();g.fillStyle=fill;g.fill()};
+const soft=(c,b,y,f)=>save(()=>{g.shadowColor=c;g.shadowBlur=b;g.shadowOffsetY=y;f()});
+const IV=['#fffdf4','#ffe3b4'],SH=['#b08bc4','#e6bcc4'];
+
+// 0  the boat and its reflection make a star
+function mirror(){sky('#1a1552','#3a2a86',[.5,'#6a4bab'],[.501,'#2f2478'],[1,'#120d40']);glow(0,-60,520,'255,190,170',.30);
+ const half=(a,b,c,d)=>{for(const m of[-1,1]){path(()=>{g.moveTo(0,-404);g.quadraticCurveTo(m*26,-150,m*150,-50);g.lineTo(0,-50)},m<0?a:b);path(()=>{g.moveTo(m*372,-54);g.quadraticCurveTo(m*150,-46,0,-112);g.lineTo(0,0);g.lineTo(m*196,0);g.quadraticCurveTo(m*306,-8,m*372,-54)},m<0?c:d)}};
+ save(()=>{g.scale(1,-1);const r=layer(()=>half('#6d5fc0','#a99be6','#54479f','#8d7dd2'));const o=layer(()=>{put(r);g.globalCompositeOperation='destination-in';g.fillStyle=lin(0,0,0,-420,'rgba(0,0,0,.95)','rgba(0,0,0,.35)');g.fillRect(-512,-512,1024,1024);g.globalCompositeOperation='destination-out';for(const[y,h,w]of[[-58,7,500],[-124,9,500],[-200,11,500],[-286,13,500]])g.fillRect(-w,y,2*w,h)});put(o)});
+ soft('rgba(30,8,80,.45)',40,6,()=>put(layer(()=>half(lin(-120,0,0,-200,...SH),lin(0,-400,150,-50,...IV),lin(-372,0,0,0,'#9c78ba','#d9a7bd'),lin(0,0,372,0,'#fff6e0','#ffcf98')))))}
+
+// 1  the moon is the sail
+function moonsail(){sky('#1b2a7a','#111b58','#080d33');
+ const moon=layer(()=>{g.fillStyle=lin(-60,-380,240,180,'#fffaf0','#ffe6bd','#f7bd86');g.beginPath();g.arc(-6,-104,276,0,TAU);g.fill();g.globalCompositeOperation='destination-out';g.beginPath();g.arc(-112,-150,238,0,TAU);g.fill()});
+ soft('rgba(255,205,150,.45)',60,0,()=>put(moon));
+ soft('rgba(255,205,150,.30)',40,0,()=>path(()=>{g.moveTo(-318,196);g.quadraticCurveTo(0,276,330,176);g.bezierCurveTo(262,350,-222,362,-318,196)},lin(-318,0,330,0,'#e79c74','#ffd9a4','#fff6e2')))}
+
+// 2  one clean wave over one small boat, on paper
+function quietwave(){sky('#fff8ea','#fbe6cc');
+ const outer=[[-1000,620],[-760,-40],[-600,-300],[-240,-380],[60,-440],[318,-372],[352,-150]],inner=[[560,520],[120,440],[-150,300],[-150,60],[-150,-160],[110,-296],[338,-134]];
+ const cs=['#12245f','#1c3f9a','#2b68c9','#59a2e6','#a9d8f4'];cs.forEach((c,k)=>{const s=[0,.30,.55,.76,.90][k],P=[];for(let i=0;i<=120;i++){const t=i/120,a=bez(outer,t),b=bez(inner,t);P.push([mix(a[0],b[0],s),mix(a[1],b[1],s)])}
+  soft('rgba(10,20,80,.28)',26,4,()=>path(()=>{P.forEach(p=>g.lineTo(...p));for(let i=120;i>=0;i--)g.lineTo(...bez(inner,i/120))},c))});
+ boat(214,326,280,-.08);soft('rgba(10,20,80,.22)',24,-2,()=>path(()=>{g.moveTo(-512,512);g.lineTo(-512,430);g.bezierCurveTo(-200,470,40,330,512,372);g.lineTo(512,512)},lin(-300,0,512,0,'#12245f','#2b68c9')))}
+const boat=(x,y,s,rot=0,sil)=>save(()=>{g.translate(x,y);g.rotate(rot);g.scale(s,s);
+ path(()=>{g.moveTo(-.02,-.78);g.bezierCurveTo(-.10,-.46,-.18,-.22,-.25,.05);g.lineTo(.05,.05)},sil||'#d8735c');path(()=>{g.moveTo(-.02,-.78);g.quadraticCurveTo(0,-.3,.04,.05);g.lineTo(.28,.05);g.bezierCurveTo(.21,-.24,.10,-.50,-.02,-.78)},sil||'#f6a56e');
+ path(()=>{g.moveTo(-.54,-.24);g.quadraticCurveTo(0,.20,.54,-.24);g.quadraticCurveTo(.47,.05,.36,.22);g.lineTo(-.36,.22);g.quadraticCurveTo(-.47,.05,-.54,-.24)},sil||lin(-.5,0,.5,0,'#c9574f','#f08a5c'))});
+
+// 3  a single star lights the way
+function firstlight(){sky('#071a3a','#0c3558',[.66,'#1f7d8c'],[.661,'#0c3f5c'],[1,'#041428']);const hz=163;
+ add(()=>{g.fillStyle=lin(0,-512,0,hz,'rgba(190,255,240,0)',[.35,'rgba(200,255,240,.5)'],[1,'rgba(255,240,205,.55)']);path(()=>{g.moveTo(-3,-512);g.lineTo(3,-512);g.lineTo(9,hz);g.lineTo(-9,hz)},g.fillStyle)});
+ glow(0,-215,440,'140,240,230',.55);glow(0,-215,150,'255,250,225',.9);save(()=>{g.translate(0,-215);path(()=>{const R=[236,150,176,150];g.moveTo(0,-R[0]);g.quadraticCurveTo(12,-12,R[1],0);g.quadraticCurveTo(12,12,0,R[2]);g.quadraticCurveTo(-12,12,-R[3],0);g.quadraticCurveTo(-12,-12,0,-R[0])},'#fffdf2')});
+ glow(0,hz,360,'255,225,170',.45);
+ for(let i=0;i<9;i++){const t=i/8,y=hz+34+t*250,w=mix(120,26,t)*(i%2?.72:1);g.fillStyle=`rgba(255,240,205,${.85-.6*t})`;g.beginPath();g.ellipse(0,y,w,mix(5,8,t),0,0,TAU);g.fill()}
+ boat(0,hz-24,214,0,'#04182f')}
+
+// 4  the whale's tail
+function tail(){sky('#2c1658','#7a2f7c',[.55,'#e0697c'],[.71,'#ffc08a'],[.711,'#7b3a80'],[1,'#1e1048']);
+ glow(0,214,460,'255,205,150',.5);
+ const T=()=>{g.moveTo(-86,300);g.bezierCurveTo(-62,170,-44,90,-52,10);g.bezierCurveTo(-90,-90,-250,-96,-384,-226);g.bezierCurveTo(-250,-262,-80,-262,0,-138);g.bezierCurveTo(80,-262,250,-262,384,-226);g.bezierCurveTo(250,-96,90,-90,52,10);g.bezierCurveTo(44,90,62,170,86,300)};
+ soft('rgba(40,8,70,.45)',44,10,()=>path(T,lin(0,-250,0,300,'#2d2a86','#1d1a5e','#150f42')));
+ save(()=>{g.beginPath();T();g.clip();g.fillStyle=lin(0,0,400,0,'rgba(120,130,255,0)','rgba(150,150,255,.45)');g.fillRect(0,-300,400,600);g.strokeStyle='#ffd9a4';g.lineWidth=16;g.beginPath();g.moveTo(-384,-226);g.bezierCurveTo(-250,-262,-80,-262,0,-138);g.bezierCurveTo(80,-262,250,-262,384,-226);g.stroke()});
+ path(()=>{g.moveTo(-512,512);g.lineTo(-512,232);g.bezierCurveTo(-260,206,-160,262,0,262);g.bezierCurveTo(160,262,260,206,512,232);g.lineTo(512,512)},lin(0,216,0,512,'#8a4590','#3f2272','#1a0e42'));
+ g.lineCap='round';for(const[y,w,a]of[[306,230,.75],[362,150,.5],[412,80,.3]]){g.strokeStyle=`rgba(255,214,170,${a})`;g.lineWidth=9;g.beginPath();g.moveTo(-w,y-8);g.quadraticCurveTo(0,y+22,w,y-8);g.stroke()}}
+
+// 5  the boat carries the moon as its lantern
+function moonlantern(){sky('#120f3c','#2a2168','#4b357f');const mx=92,my=-96,r=196;glow(mx,my,560,'255,190,130',.55);
+ g.lineCap='round';g.strokeStyle='#f3c48c';g.lineWidth=15;g.beginPath();g.moveTo(-226,250);g.bezierCurveTo(-286,-40,-250,-420,-20,-424);g.bezierCurveTo(64,-424,mx,-390,mx,my-r-2);g.stroke();
+ soft('rgba(255,210,150,.75)',70,0,()=>dot(mx,my,r,stops(g.createRadialGradient(mx-60,my-70,20,mx,my,r*1.05),['#fffdf3','#fff0cd',[.8,'#ffd498'],[1,'#f7ae74']])));
+ save(()=>{g.beginPath();g.arc(mx,my,r,0,TAU);g.clip();g.filter='blur(9px)';for(const[a,b,c]of[[-.42,-.28,.24],[.40,-.42,.17],[.30,.34,.27],[-.30,.48,.13]])dot(mx+a*r,my+b*r,c*r,'rgba(232,150,96,.30)')});
+ soft('rgba(20,6,60,.5)',36,8,()=>{path(()=>{g.moveTo(-350,176);g.quadraticCurveTo(-20,300,350,176);g.quadraticCurveTo(306,330,214,400);g.lineTo(-214,400);g.quadraticCurveTo(-306,330,-350,176)},lin(-350,0,350,0,'#a57cc0','#e7b3b4','#fff2d8'))});
+ g.strokeStyle='#fff3d8';g.lineWidth=11;g.beginPath();g.moveTo(-350,176);g.quadraticCurveTo(-20,300,350,176);g.stroke();
+ path(()=>{g.moveTo(-512,512);g.lineTo(-512,372);g.bezierCurveTo(-250,330,-120,410,60,384);g.bezierCurveTo(240,358,350,352,512,384);g.lineTo(512,512)},lin(0,350,0,512,'#4c5fd0','#1d2078'))}
+
+[mirror,moonsail,quietwave,firstlight,tail,moonlantern][+Q.get('i')||0]();
+</script>
