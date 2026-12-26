@@ -289,6 +289,9 @@ namespace StarlitTides
             }
         }
 
+        /// <summary>The dash is ready again at once (a smashed Star Geode).</summary>
+        public void RefillDash() { lastDashTime = Mathf.Min(lastDashTime, Time.time - DashCooldown); }
+
         /// <summary>Shoves the boat (the orcas' wave-wash). The push fades out by itself.</summary>
         public void Push(Vector3 push)
         {

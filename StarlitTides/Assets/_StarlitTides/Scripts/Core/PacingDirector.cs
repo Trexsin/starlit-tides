@@ -10,7 +10,7 @@
 //   SeaEvent 30%   something the sea does to you (sea events plug in here)
 //   Hunt     44%   mixed creatures, shorter gaps between encounters
 //   Swarm    56%   the most hunters at once
-//   SeaEvent 68%   the zone's other sea event
+//   SeaEvent 68%   a sea event of the other kind (the zone's own / roaming)
 //   Hunt     80%
 //   Approach 93%   calm before the zone's end (the boss waits here)
 //

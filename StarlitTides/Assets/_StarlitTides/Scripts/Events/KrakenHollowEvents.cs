@@ -21,9 +21,12 @@ namespace StarlitTides
     public class ArgonautDrift : SeaEvent
     {
         public override string Title { get { return "Argonaut Drift"; } }
+        public override Prize Prize { get { return Prize.Pearl; } }
         public override string Hint { get { return "Argonauts carry pearls of light. Brush past to take them"; } }
         public override Color Tint { get { return new Color(1f, 0.9f, 0.72f); } }
         public override bool SeaLashes { get { return false; } }   // a gift: nothing strikes
+        const int Full = 10;
+        public override string Progress(SeaEventDirector d) { return Mathf.Min(taken, Full) + " / " + Full + " pearls of light"; }
 
         readonly List<ArgonautDrifter> argonauts = new List<ArgonautDrifter>();
         readonly HashSet<Orb> pearls = new HashSet<Orb>();
@@ -44,8 +47,9 @@ namespace StarlitTides
                 yield return null;
             }
             yield return SeaEventDirector.Wait(3f);
+            if (taken >= Full) d.WinPrize();
             if (taken > 0)
-                SeaEventDirector.Pay(Mathf.Clamp01(taken / 10f), 0.15f, 1200f, SeaEventDirector.EventXp,
+                SeaEventDirector.Pay(Mathf.Clamp01(taken / (float)Full), 0.15f, 1200f, SeaEventDirector.EventXp,
                                      "<color=#FFE6B8>" + taken + (taken == 1 ? " argonaut pearl" : " argonaut pearls") + "</color>");
         }
 
@@ -96,6 +100,7 @@ namespace StarlitTides
     public class InkTide : SeaEvent
     {
         public override string Title { get { return "Ink Tide"; } }
+        public override Prize Prize { get { return Prize.Card; } }
         public override string Hint { get { return "Ink hides the sea. Watch for the red paths. Every orb gives double light"; } }
         public override Color Tint { get { return new Color(0.78f, 0.6f, 1f); } }
 
@@ -162,6 +167,7 @@ namespace StarlitTides
     public class TheWatcher : SeaEvent
     {
         public override string Title { get { return "The Watcher"; } }
+        public override Prize Prize { get { return Prize.Card; } }
         public override string Hint { get { return "Stay out of its gaze. Linger and an arm strikes"; } }
         public override Color Tint { get { return new Color(1f, 0.82f, 0.5f); } }
 

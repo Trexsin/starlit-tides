@@ -4,6 +4,7 @@
 // them in the one place that already decides each value:
 //
 //   DrainMul, OrbLightMul, TideMul   DifficultyManager (DrainPerSecond, OrbValue, TideSpeed)
+//   EmberOrbAdd                      Orb (extra light from an orb caught while the lantern is under EmberBelow)
 //   MaxLightAdd                      LightMeter (the meter can hold more than 100%)
 //   DashCooldownMul, DashInvulnAdd   BoatController
 //   DamageTakenMul, CreatureDamageMul BoatController.TakeHit
@@ -19,6 +20,7 @@
 //   AbilityHaste, EchoChance         Ability (recharge speed; chance to recharge at once after firing)
 //   SecondWind                       AbilitySystem (relight once per zone)
 //   Luck                             RunCards.Offer (Rare and better cards more likely)
+//   OfferSize                        LevelSystem (how many cards a level offers)
 //   ZoneRefillAdd                    LevelSystem (extra light when a new zone starts)
 //
 // Everything goes back to neutral when a run starts (GameManager.StartRun);
@@ -30,6 +32,9 @@ namespace StarlitTides
     {
         public static float DrainMul = 1f;
         public static float OrbLightMul = 1f;
+        /// <summary>Last Ember works while the lantern holds less light than this.</summary>
+        public const float EmberBelow = 0.3f;
+        public static float EmberOrbAdd = 0f;
         public static float TideMul = 1f;
         public static float MaxLightAdd = 0f;
         public static float DashCooldownMul = 1f;
@@ -51,12 +56,14 @@ namespace StarlitTides
         public static float EchoChance = 0f;
         public static bool SecondWind;
         public static float Luck = 0f;
+        public static int OfferSize = 3;
         public static float ZoneRefillAdd = 0f;
 
         public static void Reset()
         {
             DrainMul = 1f;
             OrbLightMul = 1f;
+            EmberOrbAdd = 0f;
             TideMul = 1f;
             MaxLightAdd = 0f;
             DashCooldownMul = 1f;
@@ -78,10 +85,12 @@ namespace StarlitTides
             EchoChance = 0f;
             SecondWind = false;
             Luck = 0f;
+            OfferSize = 3;
             ZoneRefillAdd = 0f;
             Harbour.Apply();
             TidePact.Apply();
             RouteChoice.ApplyCurrent();
+            SeaPrizes.Apply();
         }
     }
 }

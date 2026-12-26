@@ -17,6 +17,7 @@ namespace StarlitTides
     public class MeteorShower : SeaEvent
     {
         public override string Title { get { return "Meteor Shower"; } }
+        public override Prize Prize { get { return Prize.Starburst; } }
         public override string Hint { get { return "Stars are falling. Dodge the rings, then grab the stardust"; } }
         public override Color Tint { get { return new Color(1f, 0.85f, 0.5f); } }
 
@@ -86,6 +87,8 @@ namespace StarlitTides
     {
         public override bool HoldsEncounters { get { return false; } }   // the hunters keep coming
         public override string Title { get { return "New Moon"; } }
+        public override Prize Prize { get { return Prize.Card; } }
+        public override int Gather { get { return 14; } }
         public override string Hint { get { return "Only your lantern lights the sea. Every orb gives double light"; } }
         public override Color Tint { get { return new Color(0.7f, 0.7f, 1f); } }
 
@@ -106,7 +109,7 @@ namespace StarlitTides
                 LightVision.EventDarkness = dark * 0.35f;
                 yield return null;
             }
-            d.PayCaught(14, 0.15f, 1200f);
+            d.PayCaught(0.15f, 1200f);
         }
 
         static void Double(Orb orb)

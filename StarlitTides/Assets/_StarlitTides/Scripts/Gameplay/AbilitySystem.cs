@@ -9,8 +9,8 @@
 //   Passive   Firefly Lure, Moonbeam, Starcall, Lotus Bloom, Wisp Orbit, Glow Trail, Paper Double,
 //             Bubble Shield
 //
-// Only Wisp Orbit (and Second Wind) stuns (Obstacle.Stun): it stops an attack mid-strike, costs the hunter
-// one attempt and leaves orbs behind. Lantern Flare pushes (Obstacle.Shove), Siren Song charms
+// Wisp Orbit and Glow Trail (and Second Wind) stun (Obstacle.Stun): it stops an attack mid-strike, costs
+// the hunter one attempt and leaves orbs behind. Lantern Flare pushes (Obstacle.Shove), Siren Song charms
 // (Obstacle.Charm) and Paper Double draws an attack off (AttackDirector.Decoy).
 //
 // The light itself is drawn with StarlitTides/AbilityGlow (Resources), on
@@ -30,8 +30,6 @@ namespace StarlitTides
         public static AbilitySystem Instance { get; private set; }
         /// <summary>An ability went off (its card id).</summary>
         public static event System.Action<string> OnAbilityFired;
-        /// <summary>How fast the lantern burns (Glow Trail: below 1 at full speed). DifficultyManager reads it.</summary>
-        public static float DrainMul = 1f;
         /// <summary>A held ability finished recharging (its card id).</summary>
         public static event System.Action<string> OnAbilityReady;
         /// <summary>An active ability's key was pressed before it had recharged (its card id).</summary>
@@ -75,7 +73,7 @@ namespace StarlitTides
 
         void OnDestroy()
         {
-            if (Instance == this) { Instance = null; DrainMul = 1f; }
+            if (Instance == this) Instance = null;
             if (hurtMeter != null) hurtMeter.OnDamaged -= HandleHurt;
             if (BoatController.BlockHit == TryBlock) BoatController.BlockHit = null;
             foreach (Material m in materials) if (m != null) Destroy(m);
@@ -182,10 +180,13 @@ namespace StarlitTides
             foreach (Ability a in abilities) if (a != giver && a.Rank > 0) a.Refund(share);
         }
 
+        /// <summary>True once any ability is held.</summary>
+        public bool HasAny { get { foreach (Ability a in abilities) if (a.Rank > 0) return true; return false; } }
+
         /// <summary>True while another ability is recharging, so a blue star has something to feed.</summary>
         public bool AnyRecharging(Ability giver)
         {
-            foreach (Ability a in abilities) if (a != giver && a.Rank > 0 && !(a is GlowTrail) && a.Ready01 < 0.9f) return true;
+            foreach (Ability a in abilities) if (a != giver && a.Rank > 0 && a.Ready01 < 0.9f) return true;
             return false;
         }
 
@@ -225,7 +226,7 @@ namespace StarlitTides
         bool TryBlock(Obstacle obstacle)
         {
             foreach (Ability a in abilities) if (a.Rank > 0 && a.TryBlock(obstacle)) return true;
-            return false;
+            return SeaPrizes.TryBlock(obstacle);   // a ward won from a sea event, last: it is used up for good
         }
 
         // The boat's lantern takes on the colours of the cards held (weighted by rank).

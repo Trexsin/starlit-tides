@@ -20,6 +20,8 @@ namespace StarlitTides
             public float life, age, size;
             public Vector3 shape = Vector3.one;   // non-uniform scale (columns)
             public bool withTide = true;
+            public bool afloat;           // rides the water's surface, 'lift' metres above it
+            public float lift;
             public PropShape form;
             public Vector3 lastPos;
             public float phase;
@@ -82,6 +84,18 @@ namespace StarlitTides
             return ring;
         }
 
+        /// <summary>Takes over a model (a shell, a chest, a whale calf): it drifts, grows in and is cleared like the
+        /// glowing shapes. The event turns it and moves its parts.</summary>
+        public Prop Adopt(GameObject go, float lift = 0f, bool withTide = true)
+        {
+            if (go == null) return null;
+            go.transform.SetParent(transform, true);
+            Prop p = new Prop { t = go.transform, size = 1f, shape = go.transform.localScale, withTide = withTide, afloat = true, lift = lift, lastPos = go.transform.position };
+            go.transform.localScale = Vector3.zero;
+            props.Add(p);
+            return p;
+        }
+
         public void Kill(Prop p)
         {
             if (p == null || p.t == null) return;
@@ -99,6 +113,7 @@ namespace StarlitTides
                 if (p.t == null) { props.RemoveAt(i); continue; }
                 p.age += dt;
                 Vector3 pos = p.t.position + (p.velocity + (p.withTide ? Vector3.back * tide : Vector3.zero)) * dt;
+                if (p.afloat) pos.y = AbilitySystem.WaterHeight(pos) + p.lift;
                 p.t.position = pos;
                 // Grow in quickly, shrink away over the last 30% of its life.
                 float grow = Mathf.Clamp01(p.age / 0.4f);

@@ -240,7 +240,7 @@ namespace StarlitTides
 
             // Home: the zone's end.
             int home = followers.Count;
-            d.Succeeded = home > 0;
+            d.Succeeded = home >= 3;
             foreach (var f in followers) if (f.Alive) SeaEventDirector.Burst(f.t.position);
             if (home > 0)
                 SeaEventDirector.Pay(home == Count ? 1f : home * 0.17f, 0.25f, 2000f, ActivityDirector.ActivityXp,

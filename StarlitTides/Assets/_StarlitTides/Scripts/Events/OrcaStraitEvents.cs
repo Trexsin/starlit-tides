@@ -17,6 +17,7 @@ namespace StarlitTides
     public class Whirlpool : SeaEvent
     {
         public override string Title { get { return "Whirlpool"; } }
+        public override Prize Prize { get { return Prize.Calm; } }
         public override string Hint { get { return "The sea is turning. Fight the pull, keep off the core"; } }
         public override Color Tint { get { return new Color(0.55f, 0.85f, 1f); } }
 
@@ -147,6 +148,7 @@ namespace StarlitTides
     public class IceFloeMaze : SeaEvent
     {
         public override string Title { get { return "Ice Floe Maze"; } }
+        public override Prize Prize { get { return Prize.Fill; } }
         public override string Hint { get { return "Floes fill the strait. Follow the open water"; } }
         public override Color Tint { get { return new Color(0.75f, 0.92f, 1f); } }
 
