@@ -12,6 +12,8 @@
 //               'changed'      the game noticed its memory or clock being changed
 //               'implausible'  the numbers don't fit the game's rules
 // =============================================================================
+import { readStory } from './run-story.js';
+import { count, text } from './text.js';
 import { LIMITS, cleanName, validateSubmission } from './validate.js';
 
 export const OUTCOMES = ['sailing', 'sunk', 'left'];
@@ -19,19 +21,6 @@ export const OUTCOMES = ['sailing', 'sunk', 'left'];
 export const MAX_REPORT_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 
 const ID = /^[0-9a-f]{32}$/;
-const MAX_INT = 2_147_483_647;
-
-/** Printable text cut to a length ('' if it isn't text). */
-function text(raw, max) {
-  if (typeof raw !== 'string') return '';
-  return raw.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, max).toWellFormed().trim();
-}
-
-/** A whole number from 0 to max (anything else becomes the nearest end, or 0). */
-function count(raw, max = MAX_INT) {
-  const n = Math.floor(Number(raw));
-  return Number.isFinite(n) ? Math.min(max, Math.max(0, n)) : 0;
-}
 
 /**
  * @param body   what the game sent
@@ -74,6 +63,7 @@ export function validateRunLog(body, token, now = Date.now()) {
     boat: text(body.boat, 32),
     cards: text(body.cards, 600),
     verified: token !== null,
+    story: readStory(body),
     startedAt: new Date(startedAt).toISOString(),
   };
 

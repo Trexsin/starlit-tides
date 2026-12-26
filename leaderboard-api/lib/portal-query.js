@@ -10,38 +10,40 @@
 /** A run still "sailing" but silent for this long never sent its ending (closed, crashed or offline). */
 const SILENT = `interval '30 minutes'`;
 
-const ALL_RUNS = `
+export const ALL_RUNS = `
   logged AS (
     SELECT r.id::text AS id, r.player_id::text AS player, COALESCE(s.name, r.name)::text AS typed, r.platform, r.device, r.os, r.version,
            r.outcome, r.sunk_by, r.daily, r.pact, r.score, r.orbs, r.distance, r.duration, r.zone, r.level, r.best_combo, r.near_misses,
-           r.bosses, r.pearls, r.boat, r.cards, r.verified, r.flag, r.started_at, r.updated_at, s.id IS NOT NULL AS posted
+           r.bosses, r.pearls, r.boat, r.cards, r.verified, r.flag, r.story, r.started_at, r.updated_at, s.id IS NOT NULL AS posted
     FROM runs r LEFT JOIN scores s ON s.run_id = r.run_id
     UNION ALL
     SELECT 'score-' || s.id, 'name:' || lower(s.name), s.name, 'Unknown', '', '', s.version,
            'sunk', '', s.daily, s.pact, s.score, s.orbs, s.distance, s.duration, s.zone, NULL, NULL, NULL,
-           NULL, NULL, '', '', s.run_id IS NOT NULL, '', s.created_at - s.duration * interval '1 second', s.created_at, true
+           NULL, NULL, '', '', s.run_id IS NOT NULL, '', NULL, s.created_at - s.duration * interval '1 second', s.created_at, true
     FROM scores s WHERE NOT EXISTS (SELECT 1 FROM runs r WHERE r.run_id = s.run_id)
   ),
   names AS (
     SELECT DISTINCT ON (player) player, typed AS name FROM logged WHERE typed <> '' ORDER BY player, started_at DESC
   ),
   all_runs AS (
-    SELECT l.*, COALESCE(n.name, '') AS name,
+    SELECT l.*, COALESCE(n.name, '') AS name, row_number() OVER (PARTITION BY player ORDER BY started_at, id)::int AS nth,
+           COALESCE(story->>'left', '') AS left_by, (story->>'fps')::int AS fps, (story->>'low')::int AS fps_low,
            CASE WHEN outcome <> 'sailing' THEN outcome WHEN updated_at > now() - ${SILENT} THEN 'sailing' ELSE 'lost' END AS status
     FROM logged l LEFT JOIN names n USING (player)
   )`;
 
 const RUN_COLUMNS = `id, player, name, platform, device, os, version, status, sunk_by, daily, pact, score, orbs, distance, duration, zone,
-  level, best_combo, near_misses, bosses, pearls, boat, cards, verified, flag, posted, started_at, updated_at`;
+  level, best_combo, near_misses, bosses, pearls, boat, cards, verified, flag, posted, started_at, updated_at,
+  nth, left_by, fps, fps_low`;
 
-const RUN_SORTS = ['started_at', 'name', 'platform', 'version', 'status', 'score', 'distance', 'duration', 'zone', 'orbs'];
+const RUN_SORTS = ['started_at', 'name', 'platform', 'version', 'status', 'score', 'distance', 'duration', 'zone', 'orbs', 'fps'];
 const PLAYER_SORTS = ['last_seen', 'first_seen', 'name', 'runs', 'played', 'best_score', 'best_zone'];
 export const PAGE = 50;
 export const CSV_ROWS = 15_000;   // about 4 MB, the most Vercel sends in one reply
 
-/** WHERE for the filters in a query string: { where, params }. Unknown or empty ones are left out. */
-export function filters(query) {
-  const params = [], parts = [];
+/** WHERE for the filters in a query string: { where, params }. Unknown or empty ones are left out. Values are added to params. */
+export function filters(query, params = []) {
+  const parts = [];
   const add = (sql, value) => { params.push(value); parts.push(sql.replaceAll('?', '$' + params.length)); };
   const text = (key) => (typeof query[key] === 'string' ? query[key].slice(0, 100) : '');
   const time = (key) => {
@@ -56,6 +58,10 @@ export function filters(query) {
   if (text('status')) add('status = ?', text('status'));
   if (text('sunk')) add('sunk_by = ?', text('sunk'));
   if (text('player')) add('player = ?', text('player'));
+  if (text('device')) add('device = ?', text('device'));
+  if (text('card')) add(`', ' || cards LIKE ?`, `%, ${text('card').replace(/[\\%_]/g, '\\$&')} %`);
+  if (text('left') === 'crash') parts.push(`left_by = 'crash'`);
+  if (text('first') === '1') parts.push('nth = 1');
   if (/^\d{1,3}$/.test(text('zone'))) add('zone = ?::int', Number(text('zone')));
   if (text('zone') === '8+') parts.push('zone >= 8');   // past Kraken Hollow the zones come round again
   if (text('mode') === 'open') parts.push('daily = 0');
@@ -79,7 +85,7 @@ function offset(query) {
   return Number.isFinite(page) && page > 1 ? (Math.min(page, 100_000) - 1) * PAGE : 0;
 }
 
-function timeZone(raw) {
+export function timeZone(raw) {
   try { return new Intl.DateTimeFormat('en', { timeZone: String(raw || 'UTC') }).resolvedOptions().timeZone; }
   catch { return 'UTC'; }
 }
@@ -109,30 +115,9 @@ export function playersQuery(query) {
   };
 }
 
-/** Everything above the table, in one trip to the database: one row, one column per question. */
-export function summaryQuery(query) {
-  const { where, params } = filters(query);
-  params.push(timeZone(query.tz));
-  const tz = '$' + params.length;
-  const counted = (column, rest = '') => `(SELECT COALESCE(json_agg(t), '[]') FROM (
-        SELECT ${column} AS key, count(*)::int AS runs FROM f ${rest} GROUP BY 1 ORDER BY 2 DESC, 1) t)`;
-  return {
-    text: `WITH ${ALL_RUNS}, f AS MATERIALIZED (SELECT * FROM all_runs ${where})
-      SELECT
-        (SELECT json_build_object('runs', count(*)::int, 'players', count(DISTINCT player)::int, 'played', COALESCE(sum(duration), 0)::bigint,
-            'median', COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY duration) FILTER (WHERE status <> 'sailing'), 0)::int,
-            'best', COALESCE(max(score), 0), 'metres', COALESCE(sum(distance), 0)::bigint,
-            'posted', (count(*) FILTER (WHERE posted))::int, 'sailing', (count(*) FILTER (WHERE status = 'sailing'))::int) FROM f) AS totals,
-        (SELECT COALESCE(json_agg(t), '[]') FROM (
-            SELECT to_char(started_at AT TIME ZONE ${tz}, 'YYYY-MM-DD') AS key, count(*)::int AS runs, count(DISTINCT player)::int AS players
-            FROM f GROUP BY 1 ORDER BY 1) t) AS days,
-        ${counted('zone', `WHERE zone > 0 AND status <> 'sailing'`)} AS zones,
-        ${counted('platform')} AS platforms,
-        ${counted('sunk_by', `WHERE sunk_by <> ''`)} AS sunk,
-        (SELECT COALESCE(json_agg(DISTINCT platform), '[]') FROM all_runs) AS all_platforms,
-        (SELECT COALESCE(json_agg(DISTINCT version), '[]') FROM all_runs) AS all_versions`,
-    params,
-  };
+/** One run with its whole story. */
+export function runQuery(query) {
+  return { text: `WITH ${ALL_RUNS} SELECT ${RUN_COLUMNS}, story FROM all_runs WHERE id = $1`, params: [String(query.id ?? '').slice(0, 64)] };
 }
 
 /** Rows as a CSV file. Cells that a spreadsheet would run as a formula are made plain text. */
