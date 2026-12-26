@@ -96,6 +96,7 @@ namespace StarlitTides
         {
             PacingDirector.OnBeatStarted += HandleBeat;
             GameManager.OnRunStarted += ResetDirector;
+            GameManager.OnRevived += HandleRevived;
             GameManager.OnStateChanged += HandleState;
             BoatController.OnHit += HandleHit;
             Orb.OnCollected += HandleOrb;
@@ -105,6 +106,7 @@ namespace StarlitTides
         {
             PacingDirector.OnBeatStarted -= HandleBeat;
             GameManager.OnRunStarted -= ResetDirector;
+            GameManager.OnRevived -= HandleRevived;
             GameManager.OnStateChanged -= HandleState;
             BoatController.OnHit -= HandleHit;
             Orb.OnCollected -= HandleOrb;
@@ -127,6 +129,14 @@ namespace StarlitTides
             met.Clear();
             metThisRun.Clear();
             if (!DailyVoyage.IsDailyRun) met.AddRange(PlayerPrefs.GetString(MetKey, "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+            slotStage = -1;
+            pending = false; lastBeat = -1;
+        }
+
+        // The zone's events come round again (what was met this run is remembered).
+        void HandleRevived()
+        {
+            StopEvent();
             slotStage = -1;
             pending = false; lastBeat = -1;
         }

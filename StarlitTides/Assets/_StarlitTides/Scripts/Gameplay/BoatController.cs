@@ -211,11 +211,14 @@ namespace StarlitTides
         Quaternion waveTilt = Quaternion.identity;
         float heaveVel, wavePitch, wavePitchVel, waveRoll, waveRollVel;
         bool sinking;
+        Coroutine sinkRoutine;
+        Vector3 mooring;   // where the boat starts a run
         float lastEdgeBump = -10f;
 
         void Awake()
         {
             Instance = this;
+            mooring = transform.position;
 
             // Kinematic: we move the boat ourselves. The Rigidbody is only
             // there so trigger collisions get reported.
@@ -573,7 +576,26 @@ namespace StarlitTides
         {
             if (sinking) return;
             sinking = true;
-            StartCoroutine(SinkRoutine(duration));
+            sinkRoutine = StartCoroutine(SinkRoutine(duration));
+        }
+
+        /// <summary>Afloat again where a run starts, still in the water (a revive).</summary>
+        public void Refloat()
+        {
+            if (sinkRoutine != null) StopCoroutine(sinkRoutine);
+            sinkRoutine = null;
+            sinking = false;
+            transform.position = mooring;
+            velocity = externalVelocity = seaDrift = Vector3.zero;
+            Throttle = Surge = 0f;
+            yaw = yawVel = roll = heaveVel = wavePitch = wavePitchVel = waveRoll = waveRollVel = 0f;
+            lift = Lift = 0f;
+            airborneUntil = 0f;
+            dashEndTime = dashPressedAt = -10f;
+            lastHitTime = -100f;
+            floatReady = false;
+            Release();
+            GrantInvulnerability(2f);
         }
 
         IEnumerator SinkRoutine(float duration)

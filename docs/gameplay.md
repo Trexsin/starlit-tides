@@ -30,7 +30,7 @@ Every card has a rarity, and each rarity opens at a level:
 | Legendary | 6 | - | 10% | 16% |
 | Mythic | 10 | - | 3% | 6% |
 
-Every offer in a row without a Rare or better adds 6 to the Rare weight, and luck (Lucky Current, Lucky Star) multiplies Rare and above. Cards you hold weigh twice as much as new ones, abilities x1.15 and bargains x0.6, so builds form. An offer never repeats a card, holds at most one bargain, and always includes an evolution that is ready.
+Every offer in a row without a Rare or better adds 6 to the Rare weight, and luck (Lucky Current, Lucky Star) multiplies Rare and above. Cards you hold weigh twice as much as new ones, and abilities x1.15, so builds form. An offer never repeats a card, never holds a bargain, and always includes an evolution that is ready.
 
 ### Abilities
 
@@ -101,12 +101,18 @@ Blessings have 3 ranks unless the table says otherwise.
 | Second Wind | Legendary, 1 rank | once per zone, a light that goes out comes back at 30%, with 2 s untouchable |
 | Heart of the Sea | Mythic, 1 rank | one more ability slot |
 
+Bargains are never among a level's cards. After each zone, before the route choice, up to two of the ones not struck yet are offered on a screen of their own (`RouteChoice`, `RunCards.OfferBargains`): take one, or press K (Y) to sail on without. Rare bargains open at level 3 and Legendary ones at level 6, like other cards. On the HUD they sit after the blessings, framed in crimson.
+
 | Bargain or gift | Rarity | Effect |
 |---|---|---|
 | Moonlit Gamble | Rare bargain | two more cards at once (three to choose from each time), then every level offers 2 cards instead of 3 |
 | Reckless Current | Rare bargain | sea 15% faster, hits cost 20% more |
 | Blood Moon | Legendary bargain | abilities recharge 30% faster, light drains 20% faster |
 | Plankton Feast | gift (only when little else is left) | restores 20% light |
+
+## Revive
+
+When the light goes out for the first time in a run, `ReviveView` asks before the run ends. **Revive** starts the zone again from its first metre with a full lantern; cards, level, score, distance and pearls stay. The zone's events and activities come round again, and so does its guardian if it wasn't calmed. **End voyage** goes to the Game Over screen. There is one revive a run, in Daily Voyages too, and Second Wind doesn't use it up. The run is only recorded and reported as sunk once it is really over.
 
 ## The voyage
 

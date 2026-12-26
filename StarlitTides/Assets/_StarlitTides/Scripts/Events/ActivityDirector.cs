@@ -88,6 +88,7 @@ namespace StarlitTides
         {
             PacingDirector.OnBeatStarted += HandleBeat;
             GameManager.OnRunStarted += ResetDirector;
+            GameManager.OnRevived += HandleRevived;
             GameManager.OnStateChanged += HandleState;
         }
 
@@ -95,6 +96,7 @@ namespace StarlitTides
         {
             PacingDirector.OnBeatStarted -= HandleBeat;
             GameManager.OnRunStarted -= ResetDirector;
+            GameManager.OnRevived -= HandleRevived;
             GameManager.OnStateChanged -= HandleState;
         }
 
@@ -104,6 +106,8 @@ namespace StarlitTides
             ClearOffer();
             order.Clear(); drawn = 0; lastBeat = -1;
         }
+
+        void HandleRevived() { StopActivity(); ClearOffer(); lastBeat = -1; }
 
         void HandleState(GameState state)
         {

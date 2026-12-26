@@ -28,7 +28,8 @@
 //
 // Turning it down: an offer with a card that would mean dropping one has a "Keep my
 // cards" button under it (K, or the gamepad's Y), so nobody has to give up a card
-// they want. The cues that go with it, and with swapping, are in CardPickView.Cues.cs.
+// they want. The bargains between zones (OpenBargains) have the same button as "Sail on".
+// The cues that go with it, and with swapping, are in CardPickView.Cues.cs.
 //
 // Built in code at runtime on its own overlay canvas. Works with the mouse
 // (hover and click), the keyboard (arrows + Enter, or 1 / 2 / 3) and a gamepad
@@ -104,7 +105,7 @@ namespace StarlitTides
         Card incoming;          // while swapping: the card that takes the dropped one's place
         int shownTrade = -2;    // which card the subheading describes (-1: none, OnKeep: the button)
         const int OnKeep = -3;
-        bool open, unlocked, replacing;
+        bool open, unlocked, replacing, dealing;   // dealing: bargains are on offer
         int pickLevel = 1, shownCount;
         float cardScale = 1f, cardY = -26f;
         Color beamColor;
@@ -163,6 +164,14 @@ namespace StarlitTides
             OpenInternal(cards, title, sub, done, false, null);
         }
 
+        /// <summary>The bargains between zones: strike one, or turn them down ('refuse').</summary>
+        public void OpenBargains(List<Card> bargains, Action<Card> strike, Action refuse)
+        {
+            incoming = null;
+            shownTrade = -1;
+            OpenInternal(bargains, bargains.Count > 1 ? "STRIKE A BARGAIN?" : "A BARGAIN?", "Power with a price, for the rest of the voyage", strike, false, null, refuse);
+        }
+
         /// <summary>Asks which held card 'incoming' replaces. 'back' returns to the offer.</summary>
         public void OpenReplace(Card incoming, List<Card> held, Action<Card> replace, Action back)
         {
@@ -194,7 +203,9 @@ namespace StarlitTides
             bool showIncoming = replace && incoming != null;
             incomingSlot.root.gameObject.SetActive(showIncoming);
             if (showIncoming) Fill(incomingSlot, incoming, -1); else incomingSlot.card = null;
-            subheading.text = sub != null ? sub : anyEvolution ? "An ability is ready to evolve" : anyBargain ? "Choose a card, or strike a bargain" : "Choose a card";
+            dealing = anyBargain;
+            keepFoot.label.text = FootLabel(dealing ? "SAIL ON" : "KEEP MY CARDS", dealing ? "no bargain" : "take nothing");
+            subheading.text = sub != null ? sub : anyEvolution ? "An ability is ready to evolve" : "Choose a card";
             Layout(cards.Count);
             foreach (Slot s in slots) s.x = s.root.anchoredPosition.x;
             incomingSlot.x = incomingSlot.root.anchoredPosition.x;
@@ -209,11 +220,12 @@ namespace StarlitTides
             beamStrength = replace || anyRoute ? 0f : best >= Rarity.Legendary ? 1f : best == Rarity.Rare ? 0.45f : 0.15f;
             spotColor = replace || anyRoute ? new Color(0.5f, 0.7f, 1f) : beamColor;
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCardsOpen(best, replace || anyRoute);
+            string keys = "<color=#FFD27A>" + (cards.Count > 1 ? "1 - " + cards.Count : "1") + "</color>";
             if (Application.isMobilePlatform) hint.text = replace ? "Tap the card to drop" : "Tap a card to take it";
             else hint.text = replace
-                ? "<color=#FFD27A>1 - " + cards.Count + "</color>   drop that card        <color=#FFD27A>ARROWS</color>   browse"
-                : "<color=#FFD27A>1 - " + cards.Count + "</color>   choose        <color=#FFD27A>ARROWS</color>   browse        <color=#FFD27A>ENTER</color>   take";
-            hint.rectTransform.anchoredPosition = new Vector2(0f, keep != null ? -496f : -408f);   // (under the held cards)
+                ? keys + "   drop that card        <color=#FFD27A>ARROWS</color>   browse"
+                : keys + "   choose        <color=#FFD27A>ARROWS</color>   browse        <color=#FFD27A>ENTER</color>   take";
+            hint.rectTransform.anchoredPosition = new Vector2(0f, keep == null ? -408f : heldCount > 0 ? -496f : -424f);   // (under the held cards, or the button)
             backFoot.root.gameObject.SetActive(replace);
             keepFoot.root.gameObject.SetActive(keep != null);
             backFoot.lift = keepFoot.lift = 0f;
@@ -255,7 +267,7 @@ namespace StarlitTides
             kept = true;
             chosenAt = Time.unscaledTime;
             screen.interactable = false;
-            subheading.text = "Your cards stay as they are";
+            subheading.text = dealing ? "No bargain. You sail on as you are" : "Your cards stay as they are";
             if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(AudioManager.Ui.Close);
             Haptics.Play(Haptics.Kind.Light);
         }

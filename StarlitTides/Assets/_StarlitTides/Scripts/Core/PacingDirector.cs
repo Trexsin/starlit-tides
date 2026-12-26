@@ -144,8 +144,8 @@ namespace StarlitTides
             if (subscribed != null) subscribed.OnDamaged -= HandleHit;
         }
 
-        void OnEnable() { GameManager.OnRunStarted += ResetPacing; }
-        void OnDisable() { GameManager.OnRunStarted -= ResetPacing; }
+        void OnEnable() { GameManager.OnRunStarted += ResetPacing; GameManager.OnRevived += ResetPacing; }
+        void OnDisable() { GameManager.OnRunStarted -= ResetPacing; GameManager.OnRevived -= ResetPacing; }
 
         void ResetPacing()
         {

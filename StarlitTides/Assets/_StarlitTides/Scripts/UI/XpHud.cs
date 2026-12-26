@@ -3,7 +3,7 @@
 //   (light)  LEVEL 4                12 / 18 XP        beside the light meter
 //   (meter)  (~~~~~~~~~~~~~*------)               a glass tube filling with water (TideTube),
 //                                                  the star riding on the water's front
-//            (o)(o)(o)                                blessings and bargains, rank pips under each
+//            (o)(o)(o)   (o)                          blessings with rank pips, then the bargains struck
 //
 //                 [ab][ab][ab][ab]  |  [dash]         bottom centre (phones: top left, no dash slot)
 //
@@ -32,8 +32,10 @@ namespace StarlitTides
     public class XpHud : MonoBehaviour
     {
         static readonly Color BarColor = new Color(0.55f, 1f, 0.78f);
-        const float RowWidth = 600f, BarWidth = 300f, BarHeight = 22f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f, PassiveScale = 0.8f;
+        const float RowWidth = 600f, BarWidth = 300f, BarHeight = 22f, SlotSize = 70f, SlotGap = 12f, ChipSize = 34f, ChipStep = 42f, BargainGap = 18f, PassiveScale = 0.8f;
         static readonly Color CapWaiting = new Color(0.45f, 0.5f, 0.62f);
+
+        static readonly CardKind[] ChipKinds = { CardKind.Blessing, CardKind.Bargain };
 
         class Slot
         {
@@ -190,15 +192,22 @@ namespace StarlitTides
                 s.cap.sizeDelta = new Vector2(Mathf.Max(26f, s.capText.GetPreferredValues(key).x + 14f), 26f);
             }
             dash.label.text = StarlitInput.DashKeyName;
-            foreach (KeyValuePair<Card, int> held in RunCards.Held)
+            // Blessings, then a gap and the bargains in crimson. (An evolution shows as an aurora frame on its ability.)
+            float chipX = ChipSize * 0.5f;
+            foreach (CardKind kind in ChipKinds)
             {
-                Card card = held.Key;
-                if (card.kind == CardKind.Evolution || card.kind == CardKind.Ability) continue;   // (an evolution shows as an aurora frame on its ability)
-                if (chip >= 8) continue;
-                Slot s = EnsureChip(chip++);
-                Show(s, card, held.Value);
-                s.frame.color = UiKit.Alpha(card.kind == CardKind.Bargain ? new Color(1f, 0.45f, 0.55f) : card.RarityColor, 0.8f);
-                s.glow.color = UiKit.Alpha(card.color, 0.25f);
+                if (kind == CardKind.Bargain && chip > 0) chipX += BargainGap;
+                foreach (KeyValuePair<Card, int> held in RunCards.Held)
+                {
+                    Card card = held.Key;
+                    if (card.kind != kind || chip >= 8) continue;
+                    Slot s = EnsureChip(chip++);
+                    s.root.anchoredPosition = new Vector2(chipX, 2f);
+                    chipX += ChipStep;
+                    Show(s, card, held.Value);
+                    s.frame.color = UiKit.Alpha(kind == CardKind.Bargain ? new Color(1f, 0.45f, 0.55f) : card.RarityColor, 0.8f);
+                    s.glow.color = UiKit.Alpha(card.color, 0.25f);
+                }
             }
             // Open slots as empty frames (once you hold an ability), and the slot that opens at level 8.
             int shown = ability;
@@ -336,7 +345,6 @@ namespace StarlitTides
             {
                 Slot s = BuildSlot(chipRow, "Blessing " + (chips.Count + 1), ChipSize, true);
                 s.root.anchorMin = s.root.anchorMax = new Vector2(0f, 0.5f);
-                s.root.anchoredPosition = new Vector2(ChipSize * 0.5f + chips.Count * (ChipSize + 8f), 2f);
                 chips.Add(s);
             }
             return chips[index];

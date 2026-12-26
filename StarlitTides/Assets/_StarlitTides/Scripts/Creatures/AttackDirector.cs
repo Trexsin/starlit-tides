@@ -111,8 +111,8 @@ namespace StarlitTides
             if (Instance == this) Instance = null;
         }
 
-        void OnEnable() { GameManager.OnRunStarted += Clear; }
-        void OnDisable() { GameManager.OnRunStarted -= Clear; }
+        void OnEnable() { GameManager.OnRunStarted += Clear; GameManager.OnRevived += Clear; }
+        void OnDisable() { GameManager.OnRunStarted -= Clear; GameManager.OnRevived -= Clear; }
 
         void Clear()
         {

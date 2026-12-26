@@ -107,12 +107,14 @@ namespace StarlitTides
         void OnEnable()
         {
             GameManager.OnRunStarted += ResetDirector;
+            GameManager.OnRevived += HandleRevived;
             GameManager.OnStateChanged += HandleState;
         }
 
         void OnDisable()
         {
             GameManager.OnRunStarted -= ResetDirector;
+            GameManager.OnRevived -= HandleRevived;
             GameManager.OnStateChanged -= HandleState;
         }
 
@@ -133,6 +135,8 @@ namespace StarlitTides
             giantWhaleUsed = false;
             tipsShown.Clear();
         }
+
+        void HandleRevived() { StopEncounter(); lastStage = -1; }
 
         void HandleState(GameState state)
         {

@@ -68,6 +68,9 @@ namespace StarlitTides
         /// <summary>The level the current card pick is for.</summary>
         public int PickingLevel { get; private set; }
 
+        /// <summary>True while cards are still to be picked (levels, or Moonlit Gamble's extra ones).</summary>
+        public bool Owed { get { return Pending > 0 || extraPicks > 0; } }
+
         int extraPicks;      // picks still owed by Moonlit Gamble, taken before the next level's
         bool pickingExtra;   // the offer on screen is one of them
 
@@ -153,6 +156,14 @@ namespace StarlitTides
             if (Pending > 0 && beat == null && game.State == GameState.Playing && !PhotoMode.IsActive && !BossCinematic.Playing
                 && game.lightMeter != null && !game.lightMeter.IsEmpty && CardPickView.Instance != null)
                 beat = StartCoroutine(LevelBeat());
+            // Moonlit Gamble is struck between zones, not at a level: its cards follow at once.
+            else if (extraPicks > 0 && Pending == 0 && beat == null && game.State == GameState.Playing && !PhotoMode.IsActive && !BossCinematic.Playing
+                && game.lightMeter != null && !game.lightMeter.IsEmpty && CardPickView.Instance != null && !CardPickView.Instance.IsOpen)
+            {
+                if (ease != null) { StopCoroutine(ease); ease = null; TimeEffects.Clear(TimeEffect.LevelEase); }
+                game.BeginLevelUp();
+                OpenPick();
+            }
         }
 
         // The beat before the card screen: slow motion, a ring of light, the chime. Then the freeze.
@@ -186,7 +197,7 @@ namespace StarlitTides
         void OpenPick()
         {
             pickingExtra = extraPicks > 0;
-            if (!pickingExtra) PickingLevel = Level - Pending + 1;   // (an extra pick belongs to the level it was won at)
+            PickingLevel = pickingExtra ? Level - Pending : Level - Pending + 1;   // (an extra pick belongs to the last level picked for)
             offer = RunCards.Offer(pickingExtra ? 3 : RunModifiers.OfferSize, PickingLevel);
             ShowOffer();
         }

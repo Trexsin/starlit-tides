@@ -128,6 +128,7 @@ namespace StarlitTides
             Orb.OnCollected += HandleCollected;
             EncounterDirector.OnEncounterEnded += HandleEncounterEnded;
             GameManager.OnRunStarted += HandleRunStarted;
+            GameManager.OnRevived += HandleRunStarted;
         }
 
         void OnDisable()
@@ -135,6 +136,7 @@ namespace StarlitTides
             Orb.OnCollected -= HandleCollected;
             EncounterDirector.OnEncounterEnded -= HandleEncounterEnded;
             GameManager.OnRunStarted -= HandleRunStarted;
+            GameManager.OnRevived -= HandleRunStarted;
         }
 
         void HandleRunStarted()
