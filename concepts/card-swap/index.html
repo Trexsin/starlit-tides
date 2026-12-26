@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8"><title>Full-slots card screen designs</title>
+<style>
+@font-face{font-family:Cz;src:url(../../StarlitTides/Assets/_StarlitTides/UI/Fonts/Cinzel.ttf);font-weight:400 900}
+@font-face{font-family:Qs;src:url(../../StarlitTides/Assets/_StarlitTides/UI/Fonts/Quicksand.ttf);font-weight:300 700}
+*{box-sizing:border-box}body{margin:0;background:#070a18;color:#dbe4ff;font:500 22px/1.32 Qs}
+.s{position:relative;width:1920px;height:1080px;overflow:hidden;background:linear-gradient(rgba(5,7,22,.78),rgba(5,7,22,.62) 45%,rgba(5,7,22,.88)),url(../../docs/images/zone-1-lantern-bay.jpg) center/cover}
+.a{position:absolute}.c{left:0;right:0;text-align:center}
+h1{font:500 58px Cz;letter-spacing:8px;color:#ffd180;margin:0;text-shadow:0 0 30px #ffb34788}h1.q{font-size:46px;letter-spacing:3px}h1 b{font-weight:600;color:#fff}
+.sub{font-size:27px;color:#dbe4ff}.g{color:#7dffc0}.r{color:#ff9a8a}.y{color:#ffd180}.m{color:#93a0c8}
+.row{display:flex;justify-content:center;gap:34px}
+.card{position:relative;width:390px;border-radius:22px;background:linear-gradient(#10122e,#0b0d20);border:3px solid var(--t);box-shadow:0 18px 40px #0008;overflow:hidden;text-align:center;display:flex;flex-direction:column}
+.card .art{height:190px;background:center/cover;flex:none}.card h2{font:500 30px Cz;letter-spacing:2px;color:var(--t);margin:10px 0 2px}.card p{margin:4px 24px 0;flex:1;font-size:21px}
+.tag{position:absolute;left:14px;top:14px;padding:3px 14px;border-radius:20px;font:700 18px Qs;letter-spacing:1.5px;background:#0b0d20e6;color:#dbe4ff}.tag.up{background:#7dffc0;color:#06281a}.tag.nw{background:#ffd180;color:#3a2203}
+.pips{font-size:20px;letter-spacing:6px;color:var(--t)}.pips i{font-style:normal;opacity:.22}.pips u{text-decoration:none;color:#7dffc0;text-shadow:0 0 12px #7dffc0}
+.btn{display:block;margin:14px 18px 18px;padding:11px 8px;border-radius:14px;font:700 23px Qs;letter-spacing:1px;text-align:center}.btn small{display:block;font:600 18px Qs;letter-spacing:0;opacity:.85}
+.up2{background:#7dffc0;color:#06281a}.nw2{background:#ffd180;color:#3a2203}.rp{background:#e8604f;color:#fff}.off{opacity:.28;filter:saturate(.5)}.lit{box-shadow:0 0 60px var(--t),0 18px 40px #0008;transform:translateY(-10px) scale(1.03)}
+.mini{position:relative;width:440px;height:132px;border-radius:18px;background:#0d1029f0;border:2px solid var(--t);display:flex;align-items:center;gap:16px;padding-right:12px;overflow:hidden;text-align:left}.mini .art{width:140px;height:100%;background:center/cover;flex:none}.mini h2{font:500 25px Cz;color:var(--t);margin:0}
+.pill{display:inline-block;padding:12px 40px;border-radius:40px;border:2px solid #dbe4ff99;background:#0a0d20e0;font:700 24px Qs;letter-spacing:1px;color:#fff}.pill small{font:600 19px Qs;color:#93a0c8;margin-left:10px}
+.key{display:inline-block;min-width:34px;padding:1px 9px;margin-right:12px;border-radius:8px;border:2px solid currentColor;font:700 18px Qs;opacity:.75}
+.tray{position:absolute;left:210px;right:210px;border-radius:28px;background:#0a0d24d9;border:2px solid #dbe4ff33;padding:16px 0 22px}.tray.hot{border-color:#e8604f;box-shadow:0 0 50px #e8604f66}
+.lab{font:600 24px Cz;letter-spacing:4px;text-align:center;margin-bottom:14px}
+</style><body><script>
+const T={c:'#d9dcf4',u:'#62e3ac',r:'#6fa2ff',l:'#ffb65c'},C={
+star:['Starcall','u','starcall','A star falls on a creature about to attack and stuns all within 3 m.'],
+moon:['Moonbeam','r','moonbeam','A column of moonlight sweeps the sea ahead, stunning everything it crosses.'],
+crane:['Paper Cranes','c','paper_cranes','Every 20 s a paper crane flies to the nearest hunter and stuns it.'],
+wisp:['Wisp Orbit','u','wisp_orbit','3 fast wisps of light circle the boat and stun what they touch.'],
+flare:['Lantern Flare','u','lantern_flare','Your lantern flares twice, stunning everything nearby.'],
+bub:['Bubble Shield','l','bubble_shield','A bubble blocks the next hit, then grows back in 32 s.']};
+const art=k=>`<div class="art" style="background-image:url(../../StarlitTides/Assets/_StarlitTides/Resources/CardArt/${C[k][2]}.jpg)"></div>`;
+const pips=(n,up)=>'<div class="pips">'+'◆'.repeat(n)+(up?'<u>◆</u>':'')+'<i>'+'◆'.repeat(5-n-(up?1:0))+'</i></div>';
+const card=(k,n,o={})=>`<div class="card ${o.cls||''}" style="--t:${T[C[k][1]]};height:${o.h||480}px;${o.w?`width:${o.w}px`:''}">${art(k)}${o.tag||''}<h2>${C[k][0]}</h2>${pips(n,o.up)}<p>${o.p||C[k][3]}</p>${o.b||''}</div>`;
+const UP='<span class="tag up">UPGRADE</span>',NW='<span class="tag nw">NEW</span>';
+const mini=(k,n,o={})=>`<div class="mini ${o.cls||''}" style="--t:${T[C[k][1]]};${o.w?`width:${o.w}px`:''}">${art(k)}<div style="flex:1"><h2>${C[k][0]}</h2>${pips(n)}${o.x||''}</div></div>`;
+const btn=(c,t,s,k)=>`<span class="btn ${c}">${k?`<span class="key">${k}</span>`:''}${t}${s?`<small>${s}</small>`:''}</span>`;
+const at=(y,h,x='')=>`<div class="a c" style="top:${y}px;${x}">${h}</div>`;
+const keep=(y,t='KEEP MY ABILITIES',s='take nothing')=>at(y,`<span class="pill"><span class="key">K</span>${t}<small>${s}</small></span>`);
+const held=[['wisp',3],['flare',2],['bub',3]];
+const S={
+'1a':at(34,'<h1>LEVEL 7</h1>')+at(108,'<span class="sub">Pick a card</span>')+at(162,'<div class="row">'+card('wisp',3,{up:1,tag:UP,h:470,b:btn('up2','UPGRADE','you lose nothing',1)})+card('star',1,{tag:NW,h:470,b:btn('nw2','SWAP IN','replaces one below',2)})+card('moon',1,{tag:NW,h:470,b:btn('nw2','SWAP IN','replaces one below',3)})+'</div>')
+ +`<div class="tray" style="top:672px"><div class="lab">YOUR ABILITIES <span class="y">&nbsp;3 / 3 FULL</span></div><div class="row">${held.map(h=>mini(...h)).join('')}</div></div>`+keep(934),
+'1b':at(34,'<h1 class="q">REPLACE WHICH ONE?</h1>')+at(104,'<span class="sub">Tap the ability <b class="y">Starcall</b> will replace</span>')+at(162,'<div class="row">'+card('wisp',3,{up:1,tag:UP,h:470,cls:'off'})+card('star',1,{tag:NW,h:470,cls:'lit',b:btn('nw2','COMING IN','')})+card('moon',1,{tag:NW,h:470,cls:'off'})+'</div>')
+ +`<div class="tray hot" style="top:672px"><div class="lab">YOUR ABILITIES</div><div class="row">${held.map((h,i)=>mini(h[0],h[1],{x:`<span class="btn rp" style="margin:6px 0 0;padding:4px;font-size:20px"><span class="key" style="font-size:15px">${i+1}</span>REPLACE</span>`})).join('')}</div></div>`+at(934,'<span class="pill"><span class="key">ESC</span>GO BACK</span>'),
+'2a':at(50,'<h1>LEVEL 7</h1>')+at(126,'<span class="sub">Your 3 ability slots are full. <span class="g">Upgrade</span> one you have, or <span class="y">swap in</span> a new one.</span>')+at(208,'<div class="row">'+card('wisp',3,{up:1,h:600,tag:UP,b:btn('up2','UPGRADE','rank 3 → rank 4',1)})+card('star',1,{h:600,tag:NW,b:btn('nw2','SWAP IN…','then choose what it replaces',2)})+card('moon',1,{h:600,tag:NW,b:btn('nw2','SWAP IN…','then choose what it replaces',3)})+`<div class="card" style="--t:#dbe4ff88;height:600px;border-style:dashed;background:#0a0d20cc"><div style="padding:26px 24px 0;flex:1"><h2 style="font-size:27px;color:#fff;margin-bottom:14px">KEEP WHAT I HAVE</h2>${held.map(h=>mini(h[0],h[1],{w:334}).replace('class="mini','style2 class="mini')).join('<div style="height:10px"></div>')}</div>${btn('','NO CHANGE','',4).replace('class="btn "','class="btn" style="background:#dbe4ff;color:#10122e"')}</div>`+'</div>')
+ ,
+'2b':at(50,'<h1 class="q">WHAT SHOULD <b>STARCALL</b> REPLACE?</h1>')+at(126,'<span class="sub">The one you choose is lost for this run</span>')
+ +`<div class="a" style="left:110px;top:240px">${card('star',1,{h:560,cls:'lit',tag:NW,b:btn('nw2','COMING IN','starts at rank 1')})}</div><div class="a y" style="left:528px;top:440px;font:400 110px Qs">→</div>`
+ +`<div class="a row" style="left:660px;top:240px;gap:26px">${held.map((h,i)=>card(h[0],h[1],{h:560,w:362,b:btn('rp','REPLACE',`you lose rank ${h[1]}`,i+1)})).join('')}</div>`+at(890,'<span class="pill"><span class="key">ESC</span>GO BACK</span>'),
+'3':at(40,'<h1>LEVEL 7</h1>')+at(114,'<span class="sub">Pick one. Each card shows exactly what changes.</span>')+at(176,'<div class="row" style="gap:50px">'+[['wisp',3,1],['star',1,0,'flare',2],['moon',1,0,'flare',2]].map((q,i)=>`<div style="width:440px">${card(q[0],q[1],{up:q[2],h:400,w:440,tag:q[2]?UP:NW})}<div style="height:58px;font:600 23px/58px Qs" class="${q[2]?'g':'r'}">${q[2]?'gets stronger':'▼ &nbsp;takes the place of&nbsp; ▼'}</div>${q[2]?`<div class="mini" style="--t:#7dffc0;justify-content:center;text-align:center;padding:0"><div><div style="font:600 28px Qs" class="g">Rank 3 → Rank 4</div>You keep all your abilities</div></div>`:mini(q[3],q[4],{x:'<span class="m" style="font-size:19px">◀ &nbsp;change&nbsp; ▶</span>'})}${btn(q[2]?'up2':'nw2',q[2]?'UPGRADE':'SWAP','',i+1).replace('margin','m').replace('class="btn','style="margin:18px 0 0" class="btn')}</div>`).join('')+'</div>')+keep(934),
+'4':at(40,'<h1>LEVEL 7</h1>')+at(114,'<span class="sub">Your slots are full. Trade one of yours for a new one, or keep them all.</span>')
+ +`<div class="a" style="left:110px;top:190px;width:560px"><div class="lab">YOURS</div>${held.map((h,i)=>mini(h[0],h[1],{w:560,cls:i==1?'pickr':'',x:i==1?'<b class="r">leaves</b>':'<span class="g">stays</span>'})).join('<div style="height:20px"></div>')}</div>`
+ +`<div class="a" style="right:110px;top:190px;width:560px"><div class="lab">NEW ON OFFER</div>${[['star',1],['moon',1],['crane',1]].map((h,i)=>mini(h[0],h[1],{w:560,cls:i==0?'pickg':'',x:i==0?'<b class="y">comes in</b>':'<span class="m">tap to choose</span>'})).join('<div style="height:20px"></div>')}</div>`
+ +`<div class="a" style="left:710px;top:236px;width:500px;text-align:center"><div style="font:400 150px/190px Qs" class="y">⇄</div><div style="font-size:21px;padding:0 20px;color:#dbe4ff"><b class="y">Starcall</b><br>${C.star[3]}</div></div>`
+ +at(734,'<div class="row" style="gap:30px;align-items:stretch"><span class="btn nw2" style="margin:0;padding:22px 44px;font-size:29px"><span class="key">ENTER</span>TRADE LANTERN FLARE FOR STARCALL</span></div>')+keep(862,'KEEP MY ABILITIES','no trade')
+};
+document.head.insertAdjacentHTML('beforeend','<style>.pickr{border:4px solid #e8604f;box-shadow:0 0 40px #e8604f88}.pickg{border:4px solid #ffd180;box-shadow:0 0 40px #ffd18088}</style>');
+const N={'1a':'1  One table: the offer on top, what you hold always in view below','1b':'1  One table, after pressing SWAP IN','2a':'2  Clear buttons: every card says what it does, and keeping is a card too','2b':'2  Clear buttons, after pressing SWAP IN','3':'3  One press: each new card already shows the one it replaces','4':'4  Trade table: yours on the left, new on the right'};
+const d=new URLSearchParams(location.search).get('d');
+if(d=='all'){document.body.innerHTML='<div style="width:1920px;padding:30px;display:grid;grid-template-columns:1fr 1fr;gap:26px">'+Object.keys(S).map(k=>`<div><div style="font:600 25px Qs;color:#ffd180;height:44px;white-space:nowrap">${N[k]}</div><div style="width:917px;height:516px;overflow:hidden;border-radius:14px"><div class="s" style="transform:scale(.4776);transform-origin:0 0">${S[k]}</div></div></div>`).join('')+'</div>'}
+else if(d)document.body.innerHTML=`<div class="s">${S[d]}</div>`;
+else document.body.innerHTML=Object.keys(S).map(k=>`<h3 style="font:600 28px Qs;color:#ffd180;padding:20px">${N[k]}</h3><div class="s">${S[k]}</div>`).join('');
+</script>

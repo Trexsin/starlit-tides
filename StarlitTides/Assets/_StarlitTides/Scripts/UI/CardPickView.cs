@@ -1,4 +1,4 @@
-// CardPickView: the level-up screen. Three cards, pick one.
+// CardPickView: the level-up screen. Three cards (or two), pick one.
 //
 // Each card is a small tarot-like plate: a painting of what it does at the
 // top (UiKit.CardArt), its kind on a badge (and, for an ability, a second one:
@@ -140,8 +140,8 @@ namespace StarlitTides
         // ------------------------------------------------------------------ open / choose
 
         /// <summary>A level's offer. 'keep' runs if the player turns it down, which they can when a card in it
-        /// would mean dropping one they hold.</summary>
-        public void Open(List<Card> cards, int level, Action<Card> done, Action keep = null)
+        /// would mean dropping one they hold. 'title' and 'sub' replace the usual heading and subheading.</summary>
+        public void Open(List<Card> cards, int level, Action<Card> done, Action keep = null, string title = null, string sub = null)
         {
             pickLevel = level;
             bool fullAbility = false, fullBlessing = false;
@@ -151,9 +151,9 @@ namespace StarlitTides
             bool full = fullAbility || fullBlessing;
             incoming = null;
             shownTrade = -1;
-            OpenInternal(cards, "LEVEL " + level, full
+            OpenInternal(cards, title != null ? title : "LEVEL " + level, full
                 ? "Slots full: a new " + group + " means dropping one you hold. Upgrades are free"
-                : null, done, false, null, full ? keep : null);
+                : sub, done, false, null, full ? keep : null);
         }
 
         /// <summary>Opens with a custom heading; a null subheading is worked out from the cards.</summary>

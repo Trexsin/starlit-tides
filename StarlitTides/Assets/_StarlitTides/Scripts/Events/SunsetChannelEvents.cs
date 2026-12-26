@@ -17,6 +17,7 @@ namespace StarlitTides
     public class RogueWave : SeaEvent
     {
         public override string Title { get { return "Rogue Wave"; } }
+        public override Prize Prize { get { return Prize.Ward; } }
         public override string Hint { get { return "A wall of water is coming. Find the gap, or dash through"; } }
         public override Color Tint { get { return new Color(1f, 0.72f, 0.5f); } }
 
@@ -89,6 +90,8 @@ namespace StarlitTides
     public class BaitBall : SeaEvent
     {
         public override string Title { get { return "Bait Ball"; } }
+        public override Prize Prize { get { return Prize.Card; } }
+        public override int Gather { get { return 12; } }
         public override string Hint { get { return "Dolphins are feeding. Grab the orbs around the fish, dodge the hunters"; } }
         public override Color Tint { get { return new Color(0.7f, 0.92f, 1f); } }
 
@@ -137,7 +140,7 @@ namespace StarlitTides
                 if (made >= 2 && !anyBall && !anyHunter) break;
                 yield return null;
             }
-            d.PayCaught(12, 0.14f, 1000f);
+            d.PayCaught(0.14f, 1000f);
         }
 
         Ball MakeBall(SeaEventDirector d, int index)

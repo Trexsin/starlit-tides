@@ -5,6 +5,7 @@
 //                    onto the water (an orb). A gift: Lantern Bay teaches.
 //   FogRollIn        a sea fog rolls in from the bay. Rocks and logs only show
 //                    late, so each one lights a ring on the water as it nears.
+//                    A trail of orbs leads the way through.
 //                    Coming through without a hit pays light.
 
 using System.Collections;
@@ -17,6 +18,8 @@ namespace StarlitTides
     {
         public override bool HoldsEncounters { get { return false; } }   // the hunters keep coming
         public override string Title { get { return "Lantern Festival"; } }
+        public override Prize Prize { get { return Prize.Starburst; } }
+        public override int Gather { get { return 12; } }
         public override string Hint { get { return "The village sets its lanterns free. Catch the light they drop"; } }
         public override Color Tint { get { return new Color(1f, 0.78f, 0.45f); } }
 
@@ -69,14 +72,15 @@ namespace StarlitTides
                 if (!any && Time.time > launchUntil) break;
                 yield return null;
             }
-            d.PayCaught(12, 0.12f, 800f);
+            d.PayCaught(0.12f, 800f);
         }
     }
 
     public class FogRollIn : SeaEvent
     {
         public override string Title { get { return "Sea Fog"; } }
-        public override string Hint { get { return "Fog rolls in from the bay. Watch for the rocks' rings"; } }
+        public override Prize Prize { get { return Prize.Ward; } }
+        public override string Hint { get { return "Fog rolls in from the bay. Follow the lights, watch for the rocks' rings"; } }
         public override Color Tint { get { return new Color(0.75f, 0.85f, 1f); } }
 
         readonly HashSet<Obstacle> marked = new HashSet<Obstacle>();
@@ -86,6 +90,7 @@ namespace StarlitTides
             SkyController sky = SkyController.Instance;
             DifficultyManager difficulty = DifficultyManager.Instance;
             if (difficulty != null) difficulty.FillerScale = 1.25f;   // a few more rocks in the murk
+            float nextLight = Time.time + 2.5f, lightX = SeaEventDirector.BoatX;
             float start = Time.time, rollIn = 5f, hold = 18f, rollOut = 5f;
             while (Time.time - start < rollIn + hold + rollOut)
             {
@@ -93,6 +98,13 @@ namespace StarlitTides
                 float fog = t < rollIn ? t / rollIn : t < rollIn + hold ? 1f : 1f - (t - rollIn - hold) / rollOut;
                 if (sky != null) sky.eventFog = Mathf.SmoothStep(0f, 1f, fog);
                 MarkHazards();
+                // A trail of lights leads through the murk, each a step to one side of the last.
+                if (Time.time >= nextLight && t < rollIn + hold)
+                {
+                    nextLight = Time.time + 1.6f;
+                    lightX = Mathf.Clamp(lightX + GameRandom.Encounter.Range(-9f, 9f), -SeaEventDirector.OrbLane * 0.8f, SeaEventDirector.OrbLane * 0.8f);
+                    d.SpawnOrb(new Vector3(lightX, 0f, SeaEventDirector.BoatZ + 46f), 1.2f);
+                }
                 yield return null;
             }
             d.PaySurvived(0.15f, 800f, "Through the fog");

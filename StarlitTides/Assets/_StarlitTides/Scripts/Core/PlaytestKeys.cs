@@ -6,7 +6,7 @@
 //   F1 / F2 / F3   that zone's boss: jumps to Lantern Bay / Glow Reef /
 //                  Sunset Channel, a few seconds before the zone's end
 //   Shift+F1-F3    the same for Orca Strait / Storm Reach / Aurora Deep
-//   F4             the zone's next sea event (alternates between its two)
+//   F4             the zone's next sea event (its own, then the seven roaming ones)
 //   F5             the next activity's beacon ahead (cycles through the four)
 //   F6             skip to a few seconds before this zone's end
 //   F7             refill the light

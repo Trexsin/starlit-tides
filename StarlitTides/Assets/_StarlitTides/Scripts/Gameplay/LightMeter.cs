@@ -98,6 +98,9 @@ namespace StarlitTides
             if (OnRestored != null) OnRestored(amount);
         }
 
+        /// <summary>Light paid for something (the Moonlit Market): not a hit, so nothing that answers a hit does.</summary>
+        public void Spend(float amount) { SetValue(Value - amount); }
+
         public void Damage(float amount)
         {
             SetValue(Value - amount);

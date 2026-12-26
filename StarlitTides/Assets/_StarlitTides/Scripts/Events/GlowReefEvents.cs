@@ -18,6 +18,8 @@ namespace StarlitTides
     {
         public override bool HoldsEncounters { get { return false; } }   // the hunters keep coming
         public override string Title { get { return "Coral Spawning"; } }
+        public override Prize Prize { get { return Prize.Bright; } }
+        public override int Gather { get { return 14; } }
         public override string Hint { get { return "The reef is spawning. Its plumes reveal hidden orbs"; } }
         public override Color Tint { get { return new Color(1f, 0.62f, 0.86f); } }
 
@@ -59,7 +61,7 @@ namespace StarlitTides
                 RevealNearBoat();
                 yield return null;
             }
-            d.PayCaught(14, 0.12f, 900f);
+            d.PayCaught(0.12f, 900f);
         }
 
         Cluster SpawnCluster(SeaEventDirector d)
@@ -117,6 +119,7 @@ namespace StarlitTides
     public class JellySwarm : SeaEvent
     {
         public override string Title { get { return "Jelly Swarm"; } }
+        public override Prize Prize { get { return Prize.Recharge; } }
         public override string Hint { get { return "A swarm drifts across the lane. Find each band's gap"; } }
         public override Color Tint { get { return new Color(0.75f, 0.7f, 1f); } }
 

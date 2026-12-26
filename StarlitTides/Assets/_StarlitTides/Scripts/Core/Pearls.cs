@@ -9,7 +9,9 @@
 //   guardian calmed    1 (2 if flawless)               BossDirector.Calmed
 //   distance           1 per 5 km, when the run ends   VoyageLog.EndRun
 //   captain's log      1-3 per goal, claimed           VoyageLog.Claim (unscaled)
-//   (sea activities pay score and XP, not pearls)
+//   sea event prize    1: Shell Game, Argonaut Drift,  SeaPrizes.Give
+//                      or bought in the Moonlit Market
+//   (other events and activities pay score, XP and prizes)
 //
 // Every amount is scaled by RunModifiers.PearlMul (Pearl Diver, risky routes);
 // fractions carry over to the next pearl earned in the same run.

@@ -552,16 +552,34 @@ def thick_paper(cv, c):
     cv.ring(A * 0.5, 0.52, 0.27, 0.01, c, 0.5, arc=lambda a: (a < 0).astype(np.float32))
 
 
-def bright_wake(cv, c):
-    A = cv.aspect
-    cv.scene(c)
-    bx, by = A * 0.5, 0.6
-    for side in (-1, 1):
-        for j in range(3):
-            cv.line(bx, by + 0.02, bx + side * (0.6 - j * 0.12), 1.0, 0.012 - j * 0.003, c, 0.9 - j * 0.2, taper="out")
-    wake = np.exp(-((cv.x - bx) / (0.02 + (cv.y - by) * 0.5)) ** 2) * (cv.y > by)
-    cv.add(wake * fbm(cv.rng, 10, 3, stretch=0.4), c, 0.6)
-    cv.boat(bx, by, 0.102, c * 0.6 + col(0.5, 0.4, 0.2))
+def _orb(cv, x, y, r):
+    c, white = col(0.45, 0.95, 1.0), col(1, 1, 1)
+    cv.glow(x, y, r * 1.7, c, 0.55)
+    cv.flare(x, y, r * 2.6, c, 0.7, rays=2, thin=0.004)
+    cv.glow(x, y, r * 0.5, white, 1.6)
+
+
+def last_ember(cv, c):
+    """A lantern burnt down to its last ember; the orbs run to it."""
+    A = cv.aspect; cv.scene(c, sky_top=hexc("02030a"), horizon_col=hexc("3a1c30"), clouds=0.15, specks=0.7)
+    cx, cy, s = A * 0.5, 0.42, 1.75
+    P = lambda x, y: (cx + x * s, cy + y * s)
+    fr = hexc("1b1420"); edge = col(.75, .5, .35)
+    cv.line(cx, 0, *P(0, -.15), 0.0025, edge, 0.35)
+    body = cv.poly([P(-.068, -.09), P(.068, -.09), P(.058, .08), P(-.058, .08)], hexc("0b0912"), soft=0.002)
+    cv.add(body * np.exp(-((cv.y - P(0, .08)[1]) / 0.12) ** 2), c * col(1, .75, .6), 0.75)
+    for q in ([P(-.05, -.122), P(.05, -.122), P(.08, -.088), P(-.08, -.088)], [P(-.076, .08), P(.076, .08), P(.062, .108), P(-.062, .108)]):
+        cv.poly(q, fr, soft=0.002); cv.line(*q[0], *q[1], 0.002, edge, 0.5); cv.line(*q[3], *q[2], 0.002, edge, 0.3)
+    for x in (-.066, 0, .066): cv.line(*P(x, -.09), *P(x * .87, .08), 0.0028, edge, 0.45)
+    ex, ey = P(0, .058)
+    cv.glow(ex, ey, .085, c, .9); cv.glow(ex, ey, .034, col(1, .5, .2), 1.8, squash=.7); cv.glow(ex, ey, .013, col(1, .9, .7), 2.2)
+    for i, (x, y) in enumerate([(.13, .33), (.2, .62), (.83, .26), (.88, .58)]):
+        x *= A; pts = []
+        for t in np.linspace(0, 1, 26):
+            pts.append((x + (ex - x) * t, y + (ey - y) * t - math.sin(t * math.pi) * (.09 if y > .4 else -.05)))
+        for j, (a, b) in enumerate(zip(pts, pts[1:])): cv.line(*a, *b, .0045, col(0.45, 0.95, 1.0) * (1 - j / 25) + c * (j / 25), .3 + .5 * j / 25)
+        _orb(cv, x, y, .034)
+    cv.sparkle_field(ex, ey - .1, .13, 26, c, .8); cv.reflection(cx, c, .4)
 
 
 def tidewalker(cv, c):
@@ -686,13 +704,23 @@ def comet_tail(cv, c):
 
 
 def moonlit_gamble(cv, c):
-    A = cv.aspect
-    cv.scene(c, horizon_col=hexc("6a1430"), sky_top=hexc("0a0410"), moon=(A * 0.5, 0.3, 0.12, col(1.0, 0.75, 0.75)))
-    cv.disc(A * 0.5, 0.3, 0.118, hexc("0b0208"), soft=0.003, mode="over")
-    cv.ring(A * 0.5, 0.3, 0.12, 0.008, c * 1.4, 1.5)
-    cv.ring(A * 0.5, 0.3, 0.135, 0.03, c, 0.6)
-    cv.flare(A * 0.5 - 0.09, 0.22, 0.12, col(1, 0.6, 0.7), 1.2, rays=4, angle=0.4)
-    cv.reflection(A * 0.5, c, 0.6)
+    """An eclipsed moon deals two bright cards; a third goes dark."""
+    A = cv.aspect; m = (A * .5, .21)
+    cv.scene(c, horizon_col=hexc("6a1430"), sky_top=hexc("0a0410"), moon=(*m, .12, col(1, .75, .75)), stacks=False)
+    cv.disc(*m, .118, hexc("0b0208"), soft=.003, mode="over"); cv.ring(*m, .12, .008, c * 1.4, 1.5); cv.ring(*m, .135, .03, c, .6)
+    cv.flare(m[0] + .085, m[1] - .085, .13, col(1, .7, .78), 1.2, rays=4, angle=.4)
+    def card(x, y, s, rot, lit):
+        ca, sa = math.cos(rot), math.sin(rot); P = lambda u, v: (x + (u * ca - v * sa) * s, y + (u * sa + v * ca) * s)
+        q = [P(-.66, -1), P(.66, -1), P(.66, 1), P(-.66, 1)]
+        if lit: cv.glow(x, y, s * 1.7, c, .5)
+        cv.poly(q, hexc("2a0d2c") if lit else hexc("0b0713"), soft=.002)
+        gold = col(1, .78, .5) if lit else col(.4, .3, .42)
+        for i in range(4): cv.line(*q[i], *q[(i + 1) % 4], .0045 if lit else .003, gold, 1.1 if lit else .6)
+        if lit: cv.star_shape(*P(0, 0), s * .42, gold * 1.2, points=4, inner=.3, rot=rot - math.pi / 2); cv.glow(*P(0, 0), s * .4, c, .8)
+        else: cv.ring(*P(0, 0), s * .26, .003, gold, .6)
+    card(A * .81, .77, .125, .75, False)
+    card(A * .36, .63, .165, -.2, True); card(A * .57, .6, .165, .14, True)
+    cv.sparkle_field(A * .46, .6, .26, 46, c, .9); cv.reflection(A * .47, c, .5)
 
 
 def reckless_current(cv, c):
@@ -1125,7 +1153,7 @@ MOTIFS = {
     "starfall": (starfall, (1.0, 0.9, 0.4)),
     "close_call": (close_call, (0.6, 1.0, 0.75)),
     "thick_paper": (thick_paper, (0.9, 0.75, 0.6)),
-    "bright_wake": (bright_wake, (0.55, 0.95, 0.95)),
+    "last_ember": (last_ember, (1.0, 0.55, 0.3)),
     "tidewalker": (tidewalker, (0.7, 0.6, 1.0)),
     "plankton_sense": (plankton_sense, (0.5, 1.0, 0.6)),
     "supernova": (supernova, (1.0, 0.9, 0.6)),

@@ -16,7 +16,8 @@
 //
 // A level-up is a moment: the run slows for a beat, a ring of light washes
 // over the sea, a chime climbs a little higher with each level, then the run
-// freezes (GameState.LevelUp) and CardPickView offers three cards. Taking a
+// freezes (GameState.LevelUp) and CardPickView offers three cards (two once
+// Moonlit Gamble is held; its own two extra picks still offer three). Taking a
 // new card when its group's slots are full asks which held card it replaces
 // (RunCards.NeedsReplace); an offer with such a card can also be turned down,
 // for nothing in return, so nobody is forced to give up a card. Several level-ups
@@ -67,6 +68,9 @@ namespace StarlitTides
         /// <summary>The level the current card pick is for.</summary>
         public int PickingLevel { get; private set; }
 
+        int extraPicks;      // picks still owed by Moonlit Gamble, taken before the next level's
+        bool pickingExtra;   // the offer on screen is one of them
+
         Coroutine ease, beat;
         List<Card> offer;
 
@@ -99,6 +103,8 @@ namespace StarlitTides
             Level = 1;
             Xp = 0f;
             Pending = 0;
+            extraPicks = 0;
+            pickingExtra = false;
             if (beat != null) { StopCoroutine(beat); beat = null; TimeEffects.Clear(TimeEffect.LevelEase); }
             RunCards.Clear();
         }
@@ -174,16 +180,21 @@ namespace StarlitTides
             OpenPick();
         }
 
+        /// <summary>Moonlit Gamble: more cards right after this one.</summary>
+        public void GrantExtraPicks(int count) { extraPicks += count; }
+
         void OpenPick()
         {
-            PickingLevel = Level - Pending + 1;
-            offer = RunCards.Offer(3, PickingLevel);
+            pickingExtra = extraPicks > 0;
+            if (!pickingExtra) PickingLevel = Level - Pending + 1;   // (an extra pick belongs to the level it was won at)
+            offer = RunCards.Offer(pickingExtra ? 3 : RunModifiers.OfferSize, PickingLevel);
             ShowOffer();
         }
 
         void ShowOffer()
         {
-            CardPickView.Instance.Open(offer, PickingLevel, Choose, Picked);
+            if (pickingExtra) CardPickView.Instance.Open(offer, PickingLevel, Choose, Picked, "MOONLIT GAMBLE", extraPicks > 1 ? "Two more cards: take the first" : "One more card");
+            else CardPickView.Instance.Open(offer, PickingLevel, Choose, Picked);
         }
 
         void Choose(Card card)
@@ -202,8 +213,10 @@ namespace StarlitTides
         // A card was taken, or the offer was turned down.
         void Picked()
         {
-            Pending = Mathf.Max(0, Pending - 1);
-            if (Pending > 0) { OpenPick(); return; }
+            if (pickingExtra) extraPicks--;
+            else Pending = Mathf.Max(0, Pending - 1);
+            if (extraPicks > 0 || Pending > 0) { OpenPick(); return; }
+            pickingExtra = false;
 
             GameManager game = GameManager.Instance;
             if (game == null) return;

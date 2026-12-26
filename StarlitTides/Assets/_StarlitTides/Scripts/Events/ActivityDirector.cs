@@ -13,7 +13,8 @@
 //   Lost Lanterns   relight paper lanterns; they follow you; bring them home
 //   Marked Hunter   three gold-marked hunters: stun them or outlast them
 //
-// The full reward is light, points and a third of a level. Activities use the same tools
+// The full reward is light, points and a third of a level, and a prize that the
+// beacon names (SeaPrizes), so there is a reason to steer for it. Activities use the same tools
 // as sea events (SeaEventDirector's helpers, their own EventProps).
 //
 // Added at runtime by RunSystems.
@@ -60,6 +61,9 @@ namespace StarlitTides
         public float EncounterGapMul { get { return Current != null ? Current.EncounterGapMul : 1f; } }
         /// <summary>Set by the activity before it ends: did the player succeed?</summary>
         public bool Succeeded { get; set; }
+        /// <summary>What the beacon promises on top of the pay, for an activity that succeeds.</summary>
+        public Prize PrizeOffered { get; private set; }
+        static readonly Prize[] Prizes = { Prize.Ward, Prize.Starburst, Prize.Bright, Prize.Calm, Prize.Recharge, Prize.Fill };
 
         static readonly Func<Activity>[] Deck =
         {
@@ -130,12 +134,13 @@ namespace StarlitTides
         void MakeOffer(Activity a)
         {
             Offered = a;
+            PrizeOffered = SeaPrizes.Offered(Prizes[GameRandom.Encounter.Range(0, Prizes.Length)]);
             float half = SeaEventDirector.Lane * 0.5f, x = GameRandom.Encounter.Range(-half, half);
             beaconPos = new Vector3(OpenWater(x, SeaEventDirector.SpawnZ, 2.5f, 4f, -half * 1.4f, half * 1.4f), 0f, SeaEventDirector.SpawnZ);
             Color c = a.Tint;
             beaconColumn = props.Column(beaconPos, new Color(c.r * 1.6f, c.g * 1.6f, c.b * 1.6f), 0.55f, 16f, 0f);
             beaconRing = props.Ring(beaconPos, beaconRadius - 0.5f, new Color(c.r * 2f, c.g * 2f, c.b * 2f), 0f, 14);
-            if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity(a.Title.ToUpper() + " AHEAD  •  sail into the beacon", c);
+            if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity(a.Title.ToUpper() + " AHEAD  •  sail into the beacon  •  PRIZE: " + SeaPrizes.Coloured(PrizeOffered), c);
         }
 
         void ClearOffer()
@@ -182,6 +187,8 @@ namespace StarlitTides
             a.Cleanup(this);
             props.Clear();
             Current = null;
+            if (Succeeded && PrizeOffered != Prize.None && SeaEventDirector.Instance != null) SeaEventDirector.Instance.WinPrize(PrizeOffered);
+            PrizeOffered = Prize.None;
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity("", Color.white);
             if (OnActivityEnded != null) OnActivityEnded(a, Succeeded);
         }

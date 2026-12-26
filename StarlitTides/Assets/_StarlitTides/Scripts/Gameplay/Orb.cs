@@ -225,7 +225,12 @@ namespace StarlitTides
             if (collected) return;
             collected = true;
 
-            if (boat != null && boat.lightMeter != null) boat.lightMeter.Add(lightValue * ComboSystem.LightMul);   // a big combo makes every orb brighter
+            if (boat != null && boat.lightMeter != null)
+            {
+                float light = lightValue * ComboSystem.LightMul;   // a big combo makes every orb brighter
+                if (boat.lightMeter.Value < RunModifiers.EmberBelow) light *= 1f + RunModifiers.EmberOrbAdd;   // Last Ember
+                boat.lightMeter.Add(light);
+            }
             if (ScoreManager.Instance != null)
             {
                 ScoreManager.Instance.AddOrb();

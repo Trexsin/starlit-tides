@@ -76,7 +76,7 @@ namespace StarlitTides
                 voyage.DebugJumpToZone(z);
                 yield return Wait(6f);
                 if (SeaEventDirector.Instance != null)
-                    for (int e = 0; e < (z == voyage.zones.Length - 1 ? 3 : 2); e++) { SeaEventDirector.Instance.DebugStart(voyage.Current.name, e); yield return Wait(3.5f); }
+                    for (int e = 0; e < (z == 0 ? SeaEventDirector.Instance.DebugCount(voyage.Current.name) : z == voyage.zones.Length - 1 ? 3 : 2); e++) { SeaEventDirector.Instance.DebugStart(voyage.Current.name, e); yield return Wait(3.5f); }
                 if (BossDirector.Instance != null) { BossDirector.Instance.DebugStart(z); yield return Wait(8f); BossDirector.Instance.DebugArm(); }
                 Debug.Log("[Starlit GPU] " + voyage.Current.name + ": " + trace.totalGraphicsStateCount + " setups");
             }

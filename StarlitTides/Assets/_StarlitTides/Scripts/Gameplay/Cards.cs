@@ -103,7 +103,7 @@ namespace StarlitTides
         public Func<int, string> describe;
         /// <summary>Writes the total effect at a given rank into RunModifiers.</summary>
         public Action<int> apply;
-        /// <summary>Optional one-off effect when the card is taken (gifts).</summary>
+        /// <summary>Optional one-off effect when the card is taken (gifts, Moonlit Gamble).</summary>
         public Action onTake;
         /// <summary>Evolutions: the ability that must be at its last rank...</summary>
         public string requiresAbility;
@@ -168,7 +168,7 @@ namespace StarlitTides
             new Card
             {
                 id = "glow_trail", name = "Glow Trail", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "GT", color = C(0.45f, 1f, 0.8f),
-                describe = r => "At full speed your light fades " + Pct(At(r, 0.18f, 0.2f, 0.22f, 0.24f, 0.26f)) + " slower. Braking or a hit puts the glow out.",
+                describe = r => "Dashing near a hunter leaves glowing plankton for " + Sec(At(r, 6f, 6.5f, 7f, 7.5f, 8f)) + ". It stuns the first " + (r >= 4 ? "four" : "three") + " hunters to swim in. Every " + Sec(At(r, 16f, 15.5f, 15f, 14f, 13f)) + ".",
                 apply = r => { },
             },
             new Card
@@ -217,9 +217,9 @@ namespace StarlitTides
             },
             new Card
             {
-                id = "bright_wake", name = "Bright Wake", rarity = Rarity.Common, glyph = "W", color = C(0.55f, 0.95f, 0.95f),
-                describe = r => "+" + Pct(0.1f * r) + " score.",
-                apply = r => RunModifiers.ScoreMul *= 1f + 0.1f * r,
+                id = "last_ember", name = "Last Ember", rarity = Rarity.Common, glyph = "E", color = C(1f, 0.55f, 0.3f),
+                describe = r => "Below " + Pct(RunModifiers.EmberBelow) + " light, orbs give " + Pct(0.15f * r) + " more light.",
+                apply = r => RunModifiers.EmberOrbAdd += 0.15f * r,
             },
             new Card
             {
@@ -298,8 +298,9 @@ namespace StarlitTides
             new Card
             {
                 id = "moonlit_gamble", name = "Moonlit Gamble", kind = CardKind.Bargain, rarity = Rarity.Rare, maxRank = 1, glyph = "G", color = C(1f, 0.45f, 0.6f),
-                describe = r => "+40% score, but orbs give back 20% less light.",
-                apply = r => { RunModifiers.ScoreMul *= 1.4f; RunModifiers.OrbLightMul *= 0.8f; },
+                describe = r => "Take two more cards now. After that, every level offers 2 cards, not 3.",
+                apply = r => RunModifiers.OfferSize = 2,
+                onTake = () => { if (LevelSystem.Instance != null) LevelSystem.Instance.GrantExtraPicks(2); },
             },
             new Card
             {
@@ -325,7 +326,7 @@ namespace StarlitTides
             new Card
             {
                 id = "full_moon", name = "Full Moon", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "FM", color = C(0.85f, 0.9f, 1f),
-                requiresAbility = "moonbeam", requiresBlessing = "bright_wake",
+                requiresAbility = "moonbeam", requiresBlessing = "last_ember",
                 describe = r => "Moonbeam wins back half the light you lost, and is ready again in 18 s.",
                 apply = r => { },
             },
@@ -361,7 +362,7 @@ namespace StarlitTides
             {
                 id = "comet_tail", name = "Comet Tail", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "CT", color = C(0.55f, 1f, 0.85f),
                 requiresAbility = "glow_trail", requiresBlessing = "tidewalker",
-                describe = r => "The trail glows at any speed, and your light fades 35% slower. Braking or a hit still puts it out.",
+                describe = r => "The plankton spreads wider, lasts 9 s and stuns seven hunters for 3.5 s. Every 11 s.",
                 apply = r => { },
             },
             new Card

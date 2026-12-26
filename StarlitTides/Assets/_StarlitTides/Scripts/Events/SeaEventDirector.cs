@@ -1,10 +1,13 @@
 // SeaEventDirector: runs the zone's sea events.
 //
-// Each zone has a deck of events (see Decks below). Each time PacingDirector
-// starts a sea-event beat (twice a zone), the next card of the zone's deck is
-// drawn (shuffled per run, so both of the zone's events run) and played. If a creature encounter is still on, the event waits for
-// it (up to 10 s). A banner names the event and the progress bar's objective
-// line says what to do.
+// PacingDirector starts two sea-event beats a zone. One of them (which is random)
+// plays an event of the zone's own (Decks below), the other a roaming event
+// (Roaming: RoamingEvents.cs), which can turn up in any zone and doesn't repeat
+// until all of them have been. Events not met lately, in this run or the ones
+// before, come first (not on a Daily Voyage, which is the same for everyone).
+// If a creature encounter is still on, the event waits for it (up to 10 s).
+// A banner names the event and its prize (SeaPrizes); the objective line says
+// what to do, then how it is going.
 //
 // It also gives events their tools: orbs, glowing props that drift with the sea
 // (EventProps: lanterns, spawn motes, fish), ripples, hazards that hit through
@@ -44,6 +47,10 @@ namespace StarlitTides
         public int HitsThisEvent { get; private set; }
         /// <summary>Orbs caught since the current event started.</summary>
         public int CaughtThisEvent { get; private set; }
+        /// <summary>Hits that still leave the prize within reach: none in the first two zones, one after that.</summary>
+        public int HitsAllowed { get { VoyageDirector v = VoyageDirector.Instance; return v != null && v.Stage >= 2 ? 1 : 0; } }
+        /// <summary>The prize the current event is played for.</summary>
+        public Prize PrizeOffered { get; private set; }
 
         // Each zone's deck, by zone name. Zones without one run ordinary encounters in the beat.
         static Dictionary<string, Func<SeaEvent>[]> Decks()
@@ -60,9 +67,19 @@ namespace StarlitTides
             };
         }
 
+        // Events that can turn up in any zone.
+        static readonly Func<SeaEvent>[] Roaming =
+        {
+            () => new ShellGame(), () => new SilverShoal(), () => new LostCalf(), () => new StarGeodes(),
+            () => new MoonlitMarket(), () => new LightThief(), () => new CursedTreasure(),
+        };
+
         readonly Dictionary<string, Func<SeaEvent>[]> decks = Decks();
-        readonly Dictionary<string, List<int>> order = new Dictionary<string, List<int>>();
-        readonly Dictionary<string, int> drawn = new Dictionary<string, int>();
+        readonly List<string> met = new List<string>();   // events by type, the latest last
+        readonly HashSet<string> metThisRun = new HashSet<string>();
+        const string MetKey = "ST_EventsMet";
+        int slotStage = -1, slot;
+        bool roamingFirst;
 
         Coroutine running, lashing;
         bool pending;
@@ -105,7 +122,12 @@ namespace StarlitTides
         void ResetDirector()
         {
             StopEvent();
-            order.Clear(); drawn.Clear();
+            StopAllCoroutines();   // (a prize still on its way)
+            SeaPrizes.Clear();
+            met.Clear();
+            metThisRun.Clear();
+            if (!DailyVoyage.IsDailyRun) met.AddRange(PlayerPrefs.GetString(MetKey, "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+            slotStage = -1;
             pending = false; lastBeat = -1;
         }
 
@@ -128,6 +150,8 @@ namespace StarlitTides
         void Update()
         {
             GameManager game = GameManager.Instance;
+            SeaPrizes.Tick(transform, game != null && game.IsPlaying);
+            ShowProgress();
             if (!pending || game == null || !game.IsPlaying || Busy) return;
 
             // Let a running encounter finish first.
@@ -145,19 +169,62 @@ namespace StarlitTides
         {
             VoyageDirector v = VoyageDirector.Instance;
             if (v == null) return null;
-            string zone = v.Current.name;
+            if (v.Stage != slotStage) { slotStage = v.Stage; slot = 0; roamingFirst = GameRandom.Encounter.Value < 0.5f; }
+            bool roam = slot++ % 2 == 0 == roamingFirst;
             Func<SeaEvent>[] deck;
-            if (!decks.TryGetValue(zone, out deck) || deck.Length == 0) return null;
-            List<int> o;
-            if (!order.TryGetValue(zone, out o))
+            if (roam || !decks.TryGetValue(v.Current.name, out deck) || deck.Length == 0) deck = Roaming;
+
+            // Never met before comes first. After that, one of the half met longest ago, at random, so the order is
+            // never the same twice; and nothing roaming comes twice in a run until all of them have been.
+            var choice = new List<KeyValuePair<int, SeaEvent>>();
+            foreach (Func<SeaEvent> make in deck)
             {
-                o = new List<int>();
-                for (int i = 0; i < deck.Length; i++) o.Insert(GameRandom.Encounter.Range(0, o.Count + 1), i);
-                order[zone] = o;
+                SeaEvent e = make();
+                if (deck == Roaming && e.FromStage > v.Stage) continue;
+                choice.Add(new KeyValuePair<int, SeaEvent>(met.IndexOf(e.GetType().Name), e));
             }
-            int n; drawn.TryGetValue(zone, out n);
-            drawn[zone] = n + 1;
-            return deck[o[n % o.Count]]();
+            if (choice.Count == 0) return null;
+            if (deck == Roaming)
+            {
+                if (choice.TrueForAll(c => metThisRun.Contains(c.Value.GetType().Name))) metThisRun.Clear();
+                choice.RemoveAll(c => metThisRun.Contains(c.Value.GetType().Name));
+            }
+            choice.Sort((a, b) => a.Key.CompareTo(b.Key));   // (few enough that equal ones may fall in any order)
+            int fresh = choice.FindAll(c => c.Key < 0).Count;
+            SeaEvent best = choice[GameRandom.Encounter.Range(0, fresh > 0 ? fresh : (choice.Count + 1) / 2)].Value;
+            string name = best.GetType().Name;
+            metThisRun.Add(name);
+            met.Remove(name);
+            met.Add(name);
+            if (!DailyVoyage.IsDailyRun) PlayerPrefs.SetString(MetKey, string.Join(",", met));
+            return best;
+        }
+
+        string progressShown;
+        float progressFrom, progressNext;
+
+        // Once the hint has been read, the objective line says how the event is going and what it is for.
+        void ShowProgress()
+        {
+            if (Current == null || Time.time < progressFrom || Time.time < progressNext || VoyageHud.Instance == null) return;
+            progressNext = Time.time + 0.15f;
+            string text = Current.Progress(this);
+            if (string.IsNullOrEmpty(text) || text == progressShown) return;
+            progressShown = text;
+            VoyageHud.Instance.SetObjective(Current.Title.ToUpper() + "  •  " + text + (PrizeOffered != Prize.None ? "  •  PRIZE: " + SeaPrizes.Coloured(PrizeOffered) : ""), Current.Tint);
+        }
+
+        /// <summary>The event was done well: its prize follows its pay a moment later.</summary>
+        public void WinPrize() { WinPrize(PrizeOffered); }
+        public void WinPrize(Prize p) { if (p != Prize.None) StartCoroutine(GiveSoon(p)); }
+
+        static IEnumerator GiveSoon(Prize p)
+        {
+            yield return Wait(1.5f);
+            GameManager game = GameManager.Instance;
+            // (the card screen or a pause can be up by now)
+            while (game != null && (game.State == GameState.LevelUp || game.State == GameState.Paused)) yield return null;
+            SeaPrizes.Give(p);
         }
 
         void Begin(SeaEvent e)
@@ -165,8 +232,12 @@ namespace StarlitTides
             Current = e;
             HitsThisEvent = 0;
             CaughtThisEvent = 0;
+            PrizeOffered = SeaPrizes.Offered(e.Prize);
+            progressShown = null;
+            progressFrom = Time.time + 5f;
             if (ObstacleCourse.Instance != null) ObstacleCourse.Instance.StandDown();   // the event has the sea to itself
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#" + ColorUtility.ToHtmlStringRGB(e.Tint) + ">" + e.Title.ToUpper() + "</color>");
+            if (HudView.Instance != null) HudView.Instance.Popup("<color=#" + ColorUtility.ToHtmlStringRGB(e.Tint) + ">" + e.Title.ToUpper() + "</color>"
+                                                                       + (PrizeOffered != Prize.None ? "  <size=55%>for " + SeaPrizes.Coloured(PrizeOffered) + "</size>" : ""));
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetObjective(e.Hint, e.Tint, 7f);
             if (OnEventStarted != null) OnEventStarted(e);
             running = StartCoroutine(Wrap(e));
@@ -214,6 +285,7 @@ namespace StarlitTides
             e.Cleanup(this);
             props.Clear();
             Current = null;
+            if (VoyageHud.Instance != null) VoyageHud.Instance.SetObjective("");
             if (OnEventEnded != null) OnEventEnded(e);
         }
 
@@ -224,15 +296,19 @@ namespace StarlitTides
             Finish();
         }
 
-        /// <summary>Starts one of a zone's events now (testing).</summary>
+        /// <summary>Starts one of a zone's events now (testing): its own first, then the roaming ones.</summary>
         public void DebugStart(string zone, int index)
         {
             Func<SeaEvent>[] deck;
             if (!decks.TryGetValue(zone, out deck)) return;
             StopEvent();
             pending = false;
-            Begin(deck[Mathf.Abs(index) % deck.Length]());
+            int i = Mathf.Abs(index) % (deck.Length + Roaming.Length);
+            Begin(i < deck.Length ? deck[i]() : Roaming[i - deck.Length]());
         }
+
+        /// <summary>How many events DebugStart can start in a zone, the roaming ones included.</summary>
+        public int DebugCount(string zone) { Func<SeaEvent>[] deck; return decks.TryGetValue(zone, out deck) ? deck.Length + Roaming.Length : 0; }
 
         // ------------------------------------------------------------------ helpers for events
 
@@ -276,6 +352,22 @@ namespace StarlitTides
         public EventProps.Prop Column(Vector3 basePosition, Color color, float radius, float height, float life) { return props.Column(basePosition, color, radius, height, life); }
         public List<EventProps.Prop> Ring(Vector3 centre, float radius, Color color, float life, int count = 12) { return props.Ring(centre, radius, color, life, count); }
         public void Kill(EventProps.Prop p) { props.Kill(p); }
+
+        /// <summary>A creature's body, 'length' metres long, with its own behaviour and colliders off, for an event to move.</summary>
+        public EventProps.Prop Creature(GameObject prefab, float length, Vector3 at, float lift)
+        {
+            if (prefab == null) return null;
+            SeaCreature c = prefab.GetComponent<SeaCreature>();
+            GameObject go = Instantiate(prefab, at, Quaternion.identity);
+            foreach (DriftingObject o in go.GetComponentsInChildren<DriftingObject>(true)) o.enabled = false;
+            foreach (Collider o in go.GetComponentsInChildren<Collider>(true)) o.enabled = false;
+            foreach (ParticleSystem o in go.GetComponentsInChildren<ParticleSystem>(true)) o.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            go.transform.localScale = prefab.transform.localScale * (length / Mathf.Max(0.5f, c != null ? c.bodyLength : 6f));
+            SwimWake wake = go.GetComponent<SwimWake>();
+            if (wake != null) wake.Setup(length);
+            go.SetActive(true);
+            return props.Adopt(go, lift, false);
+        }
 
         // ---- hazards that hit the boat through the normal hit rules (shield, dash, invulnerability) ----
         GameObject templates;
@@ -389,13 +481,16 @@ namespace StarlitTides
         /// <summary>The end of a sea event you had to survive: all of the reward without a hit ('clean' says so), part of it after some.</summary>
         public void PaySurvived(float light, float points, string clean)
         {
+            if (HitsThisEvent <= HitsAllowed) WinPrize();
             Pay(HitShare(HitsThisEvent), light, points, EventXp, HitsThisEvent == 0 ? clean : (Current != null ? Current.Title : "Event") + " survived");
         }
 
-        /// <summary>The end of a sea event about gathering light: pays by the orbs caught, in full from 'full' orbs.</summary>
-        public void PayCaught(int full, float light, float points)
+        /// <summary>The end of a sea event about gathering light: pays by the orbs caught, in full (and with the prize) from its Gather.</summary>
+        public void PayCaught(float light, float points)
         {
-            if (CaughtThisEvent <= 0) return;
+            if (CaughtThisEvent <= 0 || Current == null) return;
+            int full = Mathf.Max(1, Current.Gather);
+            if (CaughtThisEvent >= full) WinPrize();
             Pay(Mathf.Clamp01(CaughtThisEvent / (float)full), light, points, EventXp, CaughtThisEvent + (CaughtThisEvent == 1 ? " orb caught" : " orbs caught"));
         }
 

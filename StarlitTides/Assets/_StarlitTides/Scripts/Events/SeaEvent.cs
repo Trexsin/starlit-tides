@@ -6,6 +6,8 @@
 // the event is the challenge. An event spawns through the director's helpers
 // (orbs, glow props that drift with the sea, ripples) and puts the world back
 // in Cleanup(), which also runs if the run ends mid-event.
+//
+// Each one is played for a prize of its own (SeaPrizes), named before it starts.
 
 using System.Collections;
 using UnityEngine;
@@ -23,6 +25,21 @@ namespace StarlitTides
         public virtual bool HoldsEncounters { get { return true; } }
         /// <summary>The sea strikes at the boat now and then while it runs (false for a pure gift).</summary>
         public virtual bool SeaLashes { get { return true; } }
+
+        /// <summary>What it is played for, on top of light, points and XP.</summary>
+        public virtual Prize Prize { get { return Prize.None; } }
+        /// <summary>An event about gathering light: the orbs that win it (0 = it is about not being hit).</summary>
+        public virtual int Gather { get { return 0; } }
+        /// <summary>How it is going, for the line under the zone's name: "7 / 12 orbs".</summary>
+        public virtual string Progress(SeaEventDirector d)
+        {
+            if (Gather > 0) return Mathf.Min(d.CaughtThisEvent, Gather) + " / " + Gather + " orbs";
+            int spare = d.HitsAllowed - d.HitsThisEvent;
+            return spare > 0 ? "one hit is forgiven" : spare == 0 ? "don't get hit" : "hit: only part of the pay is left";
+        }
+
+        /// <summary>Roaming events (they turn up in any zone): the first stage of the voyage they are fair in.</summary>
+        public virtual int FromStage { get { return 0; } }
 
         public abstract IEnumerator Run(SeaEventDirector d);
         public virtual void Cleanup(SeaEventDirector d) { }

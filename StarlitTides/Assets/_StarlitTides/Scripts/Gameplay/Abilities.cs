@@ -11,8 +11,8 @@
 //              Starcall       recharge   a blue star feeds your abilities   -> Meteor Shower       two stars, richer and sooner
 //   Uncommon   Lantern Flare  push       throws creatures and rocks back    -> Supernova           18 m, and a second wave
 //              Lotus Bloom    heal       a flower across the lane           -> Maelstrom           twice the light, a wide whirl
-//   Rare       Wisp Orbit     stun       the only one that stuns            -> Constellation       six wisps and stunning threads
-//              Glow Trail     speed      full speed saves light             -> Comet Tail          at any speed
+//   Rare       Wisp Orbit     stun       wisps at your side that stun       -> Constellation       six wisps and stunning threads
+//              Glow Trail     trap       a dash leaves a wall that stuns   -> Comet Tail        wider, longer, stuns seven
 //              Breakwater     smash      sails through rocks                -> Icebreaker          longer, and every dash
 //              Paper Double   decoy      a hunter attacks a paper boat      -> Paper Fleet         three doubles
 //              Siren Song     ally       a hunter swims with you            -> Leviathan Lullaby   three of them
@@ -762,87 +762,141 @@ namespace StarlitTides
     }
 
     // ------------------------------------------------------------------------ Glow Trail
-    // Passive, always on. At full speed the boat stirs up glowing plankton, and the lantern burns slower
-    // for as long as it glows. Braking puts it out, and so does a hit, for a few seconds.
-    // Comet Tail: it glows at any speed, and saves more.
+    // A dash with a hunter about leaves a wall of glowing plankton where the boat was. It keeps level with
+    // the boat instead of drifting off with the tide, so a hunter coming for you swims into it and is
+    // stunned. A wall stuns each hunter once and only so many in all, then it bursts: without that limit one
+    // dash stopped a whole pack, over and over (it cut the hits taken by more than three quarters). A dash
+    // in empty water costs nothing.
+    // Comet Tail: a wider wall that lasts longer, stuns seven for longer and comes back sooner.
     public class GlowTrail : Ability
     {
         public GlowTrail(AbilitySystem s) : base(s) { }
         public override string Id { get { return "glow_trail"; } }
 
         static readonly Color Plankton = new Color(0.5f, 2.2f, 1.4f);
-        const float FullSpeed = 0.8f;    // of the throttle
-        const float HitDark = 3f;        // seconds without it after a hit
-        const float Life = 1.7f;
+        const float HunterRange = 26f;
 
         class Mote
         {
             public GameObject go;
             public Material mat;
+            public WaterDisturber water;
             public Vector3 pos;
-            public float age = 99f;
+            public float age = 99f, life, drift;
+            public bool wall;      // catches hunters (the rest is only Comet Tail's wake)
         }
 
         readonly List<Mote> motes = new List<Mote>();
-        float glow, nextDrop, lastLit = -99f;
+        readonly List<Obstacle> caught = new List<Obstacle>();
+        readonly HashSet<Obstacle> stunned = new HashSet<Obstacle>();   // by this wall
+        float dropUntil = -1f, nextDrop, nextWake;
+        int room;                  // hunters this wall can still hold
 
-        public override float Ready01 { get { return glow; } }
-        public override void Echo() { }
-        public override bool Echoes { get { return false; } }
-        public override void Refund(float share) { }
+        public override void OnDash(BoatController boat)
+        {
+            int attacking;
+            if (wait > 0f || AbilitySystem.CountHostile(boat.transform.position, HunterRange, out attacking) == 0) return;
+            wait = cooldown;
+            room = Evolved ? 7 : Rank >= 4 ? 4 : 3;
+            stunned.Clear();
+            foreach (Mote m in motes) if (m.wall) Fade(m);   // (one wall at a time)
+            dropUntil = Time.time + boat.dashDuration + 0.25f;
+            nextDrop = 0f;
+            LastFired = Time.time;
+        }
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            if (playing)
-            {
-                bool lit = !boat.IsBraking && boat.Throttle > (Evolved ? -0.15f : FullSpeed) && Time.time - boat.LastHitTime > HitDark;
-                bool dark = glow <= 0f;
-                glow = Mathf.MoveTowards(glow, lit ? 1f : 0f, dt * (lit ? 1.2f : 4f));
-                // (a sound for lighting up, but not on every touch of the brake)
-                if (dark && glow > 0f) { if (Time.time - lastLit > 12f) LastFired = Time.time; lastLit = Time.time; }
-            }
-            AbilitySystem.DrainMul = 1f - (Evolved ? 0.35f : R(0.18f, 0.2f, 0.22f, 0.24f, 0.26f)) * glow;
+            cooldown = Evolved ? 11f : R(16f, 15.5f, 15f, 14f, 13f);
+            if (playing) wait -= dt * Haste;
+            float reach = Evolved ? 3.8f : R(3f, 3.1f, 3.2f, 3.3f, 3.4f);
 
-            if (playing && glow > 0.3f && !boat.IsAirborne && Time.time >= nextDrop)
+            if (playing && room > 0 && Time.time < dropUntil && Time.time >= nextDrop)
             {
-                nextDrop = Time.time + (Evolved ? 0.09f : 0.14f);
-                Drop(boat.transform.position - Vector3.forward * 1.3f);
+                nextDrop = Time.time + 0.07f;
+                Drop(boat.transform.position, Evolved ? 9f : R(6f, 6.5f, 7f, 7.5f, 8f), 0f, reach);
             }
+            // Comet Tail leaves a little plankton behind the boat all the time, for the look of it.
+            if (Evolved && playing && !boat.IsAirborne && Time.time >= nextWake)
+            {
+                nextWake = Time.time + 0.16f;
+                Drop(boat.transform.position - Vector3.forward * 1.3f, 1.7f, AbilityHelp.Tide, 0f);
+            }
+
             foreach (Mote m in motes)
             {
-                if (m.age >= Life) { if (m.go.activeSelf) m.go.SetActive(false); continue; }
-                if (playing) { m.age += dt; m.pos.z -= AbilityHelp.Tide * dt; }
-                float k = Mathf.Clamp01(m.age / Life);
-                m.go.transform.position = new Vector3(m.pos.x, AbilitySystem.WaterHeight(m.pos) + 0.12f, m.pos.z);
-                m.go.transform.localScale = Vector3.one * (Evolved ? 0.6f : 0.42f) * (1f - 0.6f * k);
-                m.mat.SetFloat(AbilitySystem.FadeId, (1f - k) * Mathf.Clamp01(m.age / 0.1f));
+                if (m.age >= m.life) { if (m.go.activeSelf) m.go.SetActive(false); continue; }
+                if (playing) { m.age += dt; m.pos.z -= m.drift * dt; }
+                float pulse = 1f + 0.15f * Mathf.Sin(Time.time * 6f + m.pos.x);
+                m.go.transform.position = new Vector3(m.pos.x, AbilitySystem.WaterHeight(m.pos) + 0.25f, m.pos.z);
+                m.go.transform.localScale = Vector3.one * (!m.wall ? 0.3f : Evolved ? 0.65f : 0.45f) * pulse;
+                float fade = Mathf.Clamp01((m.life - m.age) / 0.6f);
+                m.mat.SetFloat(AbilitySystem.FadeId, fade * Mathf.Clamp01(m.age / 0.1f));
+                m.water.strength = (m.wall ? 1.2f : 0.8f) * fade;
+                if (playing && m.wall && room > 0) Catch(m.pos, reach);
             }
         }
 
-        void Drop(Vector3 at)
+        void Catch(Vector3 at, float reach)
+        {
+            caught.Clear();
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                // (a jellyfish only passing by, or the Kraken's eye, doesn't use the wall up)
+                Obstacle o = thing as Obstacle;
+                if (o == null || o is KrakenEyeBody || !o.Stunnable || !o.IsHostile || stunned.Contains(o)) continue;
+                Vector3 d = o.transform.position - at; d.y = 0f;
+                if (d.magnitude - o.radius * 0.6f <= reach) caught.Add(o);
+            }
+            foreach (Obstacle o in caught)   // (stunning can change the active list)
+            {
+                if (room <= 0) break;
+                room--;
+                stunned.Add(o);
+                o.Stun(Evolved ? 3.5f : R(1.5f, 1.65f, 1.8f, 1.95f, 2.1f), at);
+                Vector3 p = o.transform.position;
+                AbilityFx.StunBurst(p);
+                AbilityFx.Flare(p + Vector3.up * 0.8f, 4f, Plankton, 0.3f);
+            }
+            if (room > 0) return;
+            foreach (Mote m in motes)
+            {
+                if (!m.wall || m.age >= m.life) continue;
+                Fade(m);
+                AbilityFx.Motes(m.pos, 5, Plankton * 0.7f, 1f, 1f, 0.3f);
+            }
+        }
+
+        static void Fade(Mote m) { m.life = Mathf.Min(m.life, m.age + 0.5f); }
+
+        void Drop(Vector3 at, float life, float drift, float reach)
         {
             Mote m = null;
             foreach (Mote candidate in motes) if (!candidate.go.activeSelf) { m = candidate; break; }
             if (m == null)
             {
-                if (motes.Count >= 20) return;
+                if (motes.Count >= 30) return;
                 m = new Mote { mat = sys.Glow(Plankton, 1.8f, 0.6f, 2f, 0f, 0.5f) };
                 m.go = sys.Shape("Plankton Glow", m.mat);
-                WaterDisturber water = m.go.AddComponent<WaterDisturber>();
-                water.radius = 1.3f; water.strength = 0.9f; water.maxHeightAboveWater = 1.5f;
+                m.water = m.go.AddComponent<WaterDisturber>();
+                m.water.maxHeightAboveWater = 1.5f;
                 motes.Add(m);
             }
-            m.pos = new Vector3(at.x + Random.Range(-0.5f, 0.5f), 0f, at.z);
+            m.wall = reach > 0f;
+            m.water.radius = m.wall ? 1.6f : 1.1f;
+            m.pos = new Vector3(at.x, 0f, at.z);
             m.age = 0f;
+            m.life = life;
+            m.drift = drift;
             m.go.SetActive(true);
-            AbilityFx.Motes(m.pos, 1, Plankton * 0.6f, 0.6f, 0.8f, 0.26f);
+            AbilityFx.Motes(at, m.wall ? 2 : 1, Plankton * 0.7f, 0.6f, 0.8f, 0.3f);
         }
 
         public override void Hide()
         {
             foreach (Mote m in motes) { m.go.SetActive(false); m.age = 99f; }
-            if (glow > 0f) AbilitySystem.DrainMul = 1f;
-            glow = 0f;
+            dropUntil = -1f;
+            room = 0;
         }
     }
 
