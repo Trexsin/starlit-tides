@@ -8,12 +8,13 @@
 //   LevelSystem                         XP from orbs, levels, level-up flow
 //   AbilitySystem                       the light abilities (cards)
 //   CardPickView                        the "choose a card" screen
+//   ReviveView                          the question when the light runs out: revive (once a run) or end the voyage
 //   XpHud                               level and XP bar under the light meter, cards held
 //   PacingDirector + VoyageHud          the beats inside a zone, zone progress and par
 //   SeaEventDirector                    the zone's sea events
 //   ActivityDirector                    optional challenges (gates, hold the light...)
 //   BossDirector                        the boss at the end of a zone (Calm meter); adds BossCinematic, its entrance
-//   RouteChoice                         the route card after each zone, keepsake blessing
+//   RouteChoice                         the bargains and the route card after each zone, keepsake blessing
 //   ObstacleCourse                      rocks laid out as designed formations and set pieces
 //   ZoneTitleCard                       the big title that announces each new zone
 //   HarbourView                         the harbour button and upgrades panel on the menu
@@ -55,6 +56,7 @@ namespace StarlitTides
                 go.AddComponent<LevelSystem>();
                 go.AddComponent<AbilitySystem>();
                 go.AddComponent<CardPickView>();
+                go.AddComponent<ReviveView>();
                 go.AddComponent<XpHud>();
             }
 

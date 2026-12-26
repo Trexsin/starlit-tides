@@ -2,6 +2,9 @@
 // one of two routes for the next zone: a safe one, or a risky one that pays
 // more pearls. The route lasts until the next zone is cleared.
 //
+// Before the route comes the bargain: up to two of the bargains not struck yet,
+// on a screen of their own (never among a level's cards), to take one or sail on.
+//
 // Routes only change RunModifiers (ApplyCurrent runs inside RunModifiers.Reset,
 // so cards and routes stack). The pick uses the level-up card screen and waits
 // for any level-up picks to finish first.
@@ -47,7 +50,9 @@ namespace StarlitTides
 
         public static Route Current { get; private set; }
 
-        bool pending, keepsakePending, headStartPending;
+        const int BargainsShown = 2;
+
+        bool pending, bargainPending, keepsakePending, headStartPending;
 
         public static void Clear() { Current = null; }
 
@@ -70,11 +75,11 @@ namespace StarlitTides
             GameManager.OnRunStarted -= HandleRunStarted;
         }
 
-        void HandleZoneCleared(VoyageDirector.Zone zone, float time, float par) { pending = true; }
+        void HandleZoneCleared(VoyageDirector.Zone zone, float time, float par) { pending = bargainPending = true; }
 
         void HandleRunStarted()
         {
-            pending = false;
+            pending = bargainPending = false;
             keepsakePending = Harbour.Owns(Harbour.KeepsakeId) || Harbour.Owns(Harbour.FavourId);   // (nothing on a Daily Voyage)
             headStartPending = Harbour.Owns(Harbour.HeadStartId);
         }
@@ -87,7 +92,7 @@ namespace StarlitTides
 
             LevelSystem levels = LevelSystem.Instance;
             CardPickView view = CardPickView.Instance;
-            bool busy = view == null || view.IsOpen || (levels != null && levels.Pending > 0);
+            bool busy = view == null || view.IsOpen || (levels != null && levels.Owed);
             if (keepsakePending && !busy)
             {
                 keepsakePending = false;
@@ -103,8 +108,27 @@ namespace StarlitTides
             }
 
             if (!pending || busy) return;
+            if (bargainPending)
+            {
+                bargainPending = false;
+                if (OfferBargains(game, view, levels)) return;   // the route follows, after any cards the bargain brings
+            }
             pending = false;
             Offer(game, view);
+        }
+
+        static bool OfferBargains(GameManager game, CardPickView view, LevelSystem levels)
+        {
+            List<Card> bargains = RunCards.OfferBargains(BargainsShown, levels != null ? levels.Level : 1);
+            if (bargains.Count == 0) return false;
+            game.BeginLevelUp();
+            view.OpenBargains(bargains, card =>
+            {
+                RunCards.Take(card);
+                game.EndLevelUp();
+                if (HudView.Instance != null) HudView.Instance.Popup("<color=#FF8095>" + card.name.ToUpper() + "</color>");
+            }, game.EndLevelUp);
+            return true;
         }
 
         void Offer(GameManager game, CardPickView view)

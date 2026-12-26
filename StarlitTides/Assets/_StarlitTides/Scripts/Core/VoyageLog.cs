@@ -110,13 +110,15 @@ namespace StarlitTides
 
         // ------------------------------------------------------------------ the run
 
+        static int distancePearls;   // paid for this run's distance so far (a revived run runs out of light twice)
+
         /// <summary>Called by GameManager when the light runs out: distance pearls.</summary>
         public static void EndRun()
         {
             ScoreManager score = ScoreManager.Instance;
             if (score == null) return;
-            int pearls = Mathf.FloorToInt(score.Distance / MetresPerPearl);
-            if (pearls > 0) Pearls.Earn(pearls);
+            int pearls = Mathf.FloorToInt(score.Distance / MetresPerPearl) - distancePearls;
+            if (pearls > 0) { distancePearls += pearls; Pearls.Earn(pearls); }
             SaveVault.Save();
         }
 
@@ -143,6 +145,7 @@ namespace StarlitTides
 
         static void HandleRunStarted()
         {
+            distancePearls = 0;
             Bump("runs");
             if (DailyVoyage.IsDailyRun) Bump("daily");
         }

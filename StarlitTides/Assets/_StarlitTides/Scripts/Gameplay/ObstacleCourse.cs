@@ -174,12 +174,14 @@ namespace StarlitTides
         void OnEnable()
         {
             GameManager.OnRunStarted += ResetCourse;
+            GameManager.OnRevived += HandleRevived;
             BoatController.OnHit += HandleHit;
         }
 
         void OnDisable()
         {
             GameManager.OnRunStarted -= ResetCourse;
+            GameManager.OnRevived -= HandleRevived;
             BoatController.OnHit -= HandleHit;
         }
 
@@ -204,6 +206,15 @@ namespace StarlitTides
             for (int i = 0; i < formBias.Length; i++) formBias[i] = R(0.35f, 1.9f);
             formBias[GameRandom.Spawn.Range(0, formBias.Length)] *= 1.6f;   // this run's signature
             bandScale = R(0.65f, 1.4f);
+        }
+
+        // The zone starts over: nothing planned for the water ahead still holds, its set piece included.
+        void HandleRevived()
+        {
+            queue.Clear(); blocks.Clear(); openings.Clear(); reserved.Clear();
+            planUntil = cursor + R(35f, 60f);
+            fillerOffFrom = fillerOffUntil = -1f;
+            setState = SetState.None; setStage = -1; current = null;
         }
 
         // ------------------------------------------------------------------ the loop

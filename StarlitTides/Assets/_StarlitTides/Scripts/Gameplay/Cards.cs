@@ -3,7 +3,8 @@
 //   Ability   a light ability with up to 5 ranks (AbilitySystem). An active one waits
 //             for its key; a passive one works by itself. The card says which
 //   Blessing  a lasting upgrade with up to 3 ranks (each rank adds to it)
-//   Bargain   a strong upside with a real downside; one rank
+//   Bargain   a strong upside with a real downside; one rank. Never among a level's
+//             cards: bargains have an offer of their own after each zone (RouteChoice)
 //   Gift      the fallback once everything else is maxed: a one-off refill
 //   Evolution a card that transforms an ability. It appears once the ability is
 //             at rank 5 while you hold its partner blessing, and the next offer
@@ -555,7 +556,17 @@ namespace StarlitTides
             return ability != null && Rank(ability) >= ability.maxRank && Rank(Cards.Find(c.requiresBlessing)) > 0;
         }
 
-        /// <summary>Three (or 'count') different cards to choose from, laid out from Common to Mythic.</summary>
+        /// <summary>Up to 'count' bargains not struck yet, of the rarities open at this level (none left: an empty list).</summary>
+        public static List<Card> OfferBargains(int count, int level)
+        {
+            var open = new List<Card>();
+            foreach (Card c in Cards.All)
+                if (c.kind == CardKind.Bargain && Rank(c) == 0 && level >= Rarities.Unlock(c.rarity)) open.Add(c);
+            while (open.Count > count) open.RemoveAt(GameRandom.Offers.Range(0, open.Count));
+            return open.OrderBy(c => (int)c.rarity).ToList();
+        }
+
+        /// <summary>Three (or 'count') different cards to choose from, laid out from Common to Mythic. No bargains.</summary>
         public static List<Card> Offer(int count, int level)
         {
             var offer = new List<Card>();
@@ -569,20 +580,18 @@ namespace StarlitTides
             var weights = new List<float>();
             foreach (Card c in Cards.All)
             {
-                if (c.kind == CardKind.Evolution || c.kind == CardKind.Route || c.kind == CardKind.Gift) continue;
+                if (c.kind == CardKind.Evolution || c.kind == CardKind.Route || c.kind == CardKind.Gift || c.kind == CardKind.Bargain) continue;
                 int r = Rank(c);
                 if (r >= c.maxRank) continue;
                 if (r == 0 && level < Rarities.Unlock(c.rarity)) continue;
                 if (r == 0 && c.id == "starcall" && HeldIn(CardKind.Ability).Count == 0) continue;   // it needs another ability to feed
                 float w = r > 0 ? 2f : 1f;
                 if (c.kind == CardKind.Ability) w *= 1.15f;
-                if (c.kind == CardKind.Bargain) w *= 0.6f;
                 pool.Add(c);
                 weights.Add(w);
             }
 
             bool needAbility = HeldIn(CardKind.Ability).Count == 0;   // until you have an ability, every offer includes one
-            bool bargain = false;
             int guard = 0;
             while (offer.Count < count && pool.Count > 0 && guard++ < 40)
             {
@@ -595,7 +604,7 @@ namespace StarlitTides
                 for (int t = 0; t < 5; t++)
                 {
                     bool any = false;
-                    for (int i = 0; i < pool.Count && !any; i++) any = (int)pool[i].rarity == t && Allowed(pool[i], needAbility, bargain);
+                    for (int i = 0; i < pool.Count && !any; i++) any = (int)pool[i].rarity == t && Allowed(pool[i], needAbility);
                     if (!any) tiers[t] = 0f;
                     total += tiers[t];
                 }
@@ -604,7 +613,7 @@ namespace StarlitTides
                     // Nothing in the table's tiers: fall back to any allowed card.
                     if (needAbility) { needAbility = false; continue; }
                     for (int t = 0; t < 5; t++)
-                        for (int i = 0; i < pool.Count; i++) if ((int)pool[i].rarity == t && Allowed(pool[i], false, bargain)) { tiers[t] = 1f; total += 1f; break; }
+                        for (int i = 0; i < pool.Count; i++) if ((int)pool[i].rarity == t) { tiers[t] = 1f; total += 1f; break; }
                     if (total <= 0f) break;
                 }
                 float roll = GameRandom.Offers.Value * total;
@@ -612,13 +621,13 @@ namespace StarlitTides
                 for (int t = 0; t < 5; t++) { if (tiers[t] <= 0f) continue; tier = t; roll -= tiers[t]; if (roll <= 0f) break; }
 
                 float sum = 0f;
-                for (int i = 0; i < pool.Count; i++) if ((int)pool[i].rarity == tier && Allowed(pool[i], needAbility, bargain)) sum += weights[i];
+                for (int i = 0; i < pool.Count; i++) if ((int)pool[i].rarity == tier && Allowed(pool[i], needAbility)) sum += weights[i];
                 if (sum <= 0f) { needAbility = false; continue; }
                 float pickRoll = GameRandom.Offers.Value * sum;
                 int pick = -1;
                 for (int i = 0; i < pool.Count; i++)
                 {
-                    if ((int)pool[i].rarity != tier || !Allowed(pool[i], needAbility, bargain)) continue;
+                    if ((int)pool[i].rarity != tier || !Allowed(pool[i], needAbility)) continue;
                     pick = i;
                     pickRoll -= weights[i];
                     if (pickRoll <= 0f) break;
@@ -628,7 +637,6 @@ namespace StarlitTides
                 pool.RemoveAt(pick);
                 weights.RemoveAt(pick);
                 needAbility = false;
-                if (chosen.kind == CardKind.Bargain) bargain = true;
                 offer.Add(chosen);
             }
             if (offer.Count < count && !offer.Contains(Cards.Feast)) offer.Add(Cards.Feast);
@@ -639,11 +647,6 @@ namespace StarlitTides
             return offer.OrderBy(c => (int)c.rarity).ToList();
         }
 
-        static bool Allowed(Card c, bool needAbility, bool bargainTaken)
-        {
-            if (needAbility && c.kind != CardKind.Ability) return false;
-            if (bargainTaken && c.kind == CardKind.Bargain) return false;
-            return true;
-        }
+        static bool Allowed(Card c, bool needAbility) { return !needAbility || c.kind == CardKind.Ability; }
     }
 }

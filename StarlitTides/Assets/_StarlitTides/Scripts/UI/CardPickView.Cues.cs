@@ -33,6 +33,7 @@ namespace StarlitTides
             public Button button;
             public CardSlotView view;
             public Image glow, edge, ring;
+            public TextMeshProUGUI label;
             public float lift;
         }
 
@@ -63,6 +64,9 @@ namespace StarlitTides
         /// <summary>The line under the heading of a full-slots offer: what the choice under the cursor does.</summary>
         string OfferText(int under)
         {
+            if (dealing)
+                return under == OnKeep ? "Strike no bargain and <color=#FFD27A>sail on as you are</color>"
+                    : "<color=#FF8095>" + slots[under].card.name + "</color> lasts the whole voyage and takes no slot";
             if (under == OnKeep) return "Take nothing and <color=#FFD27A>keep every card you hold</color>";
             Card card = slots[under].card;
             string name = "<color=#FFD27A>" + card.name + "</color>";
@@ -293,6 +297,8 @@ namespace StarlitTides
             return h;
         }
 
+        static string FootLabel(string text, string note) { return text + (note.Length > 0 ? "   <size=17><color=#94A8CC>" + note + "</color></size>" : ""); }
+
         Foot BuildFoot(string name, Transform parent, float width, string text, string note, string key, UnityEngine.Events.UnityAction click)
         {
             Vector2 centre = new Vector2(0.5f, 0.5f), size = new Vector2(width, 48f);
@@ -310,8 +316,7 @@ namespace StarlitTides
 
             bool keys = !Application.isMobilePlatform;
             float capW = key.Length > 1 ? 46f : 30f;
-            string label = text + (note.Length > 0 ? "   <size=17><color=#94A8CC>" + note + "</color></size>" : "");
-            UiKit.Text("Label", f.root, label, true, 21, UiKit.Gold, TextAlignmentOptions.Center, centre, new Vector2(keys ? capW * 0.5f : 0f, 0f), size, 3f);
+            f.label = UiKit.Text("Label", f.root, FootLabel(text, note), true, 21, UiKit.Gold, TextAlignmentOptions.Center, centre, new Vector2(keys ? capW * 0.5f : 0f, 0f), size, 3f);
             if (keys)
             {
                 Image cap = UiKit.Image("Key", f.root, UiKit.OutlineThin, UiKit.Alpha(UiKit.Gold, 0.8f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(capW, 28f), true, 1f);

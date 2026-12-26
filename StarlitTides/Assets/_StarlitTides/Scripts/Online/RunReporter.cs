@@ -199,9 +199,13 @@ namespace StarlitTides
         // The light just ran out: what took the last of it is known now, the final pearls only at OnGameOver.
         void HandleState(GameState state)
         {
-            if (state != GameState.GameOver || current == null) return;
+            if (current == null) return;
+            if (state == GameState.Playing) current.sunkBy = "";   // (revived)
+            if (state != GameState.GameOver) return;
             Snapshot();
-            current.outcome = Sunk;
+            // Not "sunk" while the run can still be revived: for the server that is the end, and a higher
+            // score posted later would look made up.
+            if (!GameManager.Instance.CanRevive) current.outcome = Sunk;
             current.sunkBy = LastBlow();
             Save();
         }

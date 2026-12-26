@@ -459,7 +459,19 @@ namespace StarlitTides
             return (s / 60) + ":" + (s % 60).ToString("00");
         }
 
-        void AnnounceZone()
+        /// <summary>Back to the start of the zone the boat is in (GameManager, a revive).</summary>
+        public void RestartZone()
+        {
+            ZoneTime = 0f; ZoneDistance = 0f; HoldProgress = false;
+            lookFrom = lookTo = Current; lookT = 1f;
+            snapSunset = true;
+            if (Stage > 0) return;
+            ResetCoast();   // Lantern Bay: the harbour is astern again
+            coastLeaving = true;
+            probeTimer = 3f;
+        }
+
+        public void AnnounceZone()
         {
             AmbientSeaField field = AmbientSeaField.Instance;
             if (field != null) field.SetScenerySet(Current.scenerySet);

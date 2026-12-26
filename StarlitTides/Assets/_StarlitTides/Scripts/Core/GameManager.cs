@@ -7,11 +7,18 @@
 //                     |
 //                     v
 //                   GameOver -> Retry (reloads the scene)
+//                     |
+//                     +-> Playing   (once a run: revive at the start of the zone)
+//
+// When the light runs out for the first time in a run, ReviveView asks before the run is over:
+// Revive (the zone starts again with a full lantern; cards, level, score and distance stay)
+// or end the voyage. Only the end of the voyage is recorded (OnGameOver).
 //
 // Other scripts listen to the events below instead of checking every frame.
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -27,6 +34,8 @@ namespace StarlitTides
         public static event Action<GameState> OnStateChanged;
         public static event Action OnRunStarted;
         public static event Action OnGameOver;
+        /// <summary>The boat is back at the start of its zone: whatever was under way in it starts over.</summary>
+        public static event Action OnRevived;
 
         [Header("References")]
         public BoatController boat;
@@ -48,10 +57,15 @@ namespace StarlitTides
 
         public bool IsPlaying { get { return State == GameState.Playing; } }
         /// <summary>No spawns and no light drain: the start of a run, and while a boss is being introduced.</summary>
-        public bool InGracePeriod { get { return IsPlaying && (RunTime < gracePeriod || BossCinematic.Playing); } }
+        public bool InGracePeriod { get { return IsPlaying && (RunTime < graceUntil || BossCinematic.Playing); } }
 
         UIManager ui;
         bool gameOverSent;   // OnGameOver has gone out: the run is recorded and its screen is up
+        float graceUntil;    // run time at which the calm start is over
+        bool reviveUsed, choosing;   // choosing: the light is out and the player is asked
+
+        /// <summary>The run's one revive is still there.</summary>
+        public bool CanRevive { get { return !reviveUsed && ReviveView.Instance != null && VoyageDirector.Instance != null; } }
 
         void Awake()
         {
@@ -80,6 +94,9 @@ namespace StarlitTides
             SetState(GameState.Menu);
             if (autoStartGameplay) StartRun();
         }
+
+        // Closed while the revive was on offer: the run counts as it stands.
+        void OnApplicationQuit() { if (choosing) EndRun(); }
 
         // A phone call or the home button mid-run: come back to the pause menu, not to a crash.
         void OnApplicationPause(bool paused)
@@ -130,7 +147,8 @@ namespace StarlitTides
         public void StartRun()
         {
             runTime.Value = 0.0;
-            gameOverSent = false;
+            gameOverSent = reviveUsed = choosing = false;
+            graceUntil = gracePeriod;
             RunGuard.BeginRun();
             TimeEffects.ClearAll();
             Time.timeScale = 1f;
@@ -200,6 +218,41 @@ namespace StarlitTides
 
             yield return new WaitForSecondsRealtime(darknessDuration);
 
+            if (!CanRevive) { EndRun(); yield break; }
+            choosing = true;
+            ReviveView.Instance.Open(VoyageDirector.Instance.Current.name, () => StartCoroutine(ReviveRoutine()), EndRun);
+        }
+
+        // Through black, so the sea can be set back unseen.
+        IEnumerator ReviveRoutine()
+        {
+            choosing = false;
+            reviveUsed = true;
+            if (ui != null && ui.fader != null) yield return ui.fader.FadeOut(0.45f);
+            Revive();
+            if (ui != null && ui.fader != null) yield return ui.fader.FadeIn(0.9f);
+        }
+
+        void Revive()
+        {
+            TimeEffects.ClearAll();
+            Time.timeScale = 1f;
+            // The sea around the boat: creatures, rocks and orbs still drifting go back to their pools.
+            foreach (DriftingObject o in new List<DriftingObject>(DriftingObject.Active))
+                if ((o is Obstacle || o is Orb || o is InkCloud) && o.GetComponent<PooledObject>() != null) PoolManager.Despawn(o.gameObject);
+            VoyageDirector.Instance.RestartZone();
+            if (OnRevived != null) OnRevived();
+            if (boat != null) boat.Refloat();
+            if (lightMeter != null) lightMeter.ResetMeter();
+            graceUntil = RunTime + gracePeriod;
+            SetState(GameState.Playing);
+            VoyageDirector.Instance.AnnounceZone();
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayRelight();
+        }
+
+        void EndRun()
+        {
+            choosing = false;
             gameOverSent = true;
             if (OnGameOver != null) OnGameOver();
         }

@@ -66,6 +66,7 @@ namespace StarlitTides
             Orb.OnCollected += HandleOrb;
             BoatController.OnHit += HandleHit;
             GameManager.OnRunStarted += ResetCombo;
+            GameManager.OnRevived += ResetCombo;
         }
 
         void OnDisable()
@@ -73,6 +74,7 @@ namespace StarlitTides
             Orb.OnCollected -= HandleOrb;
             BoatController.OnHit -= HandleHit;
             GameManager.OnRunStarted -= ResetCombo;
+            GameManager.OnRevived -= ResetCombo;
         }
 
         void Update()

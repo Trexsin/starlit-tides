@@ -154,6 +154,7 @@ namespace StarlitTides
         void OnEnable()
         {
             GameManager.OnRunStarted += ResetDirector;
+            GameManager.OnRevived += ResetDirector;
             GameManager.OnStateChanged += HandleState;
             BoatController.OnHit += HandleHit;
         }
@@ -161,6 +162,7 @@ namespace StarlitTides
         void OnDisable()
         {
             GameManager.OnRunStarted -= ResetDirector;
+            GameManager.OnRevived -= ResetDirector;
             GameManager.OnStateChanged -= HandleState;
             BoatController.OnHit -= HandleHit;
         }

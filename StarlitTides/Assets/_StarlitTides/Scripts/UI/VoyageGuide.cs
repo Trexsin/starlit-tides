@@ -404,7 +404,7 @@ namespace StarlitTides
 
             // 3 Dodge
             RectTransform dodge = StepCard(root, new Vector2(500, -20), 3, Coral, "DODGE",
-                "Rocks and sea creatures knock light out of your lantern. When a warning sign flashes, steer away.");
+                "Rocks and sea creatures knock light out of your lantern. When a warning sign flashes, steer away. If the light goes out, you can revive once a voyage.");
             Image pulse = WarningSign(dodge, new Vector2(0, 78), 104f);
             anim.Add(t => PulseRing(pulse, t, 104f));
 
@@ -587,7 +587,7 @@ namespace StarlitTides
             MiniCard(root, new Vector2(-340, 0), "night_eyes", "BLESSING", "Night Eyes", Rarity.Common,
                      "A lasting boost. This one gives longer warnings.");
             MiniCard(root, new Vector2(-60, 0), "blood_moon", "BARGAIN", "Blood Moon", Rarity.Legendary,
-                     "Power with a price: faster abilities, faster fading.");
+                     "Power with a price, offered after each zone. Take it or sail on.");
 
             // Rarity.
             Vector2 size = new Vector2(700, 340);
