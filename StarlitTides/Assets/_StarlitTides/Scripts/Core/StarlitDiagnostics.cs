@@ -879,6 +879,7 @@ namespace StarlitTides
         {
             BoatController boat = BoatController.Instance;
             RunGuard.MarkPractice();
+            RunModifiers.DamageTakenMul = 0f;   // deep zones hit an un-upgraded boat hard enough to end the tour
             if (boat != null && boat.lightMeter != null && boat.lightMeter.Value < 0.5f) boat.lightMeter.Add(0.5f);
         }
     }
