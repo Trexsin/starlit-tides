@@ -42,3 +42,6 @@ node_modules/
 *.keystore
 *.jks
 *.mobileprovision
+
+# Raw models of design drafts (made again by the scripts beside them)
+/concepts/**/*.bin
