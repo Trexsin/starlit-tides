@@ -28,6 +28,10 @@ namespace StarlitTides
             { "wyrm", 1.05f }, { "wyrm_2", 1.05f }, { "wyrm_3", 1.05f },
         };
 
+        /// <summary>How much larger than that every vessel is drawn on the sea (not in the Shipyard, which frames it).
+        /// The look only: the hitbox stays the same.</summary>
+        public const float SeaSize = 1.35f;
+
         static readonly Dictionary<GameObject, float> fitScales = new Dictionary<GameObject, float>();
 
         /// <summary>The vessel's scale (its units to hull units) that makes it as large as the others.</summary>

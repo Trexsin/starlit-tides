@@ -135,7 +135,7 @@ namespace StarlitTides
                 var holder = new GameObject("Paper Hull").transform;
                 holder.SetParent(vroot.transform, false);
                 holder.localScale = Vector3.one * HullScale;
-                Transform v = PlaceVessel(vessel, holder, skin);
+                Transform v = PlaceVessel(vessel, holder, 1f);
                 VesselFx vfx = v.gameObject.AddComponent<VesselFx>();
                 vfx.skinId = skin.id;
                 vfx.previewCamera = cam;
@@ -179,11 +179,11 @@ namespace StarlitTides
         // less than KeelFloor (0.17 m) under: shrunk to boat size, the big ships draw little water.
         const float MaskFloor = 0.36f, KeelFloor = 0.12f;
 
-        static Transform PlaceVessel(GameObject prefab, Transform hull, BoatSkin skin)
+        static Transform PlaceVessel(GameObject prefab, Transform hull, float size)
         {
             GameObject go = Object.Instantiate(prefab, hull, false);
             go.name = "Vessel";
-            float scale = FitScale(prefab);
+            float scale = FitScale(prefab) * size;
             HideWaterSheets(go.transform);
             float y = HullWaterline - VesselWaterline * scale;
             Transform shape = go.transform.Find("Sea Mask Shape");
@@ -219,7 +219,7 @@ namespace StarlitTides
         {
             GameObject prefab = LoadVessel(skin, form);
             if (prefab == null) return false;
-            Transform v = PlaceVessel(prefab, hull, skin);
+            Transform v = PlaceVessel(prefab, hull, SeaSize);
             ShowPaper(hull, candle, halo, false);
 
             // the sea mask takes the vessel's shape

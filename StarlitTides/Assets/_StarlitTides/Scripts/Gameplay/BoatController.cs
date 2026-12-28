@@ -97,8 +97,8 @@ namespace StarlitTides
         public void SetHullShape(Vector4[] points, float halfLength, float halfBeam)
         {
             dryPoints = points != null && points.Length > 0 ? points : null;
-            shapeHalfLength = dryPoints != null ? Mathf.Clamp(halfLength, HullHalfLength, 2.4f) : HullHalfLength;
-            shapeHalfBeam = dryPoints != null ? Mathf.Clamp(halfBeam, HullHalfBeam, 1.2f) : HullHalfBeam;
+            shapeHalfLength = dryPoints != null ? Mathf.Clamp(halfLength, HullHalfLength, 3.2f) : HullHalfLength;
+            shapeHalfBeam = dryPoints != null ? Mathf.Clamp(halfBeam, HullHalfBeam, 1.65f) : HullHalfBeam;
         }
         const float SitDepth = 0.26f;        // how deep the hull sits below the water around it (m)
         const float RimHeight = 0.64f;       // the hull's rim above its keel (m)
