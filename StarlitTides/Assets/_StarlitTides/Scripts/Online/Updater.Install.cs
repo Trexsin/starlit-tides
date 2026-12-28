@@ -126,7 +126,8 @@ namespace StarlitTides
                 "finish() { [ -n \"$1\" ] && echo \"$version $1\" >\"$here/result.txt\"; echo \"${1:-left for later}\"; rm -f \"$here/busy\"; }",
                 "n=0",
                 "while kill -0 \"$game\" 2>/dev/null; do n=$((n+1)); [ $n -gt 300 ] && finish && exit; sleep 0.2; done",
-                "running() { /usr/sbin/lsof -t \"$1\"/Contents/MacOS/* >/dev/null 2>&1; }",
+                // (only what runs from the file, "txt": macOS's privacy service keeps it open after the game has closed)
+                "running() { [ -n \"$(/usr/sbin/lsof -a -d txt -t -- \"$1\"/Contents/MacOS/* 2>/dev/null)\" ]; }",
                 "running \"$app\" && finish && exit",   // (opened again: that game does it)
                 "place=$(dirname \"$app\") name=$(basename \"$app\")",
                 "next=\"$place/.$name.update\" old=\"$place/.$name.previous\"",
