@@ -190,6 +190,7 @@ namespace StarlitTides
             float magnet = RunModifiers.MagnetRadius;
             // Starburst pulls nearby orbs in too, so the double points are easy to gather.
             if (PowerUpManager.Instance != null && PowerUpManager.Instance.StarburstActive) magnet = Mathf.Max(magnet, 4.5f);
+            magnet = Mathf.Max(magnet, DragonWakes.OrbPull);
             BoatController boat = BoatController.Instance;
             if (magnet > 0f && !isHidden && !collected && boat != null && !boat.IsAirborne)
             {
@@ -225,10 +226,12 @@ namespace StarlitTides
             if (collected) return;
             collected = true;
 
-            if (boat != null && boat.lightMeter != null)
+            if (boat != null && boat.lightMeter != null && !DarkLantern.Shut)   // (a shut lantern takes in no light)
             {
                 float light = lightValue * ComboSystem.LightMul;   // a big combo makes every orb brighter
                 if (boat.lightMeter.Value < RunModifiers.EmberBelow) light *= 1f + RunModifiers.EmberOrbAdd;   // Last Ember
+                float over = boat.lightMeter.Value + light - boat.lightMeter.MaxValue;
+                if (over > 0f && AbilitySystem.Instance != null) AbilitySystem.Instance.Spill(over);   // Bottled Light
                 boat.lightMeter.Add(light);
             }
             if (ScoreManager.Instance != null)

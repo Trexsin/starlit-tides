@@ -239,8 +239,7 @@ namespace StarlitTides
                 d = boats[i] = new Boat { mat = sys.Glow(Paper, 0.1f, 0.45f, 0f, 0f, 0.12f) };
                 d.go = new GameObject("Paper Double");
                 d.go.transform.SetParent(sys.transform, false);
-                if (folded == null) folded = Fold();
-                PropLook.Child(d.go.transform, "Paper", folded, d.mat);
+                PropLook.Child(d.go.transform, "Paper", Folded, d.mat);
                 MeshRenderer flame = PropLook.Child(d.go.transform, "Candle", PropMeshes.Twinkle, sys.Glow(Candle * 2f, 1f, 0f, 0f));
                 flame.transform.localPosition = new Vector3(0f, 0.45f, 0f);
                 flame.gameObject.AddComponent<FaceCamera>();
@@ -270,6 +269,9 @@ namespace StarlitTides
             AbilitySystem.Ripple(p, 2.5f, 1.3f, 0.7f);
             if (HudView.Instance != null) HudView.Instance.Popup("FOOLED");
         }
+
+        /// <summary>The folded paper boat, for anything else that needs one.</summary>
+        public static Mesh Folded { get { if (folded == null) folded = Fold(); return folded; } }
 
         // The classic folded boat: two pointed sides and the fold standing up between them.
         static Mesh Fold()
@@ -344,7 +346,12 @@ namespace StarlitTides
             if (!playing) return;
             wait -= dt * Haste;
             Vector3 b = boat.transform.position;
-            if (Called()) Sing(b);
+            if (Called() && Hearing(b).Count > 0)   // (gone since the key went down: the song keeps)
+            {
+                wait = cooldown;
+                LastFired = Time.time;
+                Sing(b, 1f);
+            }
             allies.RemoveAll(o => o == null || !o.isActiveAndEnabled || !o.IsCharmed);
             moteTimer -= dt;
             if (moteTimer > 0f) return;
@@ -356,18 +363,24 @@ namespace StarlitTides
             }
         }
 
-        void Sing(Vector3 b)
+        // A shorter song, once a hunter in earshot attacks.
+        public override bool Repeat(BoatController boat, float k)
         {
-            Hearing(b);
-            if (near.Count == 0) return;   // (gone since the key went down: the song keeps)
-            wait = cooldown;
-            LastFired = Time.time;
+            Vector3 b = boat.transform.position;
+            if (Hearing(b).Count == 0 || !near[0].IsThreatening) return false;
+            Sing(b, k);
+            return true;
+        }
+
+        // (call Hearing first)
+        void Sing(Vector3 b, float k)
+        {
             float side = near[0].transform.position.x >= b.x ? 1f : -1f;
             int n = Mathf.Min(near.Count, Evolved ? 3 : 1);
             for (int i = 0; i < n; i++)
             {
                 Obstacle o = near[i];
-                o.Charm(Evolved ? 14f : R(8f, 9f, 10f, 11f, 12f), i < 2 ? (i == 0 ? side : -side) : side * 2f);
+                o.Charm((Evolved ? 14f : R(8f, 9f, 10f, 11f, 12f)) * k, i < 2 ? (i == 0 ? side : -side) : side * 2f);
                 if (!allies.Contains(o)) allies.Add(o);
                 AbilityFx.Motes(o.transform.position + Vector3.up * 0.8f, 16, Song * 0.7f, 1.2f, 1.8f, 0.32f);
                 AbilityFx.Flare(o.transform.position + Vector3.up, 4f, Song, 0.4f);
@@ -587,7 +600,7 @@ namespace StarlitTides
             if (playing)
             {
                 wait -= dt * Haste;
-                if (Called()) TakeOff(boat);
+                if (Called()) { wait = cooldown; LastFired = Time.time; TakeOff(boat, Seconds); }
             }
             if (age < 0f) return;
             if (playing)
@@ -614,10 +627,16 @@ namespace StarlitTides
             light.intensity = 4f * fade;
         }
 
-        void TakeOff(BoatController boat)
+        // A shorter flight, once there is something to be carried over.
+        public override bool Repeat(BoatController boat, float k)
         {
-            wait = cooldown;
-            LastFired = Time.time;
+            if (age >= 0f || !WouldCatch(boat.transform.position)) return false;
+            TakeOff(boat, Seconds * k);
+            return true;
+        }
+
+        void TakeOff(BoatController boat, float seconds)
+        {
             if (whale == null)
             {
                 mat = sys.Glow(new Color(0.35f, 0.95f, 2.4f), 0.13f, 0.7f, 0f, 0f, 0.4f);
@@ -631,7 +650,7 @@ namespace StarlitTides
                 body.transform.localScale = Vector3.one * (10f / Mathf.Max(0.1f, mesh.bounds.size.z));
                 light = sys.PointLight(whale, new Color(0.6f, 0.8f, 1f), 18f, 0f);
             }
-            length = Seconds;
+            length = seconds;
             // (called again in the air, by Echo Lantern: it just flies on)
             age = age >= 0f ? Mathf.Min(age, RiseTime) : 0f;
             carried = boat;
@@ -694,7 +713,7 @@ namespace StarlitTides
 
         static readonly Color Foam = new Color(1.2f, 2f, 2.3f);
         static readonly Color Amber = new Color(2.4f, 1.6f, 0.7f);
-        const float RamLead = 0.12f, RamRadius = 0.8f;   // how soon and how wide it smashes
+        protected const float RamLead = 0.12f, RamRadius = 0.8f;   // how soon and how wide it smashes
         const int Chunks = 12;
 
         class Chunk
@@ -707,8 +726,11 @@ namespace StarlitTides
 
         readonly List<Chunk> chunks = new List<Chunk>();
         int nextChunk;
-        float left, foamTimer;
-        bool paid;
+        float foamTimer;
+        protected float left;
+        protected bool paid;
+        /// <summary>The light inside a smashed rock.</summary>
+        protected virtual Color Inside { get { return Amber; } }
 
         // A rock is coming at the bow.
         public override bool WouldCatch(Vector3 b) { return left > 0f || InPath(BoatController.Instance, 0.9f) != null; }
@@ -723,12 +745,8 @@ namespace StarlitTides
             {
                 wait = cooldown;
                 LastFired = Time.time;
-                left = Evolved ? 5f : R(2f, 2.25f, 2.5f, 2.75f, 3f);
                 paid = false;
-                Vector3 p = boat.transform.position;
-                AbilityFx.Flare(p + Vector3.up * 0.6f, 5f, Foam, 0.3f);
-                AbilityFx.Sparks(p + Vector3.up * 0.4f, 22, Foam, 6f, 0.4f, 0.2f);
-                AbilitySystem.Ripple(p, 4f, 1.6f, 0.8f);
+                Break(boat, Seconds);
             }
             if (left > 0f)
             {
@@ -753,6 +771,26 @@ namespace StarlitTides
             }
         }
 
+        float Seconds { get { return Evolved ? 5f : R(2f, 2.25f, 2.5f, 2.75f, 3f); } }
+
+        void Break(BoatController boat, float seconds)
+        {
+            left = seconds;
+            Vector3 p = boat.transform.position;
+            AbilityFx.Flare(p + Vector3.up * 0.6f, 5f, Foam, 0.3f);
+            AbilityFx.Sparks(p + Vector3.up * 0.4f, 22, Foam, 6f, 0.4f, 0.2f);
+            AbilitySystem.Ripple(p, 4f, 1.6f, 0.8f);
+        }
+
+        // For less time, once a rock is in the way (and it leaves no orb).
+        public override bool Repeat(BoatController boat, float k)
+        {
+            if (left > 0f || InPath(boat, 0.5f) == null) return false;
+            paid = true;
+            Break(boat, Seconds * k);
+            return true;
+        }
+
         // One that touches the boat before the look ahead has caught it.
         public override bool TryBlock(Obstacle rock)
         {
@@ -761,7 +799,7 @@ namespace StarlitTides
             return true;
         }
 
-        static bool Solid(Obstacle o)
+        public static bool Solid(Obstacle o)
         {
             foreach (Collider c in o.Shapes) if (c != null && c.enabled) return true;
             return false;   // (a lightning strike is dressed up as a rock)
@@ -797,7 +835,7 @@ namespace StarlitTides
             return null;
         }
 
-        void Smash(Obstacle rock)
+        protected void Smash(Obstacle rock)
         {
             Vector3 p = rock.transform.position;
             p.y = AbilitySystem.WaterHeight(p);
@@ -809,8 +847,8 @@ namespace StarlitTides
             for (int i = 0; i < Chunks; i++) Throw(p, size, i, skin != null ? skin.sharedMaterial : null);
             if (VfxLibrary.Instance != null && VfxLibrary.Instance.splash != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, p);
             AbilitySystem.Ripple(p, 2.5f + size, 1.8f, 0.9f);
-            AbilityFx.Flare(p + Vector3.up * 0.7f, 5f + size, Amber, 0.4f);
-            AbilityFx.Glow(p + Vector3.up * 0.4f, 3f + size, Amber * 0.6f, 0.7f);
+            AbilityFx.Flare(p + Vector3.up * 0.7f, 5f + size, Inside, 0.4f);
+            AbilityFx.Glow(p + Vector3.up * 0.4f, 3f + size, Inside * 0.6f, 0.7f);
             AbilityFx.Sparks(p + Vector3.up * 0.5f, 28, Foam, 7f, 0.6f, 0.2f);
             if (HitFeedback.Instance != null) HitFeedback.Instance.Rumble(0.15f);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.MediumSplash, p, 0.8f);
@@ -854,7 +892,7 @@ namespace StarlitTides
             c.t.gameObject.SetActive(true);
         }
 
-        void MoveChunks(float dt)
+        protected void MoveChunks(float dt)
         {
             foreach (Chunk c in chunks)
             {

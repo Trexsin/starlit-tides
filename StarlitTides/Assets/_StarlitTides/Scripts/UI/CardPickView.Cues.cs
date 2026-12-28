@@ -34,7 +34,7 @@ namespace StarlitTides
             public CardSlotView view;
             public Image glow, edge, ring;
             public TextMeshProUGUI label;
-            public float lift;
+            public float lift, x;
         }
 
         /// <summary>A card the player holds, small, under a full-slots offer.</summary>
@@ -121,17 +121,18 @@ namespace StarlitTides
         {
             if (!f.root.gameObject.activeSelf) return;
             float appear = Mathf.Clamp01((age - 0.32f) / 0.3f);
-            f.lift = Mathf.MoveTowards(f.lift, unlocked && f.view.Selected || (kept && f == keepFoot) ? 1f : 0f, dt * 7f);
+            bool pressed = kept && f == (redrawing ? redrawFoot : keepFoot);
+            f.lift = Mathf.MoveTowards(f.lift, unlocked && f.view.Selected || pressed ? 1f : 0f, dt * 7f);
             float lift = UiKit.EaseOut(f.lift), breath = 0.5f + 0.5f * Mathf.Sin(now * 2.2f);
-            float punch = kept ? Mathf.Sin(Mathf.Clamp01(elapsed / 0.22f) * Mathf.PI) * 0.07f : 0f;
-            f.root.anchoredPosition = new Vector2(0f, FootY - 26f * (1f - UiKit.EaseOut(appear)));
+            float punch = pressed ? Mathf.Sin(Mathf.Clamp01(elapsed / 0.22f) * Mathf.PI) * 0.07f : 0f;
+            f.root.anchoredPosition = new Vector2(f.x, FootY - 26f * (1f - UiKit.EaseOut(appear)));
             f.root.localScale = Vector3.one * (1f + 0.04f * lift + punch);
             f.group.alpha = appear;
             f.glow.color = UiKit.Alpha(UiKit.Gold, 0.06f + 0.05f * breath + 0.3f * lift);
             f.edge.color = UiKit.Alpha(Color.Lerp(UiKit.Gold, Color.white, 0.25f * lift), Mathf.Lerp(0.5f, 1f, lift));
 
             // Turned down: a ring runs off the button.
-            float run = kept ? Mathf.Clamp01(elapsed / 0.5f) : 0f;
+            float run = pressed ? Mathf.Clamp01(elapsed / 0.5f) : 0f;
             f.ring.enabled = run > 0f && run < 1f;
             if (!f.ring.enabled) return;
             float grow = 110f * UiKit.EaseOut(run);
@@ -268,6 +269,7 @@ namespace StarlitTides
             // Under the cards: back to the offer (replacing only), or turn the offer down.
             backFoot = BuildFoot("Back", root, 230f, "BACK", "", "ESC", Back);
             keepFoot = BuildFoot("Keep", root, 430f, "KEEP MY CARDS", "take nothing", "K", Keep);
+            redrawFoot = BuildFoot("Redraw", root, 430f, "DRAW NEW CARDS", "2 left", "R", Redraw);
 
             heldLabel = UiKit.Text("You Hold", root, "YOU HOLD", false, 16, UiKit.Muted, TextAlignmentOptions.Right, centre, Vector2.zero, new Vector2(160f, 30f), 3f);
             heldLabel.rectTransform.pivot = new Vector2(1f, 0.5f);

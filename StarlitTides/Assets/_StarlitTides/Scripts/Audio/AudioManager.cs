@@ -825,7 +825,7 @@ namespace StarlitTides
             { "grab", -22f }, { "break_free", -23f }, { "low_light", -26f },
             // abilities
             { "flare", -23f }, { "wisp", -26f }, { "moonbeam", -22.5f }, { "starcall", -23f }, { "glow_trail", -27f },
-            { "bubble_shield", -23.5f }, { "firefly", -24f }, { "cranes", -24.5f }, { "siren", -23.5f }, { "undertow", -24f }, { "lotus", -24f }, { "breakwater", -22.5f },
+            { "bubble_shield", -23.5f }, { "firefly", -24f }, { "cranes", -24.5f }, { "siren", -23.5f }, { "undertow", -24f }, { "lotus", -24f }, { "breakwater", -22.5f }, { "moon_mirror", -25f }, { "mirror_turn", -21.5f }, { "bottle_pour", -23.5f }, { "lantern_shut", -24f }, { "mimic", -25.5f }, { "tide_back", -22f },
             // moments (most land on the beat and duck the music)
             { "level_up", -21f }, { "cards_open", -24f }, { "card_pick", -23f }, { "reveal_legendary", -21.5f }, { "reveal_mythic", -21f },
             { "starburst", -22f }, { "starburst_end", -26f }, { "activity_start", -23f }, { "activity_win", -21.5f },
@@ -1479,6 +1479,7 @@ namespace StarlitTides
         void HandleBlocked(Obstacle o)
         {
             if (o != null && !o.isActiveAndEnabled) return;   // it burst: Breakwater has its own sound
+            if (Time.time - MoonMirror.LastTurned < 0.05f) { Play("mirror_turn", 1f, ChordPitch()); return; }
             Play("shield_block", 1f, ChordPitch());
         }
         void HandleBreakFree() { Play("break_free", 1f, ChordPitch()); }
@@ -1524,7 +1525,15 @@ namespace StarlitTides
                 case "siren_song": Play("siren", 1f, ChordPitch()); break;
                 case "lotus_bloom": Play("lotus", 1f, ChordPitch()); break;
                 case "breakwater": Play("breakwater", 1f, ChordPitch()); break;
+                case "moon_mirror": Play("moon_mirror", 1f, ChordPitch()); break;
+                case "bottled_light": Play("bottle_pour", 1f, ChordPitch()); break;
+                case "dark_lantern": Play("lantern_shut", 1f, ChordPitch()); break;
+                case "little_mimic": Play("mimic", 1f, ChordPitch()); break;
+                case "tide_memory": Play("tide_back", 1f, ChordPitch()); break;
                 case "whale_leap": Play("whale_song", 1f); Play("undertow", 0.5f); break;
+                case WaveRide.CardId: Play("undertow", 0.7f, 1.25f); break;
+                case BulletTime.CardId: Play("undertow", 0.9f, 0.7f); break;
+                case DragonWakes.CardId: Play("thunder", 1f, 0.8f); Play("whale_song", 0.9f, 0.6f); break;
             }
         }
 

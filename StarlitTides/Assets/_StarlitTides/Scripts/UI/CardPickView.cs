@@ -94,7 +94,7 @@ namespace StarlitTides
         CanvasGroup screen;
         TextMeshProUGUI heading, subheading, hint;
         Image spot, beam, ornamentL, ornamentR, gemL, gemR;
-        Foot backFoot, keepFoot;
+        Foot backFoot, keepFoot, redrawFoot;
         readonly List<Slot> slots = new List<Slot>();
         Slot incomingSlot;                               // swapping: the card coming in, shown left of the held ones
         TextMeshProUGUI takeLabel, dropLabel;
@@ -104,7 +104,11 @@ namespace StarlitTides
         Action onBack, onKeep;   // onKeep: null when the offer can't be turned down
         Card incoming;          // while swapping: the card that takes the dropped one's place
         int shownTrade = -2;    // which card the subheading describes (-1: none, OnKeep: the button)
-        const int OnKeep = -3;
+        const int OnKeep = -3, OnRedraw = -4;
+        Action onRedraw, nextRedraw;   // draws the offer again (null: it can't be)
+        int redrawsLeft;
+        bool redrawing;                // turned down to be drawn again
+        string subText;
         bool open, unlocked, replacing, dealing;   // dealing: bargains are on offer
         int pickLevel = 1, shownCount;
         float cardScale = 1f, cardY = -26f;
@@ -139,6 +143,9 @@ namespace StarlitTides
         }
 
         // ------------------------------------------------------------------ open / choose
+
+        /// <summary>Call before Open: that offer can be drawn again ('left' more times this voyage). Null: it can't.</summary>
+        public void OfferRedraw(Action redraw, int left) { nextRedraw = redraw; redrawsLeft = left; }
 
         /// <summary>A level's offer. 'keep' runs if the player turns it down, which they can when a card in it
         /// would mean dropping one they hold. 'title' and 'sub' replace the usual heading and subheading.</summary>
@@ -187,6 +194,9 @@ namespace StarlitTides
             onChosen = done;
             onBack = back;
             onKeep = keep;
+            onRedraw = replace ? null : nextRedraw;
+            nextRedraw = null;
+            redrawing = false;
             replacing = replace;
             heading.text = title;
             bool anyBargain = false, anyEvolution = false;
@@ -206,6 +216,7 @@ namespace StarlitTides
             dealing = anyBargain;
             keepFoot.label.text = FootLabel(dealing ? "SAIL ON" : "KEEP MY CARDS", dealing ? "no bargain" : "take nothing");
             subheading.text = sub != null ? sub : anyEvolution ? "An ability is ready to evolve" : "Choose a card";
+            subText = subheading.text;
             Layout(cards.Count);
             foreach (Slot s in slots) s.x = s.root.anchoredPosition.x;
             incomingSlot.x = incomingSlot.root.anchoredPosition.x;
@@ -225,10 +236,14 @@ namespace StarlitTides
             else hint.text = replace
                 ? keys + "   drop that card        <color=#FFD27A>ARROWS</color>   browse"
                 : keys + "   choose        <color=#FFD27A>ARROWS</color>   browse        <color=#FFD27A>ENTER</color>   take";
-            hint.rectTransform.anchoredPosition = new Vector2(0f, keep == null ? -408f : heldCount > 0 ? -496f : -424f);   // (under the held cards, or the button)
+            hint.rectTransform.anchoredPosition = new Vector2(0f, keep == null && onRedraw == null ? -408f : heldCount > 0 ? -496f : -424f);   // (under the held cards, or the button)
             backFoot.root.gameObject.SetActive(replace);
             keepFoot.root.gameObject.SetActive(keep != null);
-            backFoot.lift = keepFoot.lift = 0f;
+            redrawFoot.root.gameObject.SetActive(onRedraw != null);
+            if (onRedraw != null) redrawFoot.label.text = FootLabel("DRAW NEW CARDS", redrawsLeft == 1 ? "once" : redrawsLeft + " left");
+            keepFoot.x = keep != null && onRedraw != null ? -225f : 0f;   // (side by side)
+            redrawFoot.x = keep != null ? 225f : 0f;
+            backFoot.lift = keepFoot.lift = redrawFoot.lift = 0f;
 
             // Space the ornaments to the heading's width.
             float half = heading.GetPreferredValues(title).x * 0.5f + 40f;
@@ -268,6 +283,18 @@ namespace StarlitTides
             chosenAt = Time.unscaledTime;
             screen.interactable = false;
             subheading.text = dealing ? "No bargain. You sail on as you are" : "Your cards stay as they are";
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(AudioManager.Ui.Close);
+            Haptics.Play(Haptics.Kind.Light);
+        }
+
+        // Blank Page: the cards fold away as when turned down, and others are dealt.
+        void Redraw()
+        {
+            if (!open || !unlocked || onRedraw == null || Decided) return;
+            kept = redrawing = true;
+            chosenAt = Time.unscaledTime;
+            screen.interactable = false;
+            subheading.text = "A blank page: new cards";
             if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(AudioManager.Ui.Close);
             Haptics.Play(Haptics.Kind.Light);
         }
@@ -318,10 +345,12 @@ namespace StarlitTides
                     else if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) Choose(4);
                     else if (replacing && (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame)) { Back(); return; }
                     else if (kb.kKey.wasPressedThisFrame) Keep();
+                    else if (kb.rKey.wasPressedThisFrame) Redraw();
                 }
                 Gamepad pad = Gamepad.current;
                 if (replacing && pad != null && pad.buttonEast.wasPressedThisFrame) { Back(); return; }
                 if (pad != null && pad.buttonNorth.wasPressedThisFrame) Keep();
+                if (pad != null && pad.buttonWest.wasPressedThisFrame) Redraw();
                 // Keep something selected for keyboard / gamepad players.
                 EventSystem es = EventSystem.current;
                 if (es != null && es.currentSelectedGameObject == null && slots.Count > 0) es.SetSelectedGameObject(slots[0].button.gameObject);
@@ -332,12 +361,14 @@ namespace StarlitTides
             if (Decided) screen.alpha = 1f - Mathf.Clamp01((pick - 0.86f) / 0.14f);
 
             // What the player points at: a card, the keep button or nothing.
-            int under = kept || (!Decided && unlocked && onKeep != null && keepFoot.view.Selected) ? OnKeep : chosen >= 0 ? chosen : -1;
+            int under = redrawing || (!Decided && unlocked && onRedraw != null && redrawFoot.view.Selected) ? OnRedraw
+                : kept || (!Decided && unlocked && onKeep != null && keepFoot.view.Selected) ? OnKeep : chosen >= 0 ? chosen : -1;
+            bool onFoot = under == OnKeep || under == OnRedraw;
             for (int i = 0; i < slots.Count && under == -1 && unlocked; i++)
                 if (slots[i].card != null && slots[i].root.gameObject.activeSelf && slots[i].view.Highlighted) under = i;
-            aside = Mathf.MoveTowards(aside, under == OnKeep ? 1f : 0f, dt * 6f);
+            aside = Mathf.MoveTowards(aside, onFoot ? 1f : 0f, dt * 6f);
 
-            Color wantSpot = under == OnKeep ? UiKit.Gold : spotColor;
+            Color wantSpot = onFoot ? UiKit.Gold : spotColor;
             bool swapping = replacing && incomingSlot.card != null && incomingSlot.root.gameObject.activeSelf;
             for (int i = -1; i < slots.Count; i++)
             {
@@ -428,9 +459,12 @@ namespace StarlitTides
             if (under != shownTrade && !kept)
             {
                 if (replacing && incoming != null) { shownTrade = under; subheading.text = TradeText(under); }
+                else if (under == OnRedraw) { shownTrade = under; subheading.text = "<color=#FFD27A>Draw new cards</color> in place of these"; }
+                else if (onKeep == null && onRedraw != null) { shownTrade = under; subheading.text = subText; }
                 else if (onKeep != null && under != -1) { shownTrade = under; subheading.text = OfferText(under); }
             }
             UpdateFoot(replacing ? backFoot : keepFoot, now, dt, age, elapsed);
+            UpdateFoot(redrawFoot, now, dt, age, elapsed);
             UpdateHeld(now, dt, age, elapsed, under);
             UpdateThread(now, dt, pick, under);
 
@@ -455,7 +489,7 @@ namespace StarlitTides
             {
                 Card card = chosen >= 0 ? slots[chosen].card : null;
                 Action<Card> done = onChosen;
-                Action keep = onKeep;
+                Action keep = redrawing ? onRedraw : onKeep;
                 Close();
                 if (card == null) { keep(); return; }
                 if (done != null) done(card);   // may open the screen again for the next level

@@ -12,9 +12,16 @@
 // Each wing ends in one capstone that changes how a run plays rather than
 // adding raw numbers. Pearls are rare (a good run finds two or three, a short
 // one often none), so prices are small numbers: about 500 pearls in all, well
-// over a hundred runs, and every single pearl matters. Bonuses stay small:
-// a maxed harbour is roughly one vow of help, so skill still decides the run
-// and the Tide Pact has room to push back.
+// over a hundred runs, and every single pearl matters. Each bonus stays small.
+//
+// The deep: what opens the voyage is the harbour as a whole. Every zone after
+// Lantern Bay needs some pearls invested (ZoneNeeds). Short of that the deep pulls
+// at the lantern there: light fades faster and hits cost more, by how much is
+// missing (ZonePull). With nothing bought a good run ends in Glow Reef or early in
+// Sunset Channel; with a zone's need met it plays at its normal numbers, so skill
+// decides the rest. Any upgrade counts, so there is no wrong build. On a
+// Daily Voyage nobody's harbour counts, so everyone feels the full pull. DifficultyManager reads DeepDrainMul,
+// BoatController DeepHitMul, VoyageHud / GameOverView / HarbourView say it in words.
 //
 // Levels are stored in the SaveVault ("ST_Harbour_<id>"), so the ids of the
 // first five upgrades are kept. Refund gives every pearl back (no penalty):
@@ -279,8 +286,63 @@ namespace StarlitTides
             return back;
         }
 
+        // ------------------------------------------------------------------ the deep
+
+        /// <summary>Pearls invested before the boat is ready for each zone (index = zone). They follow the tier gates.</summary>
+        public static readonly int[] ZoneNeeds = { 0, 6, 15, 35, 60, 110, 160 };
+        /// <summary>How much faster light fades in each zone with nothing invested (1 = twice as fast).</summary>
+        static readonly float[] ZonePull = { 0f, 0.6f, 1.3f, 1.8f, 2.1f, 2.3f, 2.5f };
+        /// <summary>Hits cost more by this share of the same pull.</summary>
+        const float PullOnHits = 0.25f;
+        /// <summary>The pull builds up over this much of a zone, so crossing a border is never a jolt.</summary>
+        const float PullEase = 0.15f;
+
+        static int runInvested;   // what the run under way sailed with (upgrades are only bought in the harbour)
+
+        static int NeedAt(int stage) { return ZoneNeeds[Mathf.Clamp(stage, 0, ZoneNeeds.Length - 1)]; }
+
+        static float PullAt(int stage)
+        {
+            int need = NeedAt(stage);
+            if (need <= 0) return 0f;
+            return ZonePull[Mathf.Clamp(stage, 0, ZonePull.Length - 1)] * Mathf.Clamp01(1f - runInvested / (float)need);
+        }
+
+        /// <summary>How hard the deep pulls at the lantern right now (0 = the harbour is ready for this zone).</summary>
+        public static float DeepPull
+        {
+            get
+            {
+                VoyageDirector v = VoyageDirector.Instance;
+                if (v == null || v.Stage <= 0) return 0f;
+                return Mathf.Lerp(PullAt(v.Stage - 1), PullAt(v.Stage), v.ZoneProgress / PullEase);
+            }
+        }
+
+        public static float DeepDrainMul { get { return 1f + DeepPull; } }
+        public static float DeepHitMul { get { return 1f + DeepPull * PullOnHits; } }
+
+        /// <summary>Pearls still missing for the zone the run is in (0 = ready, or a Daily Voyage, where pearls don't help).</summary>
+        public static int RunShortfall
+        {
+            get
+            {
+                VoyageDirector v = VoyageDirector.Instance;
+                return v == null || DailyVoyage.IsDailyRun ? 0 : Mathf.Max(0, NeedAt(v.Stage) - runInvested);
+            }
+        }
+
+        /// <summary>The last zone (index) the harbour is ready for, with this much invested.</summary>
+        public static int ReadyZone(int invested)
+        {
+            int zone = 0;
+            for (int i = 1; i < ZoneNeeds.Length; i++) if (invested >= ZoneNeeds[i]) zone = i;
+            return zone;
+        }
+
         public static void Apply()
         {
+            runInvested = DailyVoyage.IsDailyRun ? 0 : Invested;
             if (DailyVoyage.IsDailyRun) return;   // daily runs are comparable
             foreach (Upgrade u in All)
             {

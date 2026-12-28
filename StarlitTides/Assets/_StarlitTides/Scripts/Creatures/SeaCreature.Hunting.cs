@@ -1223,6 +1223,15 @@ namespace StarlitTides
             if (!IsStunned) Stun(1.5f, from);   // already stunned: it leaves when the stun ends
         }
 
+        public override void Scare(Vector3 from)
+        {
+            if (!isActiveAndEnabled || !Stunnable) return;
+            if (hunt == HuntStyle.None) { Shove(from, 6f); return; }   // (a lunging humpback: thrown off its one lunge)
+            BreakOff();
+            attemptsLeft = 0;
+            StartFlee();
+        }
+
         // A stun costs the creature the attempt it was on; with attempts left it shakes it off and
         // comes back for another, so light buys time but dodging is what ends a hunt.
         void RecoverFromStun()

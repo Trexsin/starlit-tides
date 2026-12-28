@@ -30,6 +30,7 @@ namespace StarlitTides
 
         public RenderTexture Texture { get; private set; }
         public BoatSkin Shown { get; private set; }
+        int shownForm;
 
         // Frame limits as fractions of the half-frame: room above for the name, below for the lore.
         const float FitSide = 0.86f, FitTop = 0.62f, FitBottom = 0.76f;
@@ -39,7 +40,7 @@ namespace StarlitTides
 
         struct Staged { public GameObject boat; public Vector3 camAt; public float near, far, size; }
 
-        readonly Dictionary<BoatSkin, Staged> built = new Dictionary<BoatSkin, Staged>();
+        readonly Dictionary<string, Staged> built = new Dictionary<string, Staged>();   // by vessel: each form of a skin is a boat of its own
         GameObject root, boat, pool;
         Camera cam;
         Light lantern;
@@ -135,20 +136,22 @@ namespace StarlitTides
 
         public void SetActive(bool on) { if (root != null) root.SetActive(on); }
 
-        public void Show(BoatSkin skin)
+        public void Show(BoatSkin skin, int form = 1)
         {
-            if (skin == null || skin == Shown || root == null) return;
+            if (skin == null || (skin == Shown && form == shownForm) || root == null) return;
             if (boat != null) boat.SetActive(false);
             Shown = skin;
+            shownForm = form;
+            string key = skin.id + form;
             shownAt = Time.unscaledTime;
 
             Staged st;
-            if (!built.TryGetValue(skin, out st) || st.boat == null)
+            if (!built.TryGetValue(key, out st) || st.boat == null)
             {
-                st.boat = BoatModel.BuildPreview(skin, Layer, cam);
+                st.boat = BoatModel.BuildPreview(skin, form, Layer, cam);
                 st.boat.transform.SetParent(root.transform, false);
                 Frame(ref st);
-                built[skin] = st;
+                built[key] = st;
             }
             boat = st.boat;
             boat.SetActive(true);

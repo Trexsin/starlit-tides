@@ -699,7 +699,7 @@ namespace StarlitTides
             InfoTile(root, new Vector2(0, -180), "log_activities", new Color(0.55f, 1f, 0.75f), "CHALLENGES & EVENTS",
                      "Sail into a beacon of light to take on a challenge for score and XP. Sea events change the waters for a while.");
             InfoTile(root, new Vector2(540, -180), "pearl", new Color(1f, 0.92f, 0.85f), "HARBOUR & PEARLS",
-                     "Pearls are kept between voyages. Spend them in the " + Kb("Harbour") + " (main menu) on lasting upgrades.");
+                     "Spend pearls in the " + Kb("Harbour") + " (main menu). Deeper zones drain your lantern faster until enough is invested there.");
         }
 
         void InfoTile(Transform root, Vector2 at, string icon, Color tint, string title, string body)

@@ -382,6 +382,8 @@ namespace StarlitTides
             else if (sailingSince < 0f) sailingSince = Time.unscaledTime;
             if (pending != null && sailing && Time.unscaledTime - sailingSince > 0.8f) { Show(pending); pending = null; }
             if (!held && clock < Duration) clock += Time.unscaledDeltaTime;
+            // The light went out while it stood there: it goes, before the revive screen comes up in its place.
+            if (game != null && game.State == GameState.GameOver && clock < OutroStart) clock = OutroStart;
 
             bool on = clock < Duration;
             if (quadRenderer.enabled != on) quadRenderer.enabled = on;

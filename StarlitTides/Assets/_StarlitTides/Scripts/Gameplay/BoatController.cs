@@ -137,6 +137,11 @@ namespace StarlitTides
         public float Throttle { get; private set; }
         /// <summary>1 right after a forward dash, fading to 0: a short burst of extra speed.</summary>
         public float Surge { get; private set; }
+        const float RideSurge = 1.25f;   // the speed of a dash and a little more, held for the whole ride
+        float ridingUntil;
+        /// <summary>Carried by a wave (Wave Ride): the burst of speed holds until it ends or something hits the boat.</summary>
+        public bool IsRiding { get { return Time.time < ridingUntil; } }
+        public void RideWave(float seconds) { ridingUntil = Time.time + seconds; }
         public bool IsInvulnerable { get { return Time.time < invulnerableUntil || IsAirborne || BossCinematic.Safe; } }
 
         // ---- carried over the sea (Whale Leap) ----
@@ -251,7 +256,7 @@ namespace StarlitTides
             // Easing off the sea speed to brake takes a moment: a hull carries its momentum.
             float throttleRate = wantThrottle < 0f && wantThrottle < Throttle ? 1.5f : 4f;
             Throttle = Mathf.Lerp(Throttle, wantThrottle, 1f - Mathf.Exp(-throttleRate * Time.deltaTime));
-            Surge = Mathf.MoveTowards(Surge, 0f, Time.deltaTime * 1.4f);
+            Surge = IsRiding ? RideSurge : Mathf.MoveTowards(Surge, 0f, Time.deltaTime * 1.4f);
 
             TryDash(input);
             Steer(input, canSteer);
@@ -282,7 +287,7 @@ namespace StarlitTides
             if (dashDirection.z > 0.4f) Surge = 1f;
             lastDashTime = Time.time;
             Haptics.Play(Haptics.Kind.Light);
-            dashEndTime = Time.time + dashDuration;
+            dashEndTime = Time.time + dashDuration / BulletTime.Pace;   // (as far as ever while the sea is slowed)
             invulnerableUntil = Mathf.Max(invulnerableUntil, Time.time + dashInvulnerability + RunModifiers.DashInvulnAdd);
             if (OnDash != null) OnDash();
             if (IsHeld)
@@ -295,6 +300,15 @@ namespace StarlitTides
         /// <summary>The dash is ready again at once (a smashed Star Geode).</summary>
         public void RefillDash() { lastDashTime = Mathf.Min(lastDashTime, Time.time - DashCooldown); }
 
+        /// <summary>Tide Memory: puts the boat at 'to' (inside the lane), still in the water and free of anything that held it.</summary>
+        public void CarryTo(Vector3 to)
+        {
+            Vector2 laneZ = PlayArea.LaneZ;
+            transform.position = new Vector3(Mathf.Clamp(to.x, -PlayArea.HalfWidth, PlayArea.HalfWidth), transform.position.y, Mathf.Clamp(to.z, laneZ.x, laneZ.y));
+            velocity = externalVelocity = Vector3.zero;
+            Release();
+        }
+
         /// <summary>Shoves the boat (the orcas' wave-wash). The push fades out by itself.</summary>
         public void Push(Vector3 push)
         {
@@ -306,6 +320,7 @@ namespace StarlitTides
         void Steer(Vector2 input, bool canSteer)
         {
             float dt = Time.deltaTime;
+            float own = dt * BulletTime.Pace;   // Bullet Time slows the sea, not the boat's own way through it
 
             // Faster tides (later zones) get a little more steering, so the game stays fair.
             float tide = OceanController.Instance != null ? OceanController.Instance.tideSpeed : 8f;
@@ -349,8 +364,8 @@ namespace StarlitTides
             }
 
             // Ease toward the target. Using Exp() makes it feel the same at any frame rate.
-            float blend = 1f - Mathf.Exp(-response * dt);
-            float blendZ = 1f - Mathf.Exp(-responseZ * dt);
+            float blend = 1f - Mathf.Exp(-response * own);
+            float blendZ = 1f - Mathf.Exp(-responseZ * own);
             velocity.x = Mathf.Lerp(velocity.x, targetVelocity.x, blend);
             velocity.y = Mathf.Lerp(velocity.y, targetVelocity.y, blend);
             velocity.z = Mathf.Lerp(velocity.z, targetVelocity.z, blendZ);
@@ -359,7 +374,7 @@ namespace StarlitTides
             Vector2 laneZ = PlayArea.LaneZ;
             float sideSpeed = velocity.x;
 
-            Vector3 position = transform.position + (velocity + externalVelocity + seaDrift) * dt;
+            Vector3 position = transform.position + velocity * own + (externalVelocity + seaDrift) * dt;
             if (IsHeld)
             {
                 // Dragged toward whatever holds it.
@@ -557,14 +572,14 @@ namespace StarlitTides
             invulnerableUntil = Time.time + hitInvulnerability;
             lastHitTime = Time.time;
             LastHitBy = obstacle;
-            Surge = 0f;
+            Surge = ridingUntil = 0f;
 
             // Bounce away from the obstacle.
             Vector3 away = transform.position - obstacle.transform.position;
             away.y = 0f;
             velocity = away.normalized * 8f;
 
-            float damage = obstacle.lightDamage * CollisionDrain * RunModifiers.DamageTakenMul;
+            float damage = obstacle.lightDamage * CollisionDrain * RunModifiers.DamageTakenMul * Harbour.DeepHitMul;
             if (obstacle.type == ObstacleType.SeaCreature || obstacle.type == ObstacleType.Jellyfish)
                 damage *= RunModifiers.CreatureDamageMul * (AttackDirector.Instance != null ? AttackDirector.Instance.CreatureDamage : 1f);
             if (lightMeter != null) lightMeter.Damage(damage);
@@ -587,7 +602,7 @@ namespace StarlitTides
             sinking = false;
             transform.position = mooring;
             velocity = externalVelocity = seaDrift = Vector3.zero;
-            Throttle = Surge = 0f;
+            Throttle = Surge = ridingUntil = 0f;
             yaw = yawVel = roll = heaveVel = wavePitch = wavePitchVel = waveRoll = waveRollVel = 0f;
             lift = Lift = 0f;
             airborneUntil = 0f;

@@ -28,6 +28,7 @@ Shader "StarlitTides/AbilityFx"
         _Dash ("Dashes", Float) = 0
         _Fade ("Fade", Range(0, 1)) = 1
         _Soft ("Water Soft Edge (m)", Range(0.01, 2)) = 0.25
+        _Pull ("Drawn in front by (m)", Float) = 0
     }
 
     SubShader
@@ -51,7 +52,7 @@ Shader "StarlitTides/AbilityFx"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color;
-                float  _Mode, _Progress, _Thickness, _Dash, _Fade, _Soft;
+                float  _Mode, _Progress, _Thickness, _Dash, _Fade, _Soft, _Pull;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; };
@@ -69,6 +70,12 @@ Shader "StarlitTides/AbilityFx"
                 Varyings OUT;
                 float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
                 OUT.positionCS = TransformWorldToHClip(posWS);
+                // A halo at the waterline would be cut in a straight line by the sea: test it as if it were nearer.
+                if (_Pull > 0.0)
+                {
+                    float4 nearer = TransformWorldToHClip(posWS + normalize(_WorldSpaceCameraPos - posWS) * _Pull);
+                    OUT.positionCS.z = nearer.z / nearer.w * OUT.positionCS.w;
+                }
                 OUT.color = IN.color;
                 OUT.uv = IN.uv;
                 OUT.eyeDepth = -TransformWorldToView(posWS).z;

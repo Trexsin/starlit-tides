@@ -73,6 +73,7 @@ namespace StarlitTides
 
         int extraPicks;      // picks still owed by Moonlit Gamble, taken before the next level's
         bool pickingExtra;   // the offer on screen is one of them
+        int redraws;         // offers that can still be drawn again this voyage (Blank Page, the Wayfarer's own)
 
         Coroutine ease, beat;
         List<Card> offer;
@@ -108,6 +109,7 @@ namespace StarlitTides
             Pending = 0;
             extraPicks = 0;
             pickingExtra = false;
+            redraws = SkinForms.Redraws;
             if (beat != null) { StopCoroutine(beat); beat = null; TimeEffects.Clear(TimeEffect.LevelEase); }
             RunCards.Clear();
         }
@@ -204,8 +206,18 @@ namespace StarlitTides
 
         void ShowOffer()
         {
+            CardPickView.Instance.OfferRedraw(redraws > 0 ? Redraw : (Action)null, redraws);
             if (pickingExtra) CardPickView.Instance.Open(offer, PickingLevel, Choose, Picked, "MOONLIT GAMBLE", extraPicks > 1 ? "Two more cards: take the first" : "One more card");
             else CardPickView.Instance.Open(offer, PickingLevel, Choose, Picked);
+        }
+
+        // Blank Page: other cards in place of these.
+        void Redraw()
+        {
+            redraws--;
+            SkinForms.Count(SkinForms.On.Redraw);
+            offer = RunCards.Offer(pickingExtra ? 3 : RunModifiers.OfferSize, PickingLevel, offer);
+            ShowOffer();
         }
 
         void Choose(Card card)

@@ -508,6 +508,15 @@ namespace StarlitTides
             if (model != null) { model.Glow = 0.7f; model.Mood = 1f; model.transform.localScale = modelScale; }
         }
 
+        public override void Scare(Vector3 from)
+        {
+            if (!Stunnable || !isActiveAndEnabled) return;
+            LetGoOfBoat();
+            BreakOff();
+            attacksLeft = 0;
+            Leave(0.9f);
+        }
+
         public override void SendAway(Vector3 from)
         {
             if (Stunnable) Stun(1.5f, from);
@@ -1230,7 +1239,7 @@ namespace StarlitTides
         // ------------------------------------------------------------------ sucker lights / marked lines
 
         /// <summary>A row of small lights on the water (sucker lights, a jet's line) that can follow and lock.</summary>
-        class LightLine
+        internal class LightLine
         {
             readonly List<EventProps.Prop> dots = new List<EventProps.Prop>();
             Color locked;

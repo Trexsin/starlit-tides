@@ -1,6 +1,7 @@
 // Abilities: the light abilities run by AbilitySystem. Each has a job of its own, so no two cards do the
 // same thing. This file holds the base class, the things abilities set afloat (SeaGift) and six of them;
-// the other six are in Abilities.New.cs.
+// six more are in Abilities.New.cs, Moon Mirror and Bottled Light in Abilities.Light.cs, and Dark Lantern,
+// Little Mimic and Tide Memory in Abilities.Night.cs.
 //
 // Each has 5 ranks (Cards.cs describes them). Numbers per rank are listed with R(rank1, ..., rank5). They
 // tick on game time, so they freeze with the level-up screen and the pause menu. At rank 5, with its
@@ -9,6 +10,7 @@
 //   Common     Firefly Lure   collect    fetches an orb you missed          -> Firefly Crown       two at a time, all their light
 //              Moonbeam       recover    win back light after a hit         -> Full Moon           half of it, and sooner
 //              Starcall       recharge   a blue star feeds your abilities   -> Meteor Shower       two stars, richer and sooner
+//              Bottled Light  save       keeps light a full lantern spills  -> Bottled Dawn        a bigger bottle that keeps it all
 //   Uncommon   Lantern Flare  push       throws creatures and rocks back    -> Supernova           18 m, and a second wave
 //              Lotus Bloom    heal       a flower across the lane           -> Maelstrom           twice the light, a wide whirl
 //   Rare       Wisp Orbit     stun       wisps at your side that stun       -> Constellation       six wisps and stunning threads
@@ -16,8 +18,12 @@
 //              Breakwater     smash      sails through rocks                -> Icebreaker          longer, and every dash
 //              Paper Double   decoy      a hunter attacks a paper boat      -> Paper Fleet         three doubles
 //              Siren Song     ally       a hunter swims with you            -> Leviathan Lullaby   three of them
+//              Moon Mirror    parry      turns back an attack, if timed    -> Eclipse             longer, and stands on after a parry
+//              Dark Lantern   hide       attacks go for where you last were -> Midnight Sail     longer, and orbs keep their light
+//              Little Mimic   copy       repeats your last active ability -> Perfect Mimic      at full strength
 //   Legendary  Bubble Shield  block      takes one hit                      -> Nautilus Shell      two hits
 //              Whale Leap     escape     carries you over everything        -> Sky Whale           longer, and it gathers orbs
+//              Tide Memory    undo       back 3 s, with the light hits took -> Turning Tide       back 5 s, and sooner
 //
 // The rarity follows how much further an ability takes an average player (measured on a model of the light
 // economy: about 10-20% for a Common, 20-30% Uncommon, 25-45% Rare, 40-55% Legendary). They are a safety
@@ -35,6 +41,11 @@ namespace StarlitTides
 
         public abstract string Id { get; }
         public int Rank { get; private set; }
+        /// <summary>False for a boat skin's own ability (DragonWakes, WaveRide, BulletTime): cards don't feed it or count it.</summary>
+        public virtual bool FromCard { get { return true; } }
+        /// <summary>The rank it should have now, and the key that casts it (-1: none).</summary>
+        public virtual int HeldRank { get { return RunCards.Rank(Cards.Find(Id)); } }
+        public virtual int Key { get { return RunCards.KeyOf(Cards.Find(Id)); } }
         public float LastFired { get; protected set; } = -99f;
         /// <summary>Its evolution card is held (AbilitySystem sets this).</summary>
         public bool Evolved;
@@ -71,6 +82,11 @@ namespace StarlitTides
 
         /// <summary>Active abilities: this is a good moment to cast it. The ability bar lights up for it.</summary>
         public virtual bool WouldCatch(Vector3 boat) { return false; }
+
+        /// <summary>It can be used now. (Bottled Light can be poured before it is full.)</summary>
+        public virtual bool Usable { get { return Ready01 >= 0.999f; } }
+        /// <summary>False for an ability with no recharge for others to speed up (Bottled Light).</summary>
+        public virtual bool Recharges { get { return true; } }
 
         public virtual float Ready01 { get { return cooldown <= 0f ? 1f : Mathf.Clamp01(1f - wait / cooldown); } }
 
@@ -116,6 +132,10 @@ namespace StarlitTides
 
         /// <summary>Starcall: hands back 'share' of the full recharge.</summary>
         public virtual void Refund(float share) { if (wait > 0f) wait = Mathf.Max(0f, wait - cooldown * share); }
+
+        /// <summary>Little Mimic: does its work once more at 'k' (0..1) of its strength, if there is trouble for it
+        /// right now (false: not yet). It costs no recharge and doesn't count as a cast.</summary>
+        public virtual bool Repeat(BoatController boat, float k) { return false; }
     }
 
     // ------------------------------------------------------------------------ something to reach
@@ -167,7 +187,7 @@ namespace StarlitTides
         GameObject burst;
         Material mat;
         Light light;
-        float burstT = -1f, waveTimer;
+        float burstT = -1f, waveTimer, reach;
         int wavesLeft;
         readonly List<Obstacle> near = new List<Obstacle>();
 
@@ -209,7 +229,7 @@ namespace StarlitTides
             {
                 waveTimer = WaveGap;
                 wavesLeft--;
-                Fire(p);
+                Fire(p, 1f);
             }
 
             if (burstT >= 0f)
@@ -217,24 +237,34 @@ namespace StarlitTides
                 burstT += dt / 0.4f;
                 float t = Mathf.Clamp01(burstT);
                 burst.transform.position = new Vector3(p.x, AbilitySystem.WaterHeight(p), p.z);
-                burst.transform.localScale = Vector3.one * Mathf.Lerp(1f, Radius * 2f, EaseOut(t));
+                burst.transform.localScale = Vector3.one * Mathf.Lerp(1f, reach * 2f, EaseOut(t));
                 mat.SetFloat(AbilitySystem.FadeId, Mathf.Pow(1f - t, 1.5f));
                 light.intensity = 2.2f * (1f - t) * (1f - t);
                 if (burstT >= 1f) { burstT = -1f; burst.SetActive(false); }
             }
         }
 
-        void Fire(Vector3 p)
+        // One smaller wave: half the strength is half the water it covers, and half the push.
+        public override bool Repeat(BoatController boat, float k)
         {
+            Vector3 p = boat.transform.position;
+            if (wavesLeft > 0 || !WouldCatch(p)) return false;
+            Fire(p, k);
+            return true;
+        }
+
+        void Fire(Vector3 p, float k)
+        {
+            reach = Radius * Mathf.Sqrt(k);
             near.Clear();
             foreach (DriftingObject thing in DriftingObject.Active)
             {
                 Obstacle o = thing as Obstacle;
                 if (o == null || !o.isActiveAndEnabled) continue;
                 // The Kraken's open eye is far off, but a flare in the dark still blinds it.
-                if (Within(o, p, o is KrakenEyeBody && o.Stunnable ? EyeReach : Radius)) near.Add(o);
+                if (Within(o, p, o is KrakenEyeBody && o.Stunnable ? EyeReach : reach)) near.Add(o);
             }
-            float metres = Evolved ? 14f : R(9f, 9.5f, 10f, 10.5f, 11f);
+            float metres = (Evolved ? 14f : R(9f, 9.5f, 10f, 10.5f, 11f)) * k;
             foreach (Obstacle o in near)   // (pushing can change the active list)
             {
                 if (o is KrakenEyeBody) o.Stun(1f, p); else o.Shove(p, metres);
@@ -248,15 +278,15 @@ namespace StarlitTides
             }
             mat.SetColor("_Color", Evolved ? Nova : Warm);
             if (Evolved && wavesLeft == 1 && HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.3f, 0.45f);
-            light.range = Radius * 2.2f;
+            light.range = reach * 2.2f;
             burst.SetActive(true);
             burstT = 0f;
-            AbilitySystem.Ripple(p, Radius, 1.4f, 0.8f);
+            AbilitySystem.Ripple(p, reach, 1.4f, 0.8f);
             if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.orbBurst, p + Vector3.up * 0.4f);
             Color fx = Evolved ? new Color(3f, 2.6f, 1.8f) : new Color(2.8f, 1.7f, 0.6f);
             AbilityFx.Flare(p + Vector3.up * 0.9f, Evolved ? 10f : 5f, fx * 0.7f, Evolved ? 0.4f : 0.28f);
-            AbilityFx.Sparks(p + Vector3.up * 0.5f, Evolved ? 80 : 40, fx * 0.8f, Radius * 1.8f, 0.2f);
-            AbilityFx.Motes(p, Evolved ? 30 : 14, fx * 0.35f, Radius * 0.55f, 1.4f);
+            AbilityFx.Sparks(p + Vector3.up * 0.5f, Evolved ? 80 : 40, fx * 0.8f, reach * 1.8f, 0.2f);
+            AbilityFx.Motes(p, Evolved ? 30 : 14, fx * 0.35f, reach * 0.55f, 1.4f);
         }
 
         public override void Hide()

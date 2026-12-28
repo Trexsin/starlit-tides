@@ -56,7 +56,9 @@ namespace StarlitTides
         BowRiders, JellyBloom, LionsMane, TurtleSurfacing, DolphinPod, MantaGlide,
         OrcaHunt, OrcaWaveWash, HumpbackLunge, GiantWhale,
         // Kraken Hollow (appended: scenes store these by number)
-        Ringlets, DeepReacher, Inkjets, Mimics, Dumbos
+        Ringlets, DeepReacher, Inkjets, Mimics, Dumbos,
+        // One newcomer per zone (WildLife)
+        MoonTerns, MoonWells, FlyingFish, FrozenShip, StormOarfish, GlassSquid, BlackSmokers
     }
 
     [DefaultExecutionOrder(-40)]
@@ -287,8 +289,8 @@ namespace StarlitTides
             if (list.Count != zones.Length) zones = list.ToArray();
         }
 
-        // Copies the gameplay numbers, the time of day (sunset, aurora, weather) and the subtitle from DefaultZones()
-        // onto the scene's zones (matched by name), leaving the rest of each zone's look and its encounter list as saved.
+        // Copies the gameplay numbers, the encounter list, the time of day (sunset, aurora, weather) and the subtitle from
+        // DefaultZones() onto the scene's zones (matched by name), leaving the rest of each zone's look as saved.
         void ApplyCodeTuning()
         {
             Zone[] tuned = DefaultZones();
@@ -300,7 +302,7 @@ namespace StarlitTides
                 z.tideSpeed = t.tideSpeed; z.drainPerSecond = t.drainPerSecond; z.orbValue = t.orbValue;
                 z.orbGap = t.orbGap; z.orbReach = t.orbReach; z.orbChain = t.orbChain; z.orbBreak = t.orbBreak;
                 z.fillerInterval = t.fillerInterval; z.logChance = t.logChance; z.jellyChance = t.jellyChance;
-                z.encounterGap = t.encounterGap; z.hiddenOrbs = t.hiddenOrbs;
+                z.encounters = t.encounters; z.encounterGap = t.encounterGap; z.hiddenOrbs = t.hiddenOrbs;
                 z.wind = t.wind; z.seaState = t.seaState;
                 z.sunset = t.sunset; z.ambientAurora = t.ambientAurora; z.weather = t.weather; z.subtitle = t.subtitle;
             }
@@ -661,7 +663,7 @@ namespace StarlitTides
                     tideSpeed = 8f, drainPerSecond = 0.0155f, orbValue = 1f / 30f, orbGap = 1.25f, orbReach = new Vector2(0.32f, 0.6f),
                     orbChain = new Vector2Int(3, 4), orbBreak = new Vector2(2.4f, 3.1f), wind = 0f, seaState = 1f,
                     fillerInterval = 1.25f, logChance = 0.3f, jellyChance = 0f,
-                    encounters = new[] { E(EncounterKind.BowRiders, 1f), E(EncounterKind.TurtleSurfacing, 0.8f) }, encounterGap = 9f, hiddenOrbs = true,
+                    encounters = new[] { E(EncounterKind.BowRiders, 1f), E(EncounterKind.MoonTerns, 1f), E(EncounterKind.TurtleSurfacing, 0.8f) }, encounterGap = 9f, hiddenOrbs = true,
                     customLook = false, weather = Weather.Calm, sunset = 0.85f, ambientAurora = 0f, scenerySet = 0,
                 },
                 new Zone
@@ -670,7 +672,7 @@ namespace StarlitTides
                     tideSpeed = 10f, drainPerSecond = 0.016f, orbValue = 1f / 30f, orbGap = 1.2f, orbReach = new Vector2(0.32f, 0.6f),
                     orbChain = new Vector2Int(4, 5), orbBreak = new Vector2(2.4f, 3.2f), wind = 0.1f, seaState = 1f,
                     fillerInterval = 1.05f, logChance = 0.15f, jellyChance = 0.12f,
-                    encounters = new[] { E(EncounterKind.JellyBloom, 3f), E(EncounterKind.TurtleSurfacing, 2f) }, encounterGap = 6.5f,
+                    encounters = new[] { E(EncounterKind.JellyBloom, 3f), E(EncounterKind.MoonWells, 2.5f), E(EncounterKind.TurtleSurfacing, 2f) }, encounterGap = 6.5f,
                     customLook = true, weather = Weather.Calm, sunset = 0.6f, ambientAurora = 0f, scenerySet = 1,
                     atmosphere = Atmo(new Color(0.03f, 0.13f, 0.15f), 0.0009f, new Color(0.12f, 0.42f, 0.46f), new Color(0.08f, 0.26f, 0.3f),
                                       new Color(0.02f, 0.05f, 0.05f), new Color(0.6f, 1f, 0.92f), 1.45f),
@@ -684,7 +686,7 @@ namespace StarlitTides
                     tideSpeed = 12f, drainPerSecond = 0.0165f, orbValue = 1f / 30f, orbGap = 1.1f, orbReach = new Vector2(0.33f, 0.61f),
                     orbChain = new Vector2Int(4, 6), orbBreak = new Vector2(2.2f, 3.0f), wind = 0.3f, seaState = 1.15f,
                     fillerInterval = 0.9f, logChance = 0.3f, jellyChance = 0.05f,
-                    encounters = new[] { E(EncounterKind.DolphinPod, 3f), E(EncounterKind.MantaGlide, 2f), E(EncounterKind.BowRiders, 0.7f), E(EncounterKind.JellyBloom, 0.8f) },
+                    encounters = new[] { E(EncounterKind.DolphinPod, 3f), E(EncounterKind.FlyingFish, 2.5f), E(EncounterKind.MantaGlide, 2f), E(EncounterKind.BowRiders, 0.7f), E(EncounterKind.JellyBloom, 0.8f) },
                     encounterGap = 5.5f,
                     customLook = true, weather = Weather.Calm, sunset = 0.45f, ambientAurora = 0f, scenerySet = 2,
                     atmosphere = Atmo(new Color(0.22f, 0.1f, 0.24f), 0.0009f, new Color(0.35f, 0.22f, 0.5f), new Color(0.5f, 0.24f, 0.32f),
@@ -699,7 +701,7 @@ namespace StarlitTides
                     tideSpeed = 14f, drainPerSecond = 0.0175f, orbValue = 1f / 30f, orbGap = 1.0f, orbReach = new Vector2(0.34f, 0.62f),
                     orbChain = new Vector2Int(5, 6), orbBreak = new Vector2(2.3f, 3.1f), wind = 0.45f, seaState = 1.3f,
                     fillerInterval = 0.85f, logChance = 0.1f, jellyChance = 0.04f,
-                    encounters = new[] { E(EncounterKind.OrcaHunt, 3f), E(EncounterKind.OrcaWaveWash, 2f), E(EncounterKind.DolphinPod, 1f) },
+                    encounters = new[] { E(EncounterKind.OrcaHunt, 3f), E(EncounterKind.FrozenShip, 2f), E(EncounterKind.OrcaWaveWash, 2f), E(EncounterKind.DolphinPod, 1f) },
                     encounterGap = 4.5f,
                     customLook = true, weather = Weather.Calm, sunset = 0.15f, ambientAurora = 0f, scenerySet = 3,
                     atmosphere = Atmo(new Color(0.06f, 0.08f, 0.2f), 0.0008f, new Color(0.3f, 0.36f, 0.72f), new Color(0.18f, 0.2f, 0.42f),
@@ -714,7 +716,7 @@ namespace StarlitTides
                     tideSpeed = 16f, drainPerSecond = 0.0182f, orbValue = 1f / 30f, orbGap = 0.95f, orbReach = new Vector2(0.35f, 0.63f),
                     orbChain = new Vector2Int(5, 7), orbBreak = new Vector2(2.2f, 3.0f), wind = 0.8f, seaState = 1f,
                     fillerInterval = 0.75f, logChance = 0.25f, jellyChance = 0.06f,
-                    encounters = new[] { E(EncounterKind.HumpbackLunge, 3f), E(EncounterKind.LionsMane, 2f), E(EncounterKind.GiantWhale, 1f), E(EncounterKind.OrcaHunt, 0.8f) },
+                    encounters = new[] { E(EncounterKind.HumpbackLunge, 3f), E(EncounterKind.StormOarfish, 2.5f), E(EncounterKind.LionsMane, 2f), E(EncounterKind.GiantWhale, 1f), E(EncounterKind.OrcaHunt, 0.8f) },
                     encounterGap = 3.8f,
                     customLook = true, weather = Weather.Storm, sunset = 0f, ambientAurora = 0f, scenerySet = 4,
                     atmosphere = Atmo(new Color(0.05f, 0.06f, 0.1f), 0.0012f, new Color(0.1f, 0.13f, 0.24f), new Color(0.07f, 0.08f, 0.14f),
@@ -731,7 +733,7 @@ namespace StarlitTides
                     fillerInterval = 0.7f, logChance = 0.2f, jellyChance = 0.06f,
                     encounters = new[]
                     {
-                        E(EncounterKind.OrcaHunt, 2f), E(EncounterKind.HumpbackLunge, 2f), E(EncounterKind.DolphinPod, 2f), E(EncounterKind.JellyBloom, 1.5f),
+                        E(EncounterKind.OrcaHunt, 2f), E(EncounterKind.GlassSquid, 3f), E(EncounterKind.HumpbackLunge, 2f), E(EncounterKind.DolphinPod, 2f), E(EncounterKind.JellyBloom, 1.5f),
                         E(EncounterKind.OrcaWaveWash, 1.5f), E(EncounterKind.MantaGlide, 1f), E(EncounterKind.LionsMane, 1f), E(EncounterKind.TurtleSurfacing, 1f),
                         E(EncounterKind.GiantWhale, 0.6f),
                     },
@@ -753,7 +755,7 @@ namespace StarlitTides
                     fillerInterval = 0.7f, logChance = 0.2f, jellyChance = 0f,
                     encounters = new[]
                     {
-                        E(EncounterKind.Ringlets, 3f), E(EncounterKind.DeepReacher, 2.5f), E(EncounterKind.Inkjets, 2f),
+                        E(EncounterKind.Ringlets, 3f), E(EncounterKind.BlackSmokers, 2.5f), E(EncounterKind.DeepReacher, 2.5f), E(EncounterKind.Inkjets, 2f),
                         E(EncounterKind.Mimics, 1f), E(EncounterKind.Dumbos, 0.8f),
                     },
                     encounterGap = 3.2f,

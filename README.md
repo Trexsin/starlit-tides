@@ -33,10 +33,12 @@ There are also Android and iPhone versions of the game (landscape, with touch co
 | Speed up / slow down | W / S (up / down arrows) | Left stick |
 | Dash (left, right or forward) | Space | A / Cross |
 | Cast an active ability | Q, E, F, C, V (or 1 to 5) | X, B, RB, LB, RT / Square, Circle, R1, L1, R2 |
+| The Celestial Wyrm's own ability, once it has grown | X | LT / L2 |
 | Pause / back | Esc | Start |
 | Retry after game over | R | Y / Triangle |
 | Photo mode | P | Select |
 | Pick a level-up card | Click, 1 / 2 / 3, or arrows + Enter | D-pad + A / Cross |
+| Draw new cards (a grown Wayfarer's Fold) | R | X / Square |
 | Skip the intro | Space, Enter or Esc | A or Start |
 | Open the harbour (main menu) | H | X / Square |
 
@@ -75,13 +77,13 @@ The animals are modelled on real ones, at roughly real size, and attack hit-and-
 **Gameplay**
 - Light meter, orbs, obstacles and a camera with impulse shake
 - Hit-and-run creature attacks based on real behaviour, each telegraphed and limited to 1-4 attempts, with attack tokens so a crowd stays readable
-- Orbs give XP: every level-up freezes the sea and offers three cards in five rarities: 12 light abilities, each with a job of its own, 4 cast with a key and 8 that work by themselves (orbiting wisps, a paper decoy, a charmed ally, a whale that carries you over trouble and more), 15 blessings, and an evolution for every maxed ability. Risky bargains are offered on their own after each zone
+- Orbs give XP: every level-up freezes the sea and offers three cards in five rarities: 17 light abilities, each with a job of its own, 8 cast with a key and 9 that work by themselves (orbiting wisps, a paper decoy, a charmed ally, a whale that carries you over trouble and more), 15 blessings, and an evolution for every maxed ability. Risky bargains are offered on their own after each zone
 - One revive a voyage: when the light goes out, start the zone again with everything you hold
 - An obstacle course that changes every run: rocks, reefs, ice and wrecks laid out as formations to read ahead, plus one themed set piece in each zone
 - Combos, a golden shooting star that triggers *Starburst*, near-miss slow motion, and weather that changes over a run
 - A glowing whale event, a living village with hidden orbs, and a photo mode with filters
 - Music and sound made in code: each zone has its own piece that builds with the action, and so does each boss. Only the creature splashes are recordings
-- A boss at the end of every zone, plus the harbour: spend pearls on upgrades and seven boat skins, tick off goals in the Captain's Log, take Tide Pact vows or sail the Daily Voyage
+- A boss at the end of every zone, plus the harbour: spend pearls on upgrades and eight boat skins, tick off goals in the Captain's Log, take Tide Pact vows or sail the Daily Voyage
 - An illustrated Voyage Guide in the main menu that explains it all
 - Saved high scores and stats, plus a global leaderboard (Vercel + Neon Postgres)
 

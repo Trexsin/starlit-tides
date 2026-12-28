@@ -13,5 +13,19 @@ namespace StarlitTides.EditorTools
 
         [MenuItem("Starlit Tides/Tools/Boat Skins/Reset Ownership", priority = 81)]
         static void Reset() { BoatSkins.DebugSetAllOwned(false); UnityEngine.Debug.Log("[BoatSkins] back to the Wayfarer only"); }
+
+        // Voyages set no records while forms given here are in use. Form I puts everything back to zero.
+        [MenuItem("Starlit Tides/Tools/Boat Skins/Every Skin at Form I", priority = 90)]
+        static void Form1() { Forms(1); }
+        [MenuItem("Starlit Tides/Tools/Boat Skins/Every Skin at Form II", priority = 91)]
+        static void Form2() { Forms(2); }
+        [MenuItem("Starlit Tides/Tools/Boat Skins/Every Skin at Form III", priority = 92)]
+        static void Form3() { Forms(3); }
+
+        static void Forms(int form)
+        {
+            foreach (BoatSkin s in BoatSkins.All) SkinForms.DebugSetForm(s, form);
+            UnityEngine.Debug.Log("[BoatSkins] every skin that grows is at form " + form);
+        }
     }
 }

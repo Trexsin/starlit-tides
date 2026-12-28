@@ -24,7 +24,8 @@
 //   ZoneRefillAdd                    LevelSystem (extra light when a new zone starts)
 //
 // Everything goes back to neutral when a run starts (GameManager.StartRun);
-// harbour upgrades, the Tide Pact and the chosen route are added back on every reset.
+// harbour upgrades, the boat's form (SkinForms), the Tide Pact and the chosen route are added
+// back on every reset.
 
 namespace StarlitTides
 {
@@ -88,6 +89,7 @@ namespace StarlitTides
             OfferSize = 3;
             ZoneRefillAdd = 0f;
             Harbour.Apply();
+            SkinForms.Apply();
             TidePact.Apply();
             RouteChoice.ApplyCurrent();
             SeaPrizes.Apply();

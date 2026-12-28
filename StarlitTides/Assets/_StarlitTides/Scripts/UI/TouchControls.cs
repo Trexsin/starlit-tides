@@ -43,7 +43,7 @@ namespace StarlitTides
         /// <summary>Time.frameCount of the last dash tap / pause tap / any tap.</summary>
         public static int DashFrame = -1, PauseFrame = -1, TapFrame = -1;
         /// <summary>The same for each active ability's button (RunCards.KeyOf).</summary>
-        public static readonly int[] AbilityFrame = { -1, -1, -1, -1, -1 };
+        public static readonly int[] AbilityFrame = { -1, -1, -1, -1, -1, -1 };
 
         // Canvas units (1080 tall): on an iPhone 16 Pro Max one unit is about 0.4 pt.
         const float Range = 120f;          // thumb travel for a full turn
@@ -65,7 +65,7 @@ namespace StarlitTides
         }
 
         // Ability buttons, from the bottom-right corner: over DASH and the inner buttons.
-        static readonly Vector2[] AbilityAt = { new Vector2(-150f, 430f), new Vector2(-318f, 430f), new Vector2(-486f, 475f), new Vector2(-150f, 598f), new Vector2(-318f, 598f) };
+        static readonly Vector2[] AbilityAt = { new Vector2(-150f, 430f), new Vector2(-318f, 430f), new Vector2(-486f, 475f), new Vector2(-150f, 598f), new Vector2(-318f, 598f), new Vector2(-486f, 643f) };   // (the last: a boat skin's own ability)
         const float AbilitySize = 130f;
 
         Canvas canvas;
@@ -73,7 +73,7 @@ namespace StarlitTides
         RectTransform canvasRect, steer, steerKnob, pauseButton;
         Image steerTrack, steerRound, knobDisc, dashSweep;
         Pad dash, slow, fast, left, right;
-        readonly Pad[] abilities = new Pad[StarlitInput.AbilityKeys];
+        readonly Pad[] abilities = new Pad[StarlitInput.PowerKey + 1];
         bool cardsDirty = true;
         TextMeshProUGUI[] hintLabels;
         float hintTime;
@@ -249,7 +249,7 @@ namespace StarlitTides
             {
                 if (p.card == null || system == null) continue;
                 float left01 = 1f - system.Cooldown01(p.card.id);
-                bool charged = left01 <= 0.001f;
+                bool charged = system.Usable(p.card.id);
                 p.glow = Mathf.MoveTowards(p.glow, p.held ? 1f : 0f, dt * 12f);
                 Light(p, p.glow, charged && system.WouldCatch(p.card.id));
                 p.sweep.fillAmount = left01;
@@ -294,6 +294,9 @@ namespace StarlitTides
                 abilities[key].card = c;
                 abilities[key].art.texture = UiKit.CardArt(c);
             }
+            Pad own = abilities[StarlitInput.PowerKey];
+            own.card = SkinForms.Button != null && SkinForms.Button.active ? SkinForms.Button : null;   // (Wave Ride needs no button)
+            if (own.card != null) own.art.texture = UiKit.CardArt(own.card);
             foreach (Pad p in abilities) p.rect.gameObject.SetActive(p.card != null);
         }
 

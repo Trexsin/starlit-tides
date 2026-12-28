@@ -1,12 +1,14 @@
 // BoatSkins: the vessels the player can sail, bought with pearls in the harbour's
-// Shipyard and kept between runs. Purely cosmetic: no skin changes how the boat handles.
+// Shipyard and kept between runs. No skin changes how the boat handles; the Wayfarer, the Indigo
+// Tide and the Wyrm evolve as they are sailed, into two more forms with a stat and an ability (SkinForms).
 //
 //   Wayfarer's Fold       (free)      a plain ivory paper boat with a fine gold edge and a spirit lantern
-//   Sakura Drift          Rare        a pearl boat under an arch of cherry blossom
+//   Sakura Drift          Rare        a pearl boat under living cherry branches, a trail of falling petals behind it
 //   Indigo Tide           Rare        blue-and-white porcelain under a folding-fan sail
 //   Emberwing Phoenix     Legendary   a crimson-and-gold firebird barge: raised feathered wings, flame plumes, a brazier
 //   Frostveil Crane       Legendary   a red-crowned crane over a glacier-ice hull, frost-tipped wings, a silver pavilion
 //   The Drowned Wanderer  Legendary   a mossy ghost galleon; only after the Kraken is calmed
+//   Night Blade           Legendary   a black neon racer from another age: glass canopy, tail fins, a jet engine
 //   Celestial Wyrm        Mythic      an imperial dragon in sapphire scales, golden antlers and a pale mane
 //
 // Each look is a prefab baked from its concept (Resources/BoatSkins/<id>); BoatModel puts
@@ -17,7 +19,7 @@ using UnityEngine;
 
 namespace StarlitTides
 {
-    public enum SkinStyle { Wayfarer, Sakura, Indigo, Phoenix, Crane, Wyrm, Wanderer }
+    public enum SkinStyle { Wayfarer, Sakura, Indigo, Phoenix, Crane, Wyrm, Wanderer, NightBlade }
 
     public sealed class BoatSkin
     {
@@ -47,8 +49,8 @@ namespace StarlitTides
                 line = "Plain ivory paper, a thread of gold, and a spirit lantern that burns as bright as your light.", vessel = "BoatSkins/wayfarer", 
                 swatch = new[] { C(0.96f, 0.92f, 0.84f), C(1f, 0.78f, 0.4f), C(0.55f, 0.6f, 0.72f) }, light = C(1f, 0.82f, 0.56f) },
             new BoatSkin { id = "sakura", name = "Sakura Drift", epithet = "Spring on the night sea", style = SkinStyle.Sakura, rarity = Rarity.Rare, cost = 150,
-                line = "A pearl boat beneath a bower of cherry blossom, lanterns hung in the branches.", vessel = "BoatSkins/sakura", 
-                swatch = new[] { C(0.98f, 0.9f, 0.92f), C(1f, 0.62f, 0.75f), C(0.9f, 0.3f, 0.45f) }, light = C(1f, 0.7f, 0.75f) },
+                line = "A broad pearl boat under living cherry branches hung with lanterns. Petals fall in its wake.", vessel = "BoatSkins/sakura", 
+                swatch = new[] { C(0.98f, 0.9f, 0.92f), C(1f, 0.62f, 0.75f), C(0.9f, 0.3f, 0.45f) }, light = C(1f, 0.82f, 0.86f) },
             new BoatSkin { id = "indigo", name = "Indigo Tide", epithet = "Dyed in the deep", style = SkinStyle.Indigo, rarity = Rarity.Rare, cost = 150,
                 line = "Blue-and-white porcelain mended with gold, a wave curling at the bow, a folding-fan sail.", vessel = "BoatSkins/indigo", 
                 swatch = new[] { C(0.95f, 0.96f, 0.98f), C(0.12f, 0.22f, 0.6f), C(1f, 0.78f, 0.4f) }, light = C(0.7f, 0.85f, 1f) },
@@ -62,6 +64,9 @@ namespace StarlitTides
                 line = "A galleon the sea gave back: moss and weed on rotten timber, torn sails, ghost lanterns.", vessel = "BoatSkins/wanderer", 
                 unlockStat = "krakenboss", unlockNote = "Calm the Kraken to raise it from the deep",
                 swatch = new[] { C(0.16f, 0.2f, 0.16f), C(0.3f, 0.42f, 0.2f), C(0.35f, 1f, 0.7f) }, light = C(0.55f, 1f, 0.75f) },
+            new BoatSkin { id = "nightblade", name = "Night Blade", epithet = "Faster than the dark", style = SkinStyle.NightBlade, rarity = Rarity.Legendary, cost = 450,
+                line = "Black armour, neon seams, and an afterburner that lights when you dash.", vessel = "BoatSkins/nightblade", 
+                swatch = new[] { C(0.12f, 0.11f, 0.2f), C(1f, 0.18f, 0.6f), C(0.2f, 0.9f, 1f) }, light = C(1f, 0.6f, 0.9f) },
             new BoatSkin { id = "wyrm", name = "Celestial Wyrm", epithet = "The sky's own dragon", style = SkinStyle.Wyrm, rarity = Rarity.Mythic, cost = 1000,
                 line = "No boat at all: an imperial dragon in sapphire scales, golden antlers and whiskers over a pale flowing mane, its wings spread and its long tail swimming behind. Its dash turns it comet and brings the stars down round it.", vessel = "BoatSkins/wyrm", 
                 swatch = new[] { C(0.08f, 0.3f, 0.75f), C(1f, 0.72f, 0.3f), C(0.8f, 0.92f, 1f) }, light = C(0.85f, 0.75f, 1f) },
@@ -128,9 +133,10 @@ namespace StarlitTides
         }
 
         /// <summary>Dresses the boat in a skin without owning it (playtest keys, previews).</summary>
-        public static void Wear(BoatSkin s)
+        public static void Wear(BoatSkin s) { if (s != null) Wear(s, SkinForms.Look(s)); }
+        public static void Wear(BoatSkin s, int form)
         {
-            if (BoatController.Instance != null) BoatModel.ApplySkin(BoatController.Instance, s);
+            if (BoatController.Instance != null) BoatModel.ApplySkin(BoatController.Instance, s, form);
         }
     }
 }
