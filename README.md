@@ -55,15 +55,15 @@ On a phone, drag anywhere on the left half of the screen to steer (or switch to 
 |---|---|
 | ![Lantern Bay](docs/images/zone-1-lantern-bay.jpg) **1. Lantern Bay**: leaving the harbour | ![Glow Reef](docs/images/zone-2-glow-reef.jpg) **2. Glow Reef**: jellyfish blooms drifting with the current |
 | ![Sunset Channel](docs/images/zone-3-sunset-channel.jpg) **3. Sunset Channel**: dolphin pods racing across | ![Orca Strait](docs/images/zone-4-orca-strait.jpg) **4. Orca Strait**: orcas hunting the boat |
-| ![Storm Reach](docs/images/zone-5-storm-reach.jpg) **5. Storm Reach**: humpbacks feeding under the storm | ![Aurora Deep](docs/images/zone-6-aurora-deep.jpg) **6. Aurora Deep**: everything at once, under the aurora |
+| ![Storm Reach](docs/images/zone-5-storm-reach.jpg) **5. Storm Reach**: humpbacks feeding under the storm | ![Aurora Deep](docs/images/zone-6-aurora-deep.jpg) **6. Aurora Deep**: a whale breaching under the aurora |
 | ![Kraken Hollow](docs/images/zone-7-kraken-hollow.jpg) **7. Kraken Hollow**: octopuses hunt in ink-dark water, and the Kraken waits at the end | |
 
 Zones are measured in distance (about 30 km a voyage, 4 to 5.5 minutes a zone at normal speed), and each has a par time: sail too slowly and the dark starts rising, so the light drains faster and more hunters close in. Inside a zone the action comes in beats: the zone's signature creature first, then an optional challenge, sea events, mixed hunts, a set piece of obstacles, a swarm, and a calm approach to the boss. The light drains faster and the sea gets busier as you go. After the last zone the voyage starts again, a little harder each time.
 
 The animals are modelled on real ones, at roughly real size, and attack hit-and-run with moves based on how they really behave: orcas circle ahead like a hunting pod and ram in quick succession (and later tail-slap), dolphin pods porpoise across your path, turtles shadow you from below and burst up under the bow, mantas breach and belly-flop, humpbacks lunge up through volleys of bubble nets, light-drawn jellies dart at the lantern, and a lion's mane lashes its tentacles across the lane. In Kraken Hollow, octopuses stalk, pounce and grab hold of the boat until a dash tears it free. Each creature makes one to four telegraphed attempts and leaves: the creature glows hot, marks on the water show where the attack lands, a caution sign gives the last moment to move, and an arrow at the screen edge points at anything you can't see.
 
-![Moon jellies and an orb](docs/images/jellyfish-and-orb.jpg)
-*Moon jellies (left), a lion's mane jellyfish (back) and a light orb (right).*
+![Moon jellies in Glow Reef](docs/images/moon-jellies.jpg)
+*Moon jellies drifting through Glow Reef.*
 
 ## Features
 
