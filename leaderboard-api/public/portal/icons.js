@@ -70,7 +70,7 @@ export function deviceOf(model, platform = '') {
   return /ios|android/i.test(platform) || /iphone|pixel|samsung|xiaomi|sm-/i.test(model) ? 'phone' : 'laptop';
 }
 
-const BOATS = [[/sakura/i, 'sakura'], [/indigo/i, 'indigo'], [/phoenix/i, 'phoenix'], [/crane/i, 'crane'], [/wanderer/i, 'wanderer'], [/wyrm|emperor/i, 'wyrm']];
+const BOATS = [[/sakura/i, 'sakura'], [/indigo/i, 'indigo'], [/phoenix/i, 'phoenix'], [/crane/i, 'crane'], [/wanderer/i, 'wanderer'], [/night blade/i, 'nightblade'], [/wyrm|emperor/i, 'wyrm']];
 export const boatPicture = (name) => `/portal/boats/${BOATS.find(([test]) => test.test(name))?.[1] ?? 'wayfarer'}.jpg`;
 export const cardPicture = (name) => `/portal/cards/${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.jpg`;
 export const zonePicture = (zone) => `/portal/zones/${zone > 7 ? 2 + ((zone - 8) % 6) : Math.max(1, zone)}.jpg`;
