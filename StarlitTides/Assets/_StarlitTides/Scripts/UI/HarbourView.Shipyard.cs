@@ -10,6 +10,9 @@
 // The rows squeeze to fit however many skins there are, so the last one never
 // sits under the button. Hover is read straight from the mouse each frame, so it
 // works even when the event system misses a pointer-enter.
+// A skin that evolves (SkinForms) has its three forms at the stage's top right: what each gives and
+// which look the boat wears (a click, or left / right). A form not earned yet can be looked at. Along
+// the bottom, over the lore: the quests that earn the next form (QuestStrip).
 // Legendary rows shimmer gold; the Mythic row's frame drifts through the aurora.
 
 using System.Collections.Generic;
@@ -44,6 +47,13 @@ namespace StarlitTides
         TextMeshProUGUI sName, sEpithet, sRarity, sLine, actText, actNote;
         RectTransform actRt;
         float actPunch;
+        int shownForm = 1;
+        GameObject formRoot;
+        QuestStrip quests;
+        readonly Image[] formBg = new Image[SkinForms.Highest], formEdge = new Image[SkinForms.Highest];
+        readonly TextMeshProUGUI[] formText = new TextMeshProUGUI[SkinForms.Highest];
+        TextMeshProUGUI formAbility, formStat, formNote;
+        static readonly string[] Numerals = { "I", "II", "III" };
         Vector2 lastMouse = new Vector2(-1f, -1f);
 
         static float RowGap { get { return Mathf.Min(92f, ListSpan / Mathf.Max(1, BoatSkins.All.Length)); } }
@@ -75,13 +85,16 @@ namespace StarlitTides
             if (UiKit.TitleGlow != null) sName.fontSharedMaterial = UiKit.TitleGlow;
             sEpithet = UiKit.Text("Epithet", frame, "", false, 20, UiKit.Alpha(Ink, 0.7f), TextAlignmentOptions.Left, topLeft, new Vector2(38, -140), new Vector2(800, 28));
             sEpithet.fontStyle |= FontStyles.Italic;
-            sLine = UiKit.Text("Lore", frame, "", false, 19, UiKit.Alpha(Ink, 0.82f), TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0, 44), new Vector2(StageW - 120, 30));
+            sLine = UiKit.Text("Lore", frame, "", false, 19, UiKit.Alpha(Ink, 0.82f), TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0, 38), new Vector2(StageW - 120, 30));
             UiKit.Shadow(sName);
             UiKit.Shadow(sLine);
 
+            BuildForms(frame);
+            quests = new QuestStrip(frame, new Vector2(0.5f, 0f), new Vector2(0, 134), StageW - 48);
+
             // The list.
             UiKit.Text("Heading", root, "THE SHIPYARD", true, 17, UiKit.Alpha(Gold, 0.85f), TextAlignmentOptions.Left, C, new Vector2(ListX - ListW * 0.5f + 160, 292), new Vector2(320, 24), 6f);
-            UiKit.Text("Note", root, "Every boat sails the same: the look is yours.", false, 15, Muted, TextAlignmentOptions.Right, C, new Vector2(ListX + ListW * 0.5f - 170, 292), new Vector2(340, 22));
+            UiKit.Text("Note", root, "Sail a boat and finish its quests to evolve it.", false, 15, Muted, TextAlignmentOptions.Right, C, new Vector2(ListX + ListW * 0.5f - 170, 292), new Vector2(340, 22));
             for (int i = 0; i < BoatSkins.All.Length; i++) skinRows.Add(BuildSkinRow(root, BoatSkins.All[i], new Vector2(ListX, ListTop - i * RowGap)));
 
             // The button.
@@ -98,6 +111,34 @@ namespace StarlitTides
             b.navigation = new Navigation { mode = Navigation.Mode.None };
             b.onClick.AddListener(() => ActOn(shownSkin, true));
             actNote = UiKit.Text("Act Note", root, "", false, 16, Muted, TextAlignmentOptions.Center, C, new Vector2(ListX, -392), new Vector2(ListW, 22));
+        }
+
+        // The stage's top right: I, II, III, then the ability, the stat and what the form still asks for.
+        void BuildForms(RectTransform frame)
+        {
+            Vector2 topRight = new Vector2(1f, 1f);
+            RectTransform root = UiKit.Rect("Forms", frame, topRight, Vector2.zero, Vector2.zero);
+            formRoot = root.gameObject;
+            for (int i = 0; i < SkinForms.Highest; i++)
+            {
+                int form = i + 1;
+                Vector2 size = new Vector2(76, 34);
+                RectTransform rt = UiKit.Rect("Form " + form, root, topRight, new Vector2(-36 - (SkinForms.Highest - form) * 86, -30), size);
+                formBg[i] = UiKit.Image("Back", rt, UiKit.Pill, ChipDark, C, Vector2.zero, size, true, 1.6f);
+                formBg[i].raycastTarget = true;
+                formEdge[i] = UiKit.Image("Edge", rt, UiKit.OutlineThin, Hairline, C, Vector2.zero, size, true, 1.4f);
+                formText[i] = UiKit.Text("Numeral", rt, Numerals[i], true, 17, Ink, TextAlignmentOptions.Center, C, new Vector2(0, 1), size, 2f);
+                Bold(formText[i]);
+                Button b = rt.gameObject.AddComponent<Button>();
+                b.targetGraphic = formBg[i];
+                b.transition = Selectable.Transition.None;
+                b.navigation = new Navigation { mode = Navigation.Mode.None };
+                b.onClick.AddListener(() => PickForm(form));
+            }
+            formAbility = UiKit.Text("Ability", root, "", false, 18, Ink, TextAlignmentOptions.Right, topRight, new Vector2(-38, -72), new Vector2(640, 26));
+            formStat = UiKit.Text("Stat", root, "", false, 17, UiKit.Alpha(Ink, 0.8f), TextAlignmentOptions.Right, topRight, new Vector2(-38, -98), new Vector2(560, 24));
+            formNote = UiKit.Text("Note", root, "", false, 16, Muted, TextAlignmentOptions.Right, topRight, new Vector2(-38, -123), new Vector2(560, 22));
+            foreach (TextMeshProUGUI t in new[] { formAbility, formStat, formNote }) UiKit.Shadow(t);
         }
 
         SkinRow BuildSkinRow(Transform parent, BoatSkin skin, Vector2 position)
@@ -154,7 +195,10 @@ namespace StarlitTides
             if (preview == null) return;
             if (on) lastMouse = new Vector2(-1f, -1f);
             preview.SetActive(on);
-            if (on) Show(shownSkin != null ? shownSkin : BoatSkins.Equipped);
+            if (!on) return;
+            BoatSkin s = shownSkin != null ? shownSkin : BoatSkins.Equipped;
+            shownForm = SkinForms.Look(s);   // (a voyage may have brought a form since)
+            Show(s);
         }
 
         void Show(BoatSkin skin)
@@ -162,7 +206,8 @@ namespace StarlitTides
             if (skin == null) return;
             bool changed = skin != shownSkin;
             shownSkin = skin;
-            if (preview != null && tab == 3 && open) preview.Show(skin);
+            if (changed) shownForm = SkinForms.Look(skin);
+            if (preview != null && tab == 3 && open) preview.Show(skin, shownForm);
             if (changed) RefreshShipyard();
         }
 
@@ -210,6 +255,26 @@ namespace StarlitTides
         }
 
         // ------------------------------------------------------------------ actions
+
+        /// <summary>Puts a form on the stage, and on the boat if it has been earned.</summary>
+        void PickForm(int form)
+        {
+            if (!open || SkinForms.Of(shownSkin) == null || form < 1 || form > SkinForms.Highest || form == shownForm) return;
+            shownForm = form;
+            bool earned = BoatSkins.Owns(shownSkin) && form <= SkinForms.Earned(shownSkin);
+            if (earned) SkinForms.SetLook(shownSkin, form);
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(earned ? AudioManager.Ui.Equip : AudioManager.Ui.Click);
+            Show(shownSkin);
+            RefreshShipyard();
+        }
+
+        void ReadFormKeys()
+        {
+            Keyboard kb = Keyboard.current;
+            Gamepad pad = Gamepad.current;
+            if ((kb != null && kb.leftArrowKey.wasPressedThisFrame) || (pad != null && pad.dpad.left.wasPressedThisFrame)) PickForm(shownForm - 1);
+            else if ((kb != null && kb.rightArrowKey.wasPressedThisFrame) || (pad != null && pad.dpad.right.wasPressedThisFrame)) PickForm(shownForm + 1);
+        }
 
         void ActOn(BoatSkin skin, bool fromButton)
         {
@@ -271,12 +336,15 @@ namespace StarlitTides
                     r.pearl.color = afford ? Color.white : new Color(0.5f, 0.55f, 0.65f, 0.7f);
                 }
                 r.name.color = worn ? Gold : Ink;
+                int earned = owned ? SkinForms.Earned(s) : 1;
+                r.rarity.text = Rarities.Name(s.rarity).ToUpper() + (earned > 1 ? "   FORM " + Numerals[earned - 1] : "");
             }
 
             BoatSkin k = shownSkin != null ? shownSkin : BoatSkins.Equipped;
             if (k == null || sName == null) return;
             sName.text = k.name;
-            sEpithet.text = k.epithet;
+            sEpithet.text = SkinForms.Epithet(k, shownForm);
+            RefreshForms(k);
             sLine.text = k.line;
             sRarity.text = Rarities.Name(k.rarity).ToUpper();
             sGem.sprite = UiKit.RarityGem(k.rarity);
@@ -324,6 +392,44 @@ namespace StarlitTides
             }
         }
 
+        void RefreshForms(BoatSkin k)
+        {
+            SkinForms.Path path = SkinForms.Of(k);
+            formRoot.SetActive(path != null);
+            quests.Show(null, 0, false);
+            stage.uvRect = new Rect(0f, 0f, 1f, 1f);
+            if (path == null) return;
+            int earned = BoatSkins.Owns(k) ? SkinForms.Earned(k) : 0, look = earned > 0 ? SkinForms.Look(k) : 0;
+            quests.Show(k, Mathf.Max(shownForm, Mathf.Max(1, earned) + 1), false);
+            if (quests.Visible) stage.uvRect = new Rect(0f, -0.06f, 1f, 1f);   // the boat a little higher, clear of the quests
+            for (int i = 0; i < SkinForms.Highest; i++)
+            {
+                int form = i + 1;
+                bool on = form == shownForm;
+                formBg[i].color = on ? (form <= earned ? Gold : new Color(0.2f, 0.23f, 0.34f, 1f)) : ChipDark;
+                formText[i].color = on ? (form <= earned ? DarkText : Ink) : form <= earned ? Ink : UiKit.Alpha(Muted, 0.6f);
+                formEdge[i].color = form == look ? UiKit.Alpha(Gold, 0.8f) : UiKit.Alpha(Ink, form <= earned ? 0.3f : 0.1f);
+            }
+            if (shownForm == 1)
+            {
+                formAbility.text = earned > 1 ? "The first look" : "<color=#FFD27A>" + path.ability + "</color>   sleeps until form II";
+                formStat.text = "";
+                formNote.text = earned > 1 ? "Its look only: the boat keeps form " + Numerals[earned - 1] + "'s power" : "";
+                formNote.color = Muted;
+                return;
+            }
+            formAbility.text = "<color=#FFD27A>" + path.ability + "</color>   " + path.describe(shownForm);
+            formStat.text = path.stat(shownForm);
+            if (shownForm <= earned)
+            {
+                formNote.text = shownForm < earned ? "Its look only: the boat keeps form " + Numerals[earned - 1] + "'s power" : "Yours, on every voyage but the Daily";
+                formNote.color = Muted;
+                return;
+            }
+            formNote.text = shownForm > 2 && earned < 2 ? "Not earned yet: form II comes first" : "Not earned yet";
+            formNote.color = Pearl;
+        }
+
         void AnimateShipyard(GameObject selected, float pulse)
         {
             if (tab != 3 || skinRows.Count == 0) return;
@@ -331,6 +437,7 @@ namespace StarlitTides
             GameObject hovered = HoverSkinRow();
             if (hovered != null) selected = hovered;
             if (preview != null) preview.Tick();
+            ReadFormKeys();
 
             for (int i = 0; i < skinRows.Count; i++)
             {

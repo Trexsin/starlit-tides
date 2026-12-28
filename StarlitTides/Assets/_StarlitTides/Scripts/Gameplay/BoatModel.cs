@@ -84,11 +84,11 @@ namespace StarlitTides
             Transform wake = boat.transform.Find("Wake");
             if (wake != null) wake.localPosition = new Vector3(wake.localPosition.x, 0.25f, -1.45f);
 
-            ApplySkin(boat, BoatSkins.Equipped);
+            ApplySkin(boat, BoatSkins.Equipped, SkinForms.Look(BoatSkins.Equipped));
         }
 
         /// <summary>Dresses the boat in a skin (again): its hull mesh, materials, lantern and moving parts.</summary>
-        public static void ApplySkin(BoatController boat, BoatSkin skin)
+        public static void ApplySkin(BoatController boat, BoatSkin skin, int form = 1)
         {
             if (boat == null || boat.visual == null || skin == null) return;
             Transform hull = boat.visual.Find("Paper Hull");
@@ -105,7 +105,7 @@ namespace StarlitTides
                 if (Application.isPlaying) Object.Destroy(old.gameObject); else Object.DestroyImmediate(old.gameObject);
             }
 
-            if (WearVessel(boat, hull, candle, halo, skin)) return;
+            if (WearVessel(boat, hull, candle, halo, skin, form)) return;
             ShowPaper(hull, candle, halo, true);
             boat.SetHullShape(null, 0f, 0f);
 
@@ -126,16 +126,16 @@ namespace StarlitTides
         /// A boat for the Shipyard's preview, on its own layer: hull, lantern, halo and the
         /// skin's parts, glowing as if the light meter were full. The halo turns to 'cam'.
         /// </summary>
-        public static GameObject BuildPreview(BoatSkin skin, int layer, Camera cam)
+        public static GameObject BuildPreview(BoatSkin skin, int form, int layer, Camera cam)
         {
-            GameObject vessel = skin.vessel != null ? Resources.Load<GameObject>(skin.vessel) : null;
+            GameObject vessel = LoadVessel(skin, form);
             if (vessel != null)
             {
                 var vroot = new GameObject("Boat Preview (" + skin.id + ")");
                 var holder = new GameObject("Paper Hull").transform;
                 holder.SetParent(vroot.transform, false);
                 holder.localScale = Vector3.one * HullScale;
-                Transform v = PlaceVessel(vessel, holder, skin);
+                Transform v = PlaceVessel(vessel, holder, 1f);
                 VesselFx vfx = v.gameObject.AddComponent<VesselFx>();
                 vfx.skinId = skin.id;
                 vfx.previewCamera = cam;
@@ -179,11 +179,11 @@ namespace StarlitTides
         // less than KeelFloor (0.17 m) under: shrunk to boat size, the big ships draw little water.
         const float MaskFloor = 0.36f, KeelFloor = 0.12f;
 
-        static Transform PlaceVessel(GameObject prefab, Transform hull, BoatSkin skin)
+        static Transform PlaceVessel(GameObject prefab, Transform hull, float size)
         {
             GameObject go = Object.Instantiate(prefab, hull, false);
             go.name = "Vessel";
-            float scale = FitScale(prefab);
+            float scale = FitScale(prefab) * size;
             HideWaterSheets(go.transform);
             float y = HullWaterline - VesselWaterline * scale;
             Transform shape = go.transform.Find("Sea Mask Shape");
@@ -208,12 +208,18 @@ namespace StarlitTides
             return go.transform;
         }
 
-        /// <summary>Puts a baked vessel on the boat in place of the paper hull. False if the skin has none.</summary>
-        static bool WearVessel(BoatController boat, Transform hull, Transform candle, Transform halo, BoatSkin skin)
+        static GameObject LoadVessel(BoatSkin skin, int form)
         {
-            GameObject prefab = skin.vessel != null ? Resources.Load<GameObject>(skin.vessel) : null;
+            string path = SkinForms.Vessel(skin, form);
+            return path != null ? Resources.Load<GameObject>(path) : null;
+        }
+
+        /// <summary>Puts a baked vessel on the boat in place of the paper hull. False if the skin has none.</summary>
+        static bool WearVessel(BoatController boat, Transform hull, Transform candle, Transform halo, BoatSkin skin, int form)
+        {
+            GameObject prefab = LoadVessel(skin, form);
             if (prefab == null) return false;
-            Transform v = PlaceVessel(prefab, hull, skin);
+            Transform v = PlaceVessel(prefab, hull, SeaSize);
             ShowPaper(hull, candle, halo, false);
 
             // the sea mask takes the vessel's shape

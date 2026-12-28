@@ -193,6 +193,47 @@ namespace StarlitTides
                 int[] run = { 73, 76, 81, 85 };
                 for (int i = 0; i < run.Length; i++) Inst.HarpTone(m, 0.14 + i * 0.06, run[i], 0.32f, new Bus(0.8f, -0.3f + i * 0.2f, 0.45f, 0.15f), 1.3f, 0.5f);
             }, 0.8f, 0.8f));
+            add("moon_mirror", Shot(0.8f, 1f, ++seed, m =>       // a breath of silver as the mirror goes up: short, so the moment stays clear
+            {
+                Inst.Glide(m, 0, 0.16f, new[] { 900f, 1700f }, 0.16f, new Bus(0.6f, 0f, 0.4f), new[] { 1f, 0.2f }, 0f, 0f, 0f, 0.01f, 0.06f);
+                Inst.Glass(m, 0.01, 88, 0.28f, new Bus(0.7f, 0f, 0.5f, 0.15f));
+            }));
+            add("mirror_turn", Shot(1.5f, 1.4f, ++seed, m =>       // the parry: a bright strike on glass, then a chord opening upward
+            {
+                Inst.Drum(m, 0, 0.45f, new Bus(0.7f, 0f, 0.25f), 110f, 60f, 0.02f, 0.1f, 1400f, 0.01f, 0.4f, 0.5f);
+                Inst.Glass(m, 0, 81, 0.6f, new Bus(0.85f, 0f, 0.5f, 0.2f));
+                int[] run = { 81, 85, 88, 93 };
+                for (int i = 0; i < run.Length; i++) Inst.HarpTone(m, 0.03 + i * 0.045, run[i], 0.4f, new Bus(0.8f, -0.3f + i * 0.2f, 0.45f, 0.15f), 1.4f, 0.55f);
+                Inst.Sparkle(m, 0.24, 100, 0.25f, new Bus(0.6f, 0.3f, 0.6f, 0.2f));
+            }, 0.8f, 0.8f));
+            add("bottle_pour", Shot(1.5f, 1.3f, ++seed, m =>       // a cork, a glugging bottle, and warm light running out of it
+            {
+                Inst.Wood(m, 0, 620f, 0.35f, new Bus(0.7f, 0.1f, 0.2f));
+                for (int i = 0; i < 9; i++) Inst.Bubble(m, 0.06 + i * 0.06, 320f + i * 45f, 0.26f, new Bus(0.7f, 0.1f, 0.3f), 0.05f);
+                int[] run = { 69, 73, 76, 81 };
+                for (int i = 0; i < run.Length; i++) Inst.HarpTone(m, 0.1 + i * 0.09, run[i], 0.36f, new Bus(0.8f, -0.2f + i * 0.15f, 0.45f, 0.15f), 1.5f, 0.4f);
+            }, 0.8f, 0.8f));
+            add("lantern_shut", Shot(1.2f, 1.1f, ++seed, m =>      // the shutter snaps to, and the light sinks into a low hush
+            {
+                Inst.Wood(m, 0, 480f, 0.45f, new Bus(0.75f, 0f, 0.15f));
+                Inst.Wood(m, 0.05, 330f, 0.3f, new Bus(0.7f, 0.1f, 0.2f));
+                Inst.Glide(m, 0.04, 0.5f, new[] { 520f, 170f }, 0.22f, new Bus(0.7f, 0f, 0.4f), new[] { 1f, 0.25f }, 0f, 0f, 0f, 0.03f, 0.25f);
+                NoiseShape(m, 0.04, 0.8f, 700f, 220f, 0.8f, 0, 0.06f, 0.3f, 0.35f, new Bus(0.6f, 0f, 0.4f));
+            }, 0.7f, 0.7f));
+            add("mimic", Shot(1f, 0.9f, ++seed, m =>               // the little mimic has a go: a hop out of the water and a chirp of glass
+            {
+                for (int i = 0; i < 4; i++) Inst.Bubble(m, i * 0.05, 420f + i * 130f, 0.28f, new Bus(0.7f, -0.25f, 0.3f), 0.045f);
+                Inst.Glass(m, 0.16, 85, 0.3f, new Bus(0.75f, -0.2f, 0.45f, 0.15f));
+                Inst.Glass(m, 0.25, 93, 0.24f, new Bus(0.75f, 0.1f, 0.5f, 0.15f));
+            }, 0.7f, 0.7f));
+            add("tide_back", Shot(1.7f, 1.5f, ++seed, m =>         // the tide runs backwards: a harp run falling, water drawn in, and one bell where it lets go
+            {
+                NoiseShape(m, 0, 0.4f, 500f, 2200f, 0.8f, 0, 0.3f, 0.06f, 0.55f, new Bus(0.7f, 0f, 0.35f), -0.4f, 0.4f);
+                int[] run = { 93, 88, 85, 81, 76, 73 };
+                for (int i = 0; i < run.Length; i++) Inst.HarpTone(m, i * 0.055, run[i], 0.36f, new Bus(0.8f, 0.4f - i * 0.16f, 0.45f, 0.15f), 1.4f, 0.45f);
+                Inst.Glass(m, 0.38, 81, 0.45f, new Bus(0.85f, 0f, 0.55f, 0.2f));
+                Splash(m, 0.36, 0.3f, new Bus(0.5f, 0f, 0.3f));
+            }, 0.8f, 0.8f));
         }
     }
 }

@@ -79,7 +79,9 @@ namespace StarlitTides
             if (impulseSource != null) impulseSource.GenerateImpulseWithForce(dashShakeForce);
             Flash(dashFlashWeight, dashFlashDuration);
 
-            if (VfxLibrary.Instance != null && BoatController.Instance != null)
+            if (VfxLibrary.Instance == null || BoatController.Instance == null) return;
+            VesselFx vessel = BoatController.Instance.GetComponentInChildren<VesselFx>();
+            if (vessel == null || !vessel.OwnDashBurst)
                 VfxLibrary.Instance.Play(VfxLibrary.Instance.dashBurst, BoatController.Instance.transform.position);
         }
 

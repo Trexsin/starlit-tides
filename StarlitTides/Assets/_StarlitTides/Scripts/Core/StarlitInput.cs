@@ -38,9 +38,12 @@ namespace StarlitTides
 
         /// <summary>How many active abilities can have a key (every ability slot there can be).</summary>
         public const int AbilityKeys = 5;
-        static readonly string[] abilityKeyNames = { "q", "e", "f", "c", "v" };
-        static readonly string[] abilityPadNames = { "buttonWest", "buttonEast", "rightShoulder", "leftShoulder", "rightTrigger" };
-        readonly InputAction[] abilityActions = new InputAction[AbilityKeys];
+        /// <summary>The key after them, for a boat skin's own ability (SkinForms).</summary>
+        public const int PowerKey = AbilityKeys;
+        const int AllKeys = AbilityKeys + 1;
+        static readonly string[] abilityKeyNames = { "q", "e", "f", "c", "v", "x" };
+        static readonly string[] abilityPadNames = { "buttonWest", "buttonEast", "rightShoulder", "leftShoulder", "rightTrigger", "leftTrigger" };
+        readonly InputAction[] abilityActions = new InputAction[AllKeys];
 
         /// <summary>The player's last input came from a gamepad, so key hints name its buttons.</summary>
         public static bool UsingGamepad { get; private set; }
@@ -59,7 +62,7 @@ namespace StarlitTides
         /// <summary>The key of the active ability in this place (0 = Q) went down.</summary>
         public bool AbilityPressed(int key)
         {
-            return gameplayEnabled && key >= 0 && key < AbilityKeys &&
+            return gameplayEnabled && key >= 0 && key < AllKeys &&
                    (abilityActions[key].WasPressedThisFrame() || TouchControls.AbilityFrame[key] == Time.frameCount);
         }
         public bool PausePressed { get { return pauseAction.WasPressedThisFrame() || TouchControls.PauseFrame == Time.frameCount; } }
@@ -70,7 +73,7 @@ namespace StarlitTides
         /// <summary>What is printed on an ability's key: "Q", or the gamepad's own name for its button. Empty on phones.</summary>
         public static string AbilityKeyName(int key)
         {
-            if (key < 0 || key >= AbilityKeys || Application.isMobilePlatform) return "";
+            if (key < 0 || key >= AllKeys || Application.isMobilePlatform) return "";
             if (UsingGamepad && Gamepad.current != null) return NameOf(Gamepad.current, abilityPadNames[key]);
             return Keyboard.current != null ? NameOf(Keyboard.current, abilityKeyNames[key]) : abilityKeyNames[key].ToUpperInvariant();
         }
@@ -128,7 +131,7 @@ namespace StarlitTides
             dashAction = new InputAction("Dash", InputActionType.Button, "<Keyboard>/space");
             dashAction.AddBinding("<Gamepad>/buttonSouth");
 
-            for (int i = 0; i < AbilityKeys; i++)
+            for (int i = 0; i < AllKeys; i++)
             {
                 abilityActions[i] = new InputAction("Ability " + (i + 1), InputActionType.Button, "<Keyboard>/" + abilityKeyNames[i]);
                 abilityActions[i].AddBinding("<Keyboard>/" + (i + 1));

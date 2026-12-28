@@ -274,6 +274,14 @@ namespace StarlitTides
             Slide(away.sqrMagnitude > 0.01f ? away : Vector3.right, metres);
         }
 
+        public override void Scare(Vector3 from)
+        {
+            if (!Stunnable || !isActiveAndEnabled) return;
+            Shove(from, 6f);
+            attacksLeft = 0;
+            step = Step.Leave;
+        }
+
         void BreakOff()
         {
             ReleaseToken();

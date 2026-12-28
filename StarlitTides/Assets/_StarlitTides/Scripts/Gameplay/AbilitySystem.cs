@@ -5,13 +5,16 @@
 // themselves: they are always on, or act when there is something to do. Each has a job no other one has;
 // Abilities.cs lists them. Recharges are long on purpose: they are a safety net, not a shield.
 //
-//   Active    Lantern Flare, Breakwater, Siren Song, Whale Leap
+//   Active    Lantern Flare, Breakwater, Siren Song, Whale Leap, Moon Mirror, Bottled Light, Dark Lantern,
+//             Tide Memory
 //   Passive   Firefly Lure, Moonbeam, Starcall, Lotus Bloom, Wisp Orbit, Glow Trail, Paper Double,
-//             Bubble Shield
+//             Bubble Shield, Little Mimic
 //
 // Wisp Orbit and Glow Trail (and Second Wind) stun (Obstacle.Stun): it stops an attack mid-strike, costs
 // the hunter one attempt and leaves orbs behind. Lantern Flare pushes (Obstacle.Shove), Siren Song charms
 // (Obstacle.Charm) and Paper Double draws an attack off (AttackDirector.Decoy).
+// Dark Lantern makes every attack aim at where the boat last was (AttackDirector.LoseSight). Little Mimic is
+// told of each active card used (Saw) and casts it again through Ability.Repeat.
 //
 // The light itself is drawn with StarlitTides/AbilityGlow (Resources), on
 // spheres and an open cylinder generated here; the flashes, shockwaves,
@@ -54,8 +57,12 @@ namespace StarlitTides
             sphere = MakeSphere(20, 14);
             column = MakeColumn(28);
             AbilityFx.Ensure();
-            // (blocking order: a rock Breakwater smashes or a hit an ally takes doesn't cost the bubble)
+            // (blocking order: a rock Breakwater smashes, an attack the mirror turns or a hit an ally takes doesn't cost the bubble)
+            Add(new DragonWakes(this));
+            Add(new WaveRide(this));
+            Add(new BulletTime(this));
             Add(new Breakwater(this));
+            Add(new MoonMirror(this));
             Add(new SirenSong(this));
             Add(new BubbleShield(this));
             Add(new LanternFlare(this));
@@ -67,7 +74,16 @@ namespace StarlitTides
             Add(new LotusBloom(this));
             Add(new FireflyLure(this));
             Add(new Starcall(this));
+            Add(bottled = new BottledLight(this));
+            Add(new DarkLantern(this));
+            Add(new TideMemory(this));
+            Add(mimic = new LittleMimic(this));
         }
+
+        LittleMimic mimic;
+        BottledLight bottled;
+        /// <summary>An orb brought 'light' more than the lantern can hold (Bottled Light keeps some of it).</summary>
+        public void Spill(float light) { if (bottled != null && bottled.Rank > 0) bottled.Spill(light); }
 
         void Add(Ability a) { abilities.Add(a); byId[a.Id] = a; }
 
@@ -84,7 +100,7 @@ namespace StarlitTides
         void OnEnable()
         {
             RunCards.OnChanged += Sync;
-            GameManager.OnRunStarted += Sync;
+            GameManager.OnRunStarted += HandleRunStarted;
             GameManager.OnRunStarted += ResetSecondWind;
             VoyageDirector.OnZoneStarted += HandleZone;
             BoatController.OnDash += HandleDash;
@@ -95,7 +111,7 @@ namespace StarlitTides
         void OnDisable()
         {
             RunCards.OnChanged -= Sync;
-            GameManager.OnRunStarted -= Sync;
+            GameManager.OnRunStarted -= HandleRunStarted;
             GameManager.OnRunStarted -= ResetSecondWind;
             VoyageDirector.OnZoneStarted -= HandleZone;
             BoatController.OnDash -= HandleDash;
@@ -103,11 +119,17 @@ namespace StarlitTides
             if (BoatController.BlockHit == TryBlock) BoatController.BlockHit = null;
         }
 
+        void HandleRunStarted()
+        {
+            foreach (Ability a in abilities) if (!a.FromCard) a.SetRank(0);   // the skin's own ability starts a voyage ready
+            Sync();
+        }
+
         void Sync()
         {
             foreach (Ability a in abilities)
             {
-                a.SetRank(RunCards.Rank(Cards.Find(a.Id)));
+                a.SetRank(a.HeldRank);
                 Card evolution = Cards.EvolutionOf(a.Id);
                 a.Evolved = a.Rank > 0 && evolution != null && RunCards.Rank(evolution) > 0;
             }
@@ -137,6 +159,7 @@ namespace StarlitTides
                 float seen;
                 if (!lastSeenFire.TryGetValue(a, out seen)) seen = a.LastFired;
                 if (a.LastFired > seen && OnAbilityFired != null) OnAbilityFired(a.Id);
+                if (a.LastFired > seen && mimic.Rank > 0 && a.FromCard && a.Key >= 0) mimic.Saw(a);
                 if (a.LastFired > seen && a.Echoes && RunModifiers.EchoChance > 0f && Random.value < RunModifiers.EchoChance)
                 {
                     a.Echo();
@@ -160,7 +183,7 @@ namespace StarlitTides
             if (input == null) return;
             foreach (Ability a in abilities)
             {
-                if (a.Rank <= 0 || !input.AbilityPressed(RunCards.KeyOf(Cards.Find(a.Id)))) continue;
+                if (a.Rank <= 0 || !input.AbilityPressed(a.Key)) continue;
                 if (!a.Press() && OnAbilityDenied != null) OnAbilityDenied(a.Id);
             }
         }
@@ -177,16 +200,16 @@ namespace StarlitTides
         /// <summary>Starcall: every other ability held gets 'share' of its recharge back.</summary>
         public void FeedOthers(Ability giver, float share)
         {
-            foreach (Ability a in abilities) if (a != giver && a.Rank > 0) a.Refund(share);
+            foreach (Ability a in abilities) if (a != giver && a.Rank > 0 && a.FromCard) a.Refund(share);
         }
 
-        /// <summary>True once any ability is held.</summary>
-        public bool HasAny { get { foreach (Ability a in abilities) if (a.Rank > 0) return true; return false; } }
+        /// <summary>True once any ability card is held.</summary>
+        public bool HasAny { get { foreach (Ability a in abilities) if (a.Rank > 0 && a.FromCard) return true; return false; } }
 
         /// <summary>True while another ability is recharging, so a blue star has something to feed.</summary>
         public bool AnyRecharging(Ability giver)
         {
-            foreach (Ability a in abilities) if (a != giver && a.Rank > 0 && a.Ready01 < 0.9f) return true;
+            foreach (Ability a in abilities) if (a != giver && a.Rank > 0 && a.Recharges && a.Ready01 < 0.9f) return true;
             return false;
         }
 
@@ -268,6 +291,7 @@ namespace StarlitTides
         public float SinceFired(string id) { Ability a; return byId.TryGetValue(id, out a) ? Time.time - a.LastFired : 99f; }
 
         public float SinceDenied(string id) { Ability a; return byId.TryGetValue(id, out a) ? Time.time - a.LastDenied : 99f; }
+        public bool Usable(string id) { Ability a; return byId.TryGetValue(id, out a) && a.Usable; }
         /// <summary>This is a good moment to cast this active ability.</summary>
         public bool WouldCatch(string id)
         {

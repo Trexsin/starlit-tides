@@ -1,10 +1,11 @@
 // BoatModel.Fit: every vessel is the same size on the sea.
 //
-// The skins are purely cosmetic (the boat's hitbox never changes), so no skin should look
-// bigger or smaller than another: a big ship would seem easier to hit and would hide more of
-// the sea ahead, a small one would seem nimbler. Each vessel is scaled to fit the same box
-// (FitLength long, FitWidth wide, FitHeight above the water) and touches it on its largest
-// side: the long ships are as long as the boats, the winged ones as wide as the box allows.
+// The boat's hitbox never changes with the skin, so no skin should look bigger or smaller than
+// another: a big ship would seem easier to hit and would hide more of the sea ahead, a small
+// one would seem nimbler. Each vessel is first scaled to fit the same box (FitLength long,
+// FitWidth wide, FitHeight above the water). The box alone isn't fair to every shape: a long
+// neck, a tail, spread wings or a tall mast use it up and leave a small body. So Growth then
+// evens out what the player sees, the area of the vessel's outline from the sailing camera.
 //
 // What counts is the vessel itself above the water: not its effects, not glows, and not
 // what hangs below the waterline. Flat sheets laid on the water (a baked wake glow) are
@@ -19,9 +20,21 @@ namespace StarlitTides
     {
         public const float FitLength = 3.6f, FitWidth = 3.0f, FitHeight = 2.6f;   // metres
 
+        // How much larger than the box each vessel is. The plain Wayfarer's outline (3.9 square metres
+        // from the sailing camera) is the measure; none grows past 4.7 m long, 3.4 m wide or 2.9 m high.
+        static readonly Dictionary<string, float> Growth = new Dictionary<string, float>
+        {
+            { "sakura", 0.98f }, { "indigo", 1.25f }, { "indigo_2", 1.17f }, { "indigo_3", 1.1f }, { "phoenix", 1.3f }, { "crane", 1.13f }, { "wanderer", 1.12f }, { "nightblade", 1.3f }, { "nightblade_2", 1.13f }, { "nightblade_3", 1.13f },
+            { "wyrm", 1.05f }, { "wyrm_2", 1.05f }, { "wyrm_3", 1.05f },
+        };
+
+        /// <summary>How much larger than that every vessel is drawn on the sea (not in the Shipyard, which frames it).
+        /// The look only: the hitbox stays the same.</summary>
+        public const float SeaSize = 1.35f;
+
         static readonly Dictionary<GameObject, float> fitScales = new Dictionary<GameObject, float>();
 
-        /// <summary>The vessel's scale (its units to hull units) that fits it to the shared box.</summary>
+        /// <summary>The vessel's scale (its units to hull units) that makes it as large as the others.</summary>
         public static float FitScale(GameObject prefab)
         {
             if (fitScales.TryGetValue(prefab, out float cached)) return cached;
@@ -46,6 +59,7 @@ namespace StarlitTides
                 float height = (hi.y - VesselWaterline) * HullScale;
                 s = Mathf.Min(FitLength / Mathf.Max(0.01f, size.z), FitWidth / Mathf.Max(0.01f, size.x), FitHeight / Mathf.Max(0.01f, height));
             }
+            if (Growth.TryGetValue(prefab.name, out float grow)) s *= grow;
             fitScales[prefab] = s;
             return s;
         }

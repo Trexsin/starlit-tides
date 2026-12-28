@@ -34,6 +34,7 @@ Shader "StarlitTides/AbilityGlow"
         _Shimmer ("Shimmer", Range(0, 1)) = 0.3
         _Fade ("Fade", Range(0, 1)) = 1
         _Iridescence ("Iridescence", Range(0, 1)) = 0
+        _Soft ("Soft (brightest at its middle)", Range(0, 2)) = 0
     }
 
     SubShader
@@ -57,7 +58,7 @@ Shader "StarlitTides/AbilityGlow"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color;
-                float  _Core, _Rim, _RimPower, _Edge, _EdgeWidth, _Beam, _Shimmer, _Fade, _Iridescence;
+                float  _Core, _Rim, _RimPower, _Edge, _EdgeWidth, _Beam, _Shimmer, _Fade, _Iridescence, _Soft;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
@@ -105,7 +106,7 @@ Shader "StarlitTides/AbilityGlow"
                 float shimmer = 1.0 + _Shimmer * 0.5 * sin(_Time.y * 3.1 + IN.positionWS.y * 5.0 + IN.positionWS.x * 1.7 + IN.positionWS.z * 1.3);
                 float nearFade = saturate((IN.eyeDepth - 0.4) / 1.2);
 
-                float intensity = (_Core + rim + edge) * shimmer * beam * seam * nearFade * _Fade;
+                float intensity = (_Core + rim + edge + _Soft * facing * facing * facing) * shimmer * beam * seam * nearFade * _Fade;
                 float3 col = _Color.rgb * intensity;
                 // Thin film: hue follows the viewing angle and drifts slowly over the surface.
                 float film = (1.0 - facing) * 2.2 + _Time.y * 0.15 + IN.positionWS.y * 0.35 + IN.positionWS.x * 0.12;

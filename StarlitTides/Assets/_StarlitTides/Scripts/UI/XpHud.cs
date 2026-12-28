@@ -120,7 +120,8 @@ namespace StarlitTides
         void UpdateAbilities(float dt)
         {
             GameManager game = GameManager.Instance;
-            bool show = game != null && (game.IsPlaying || game.State == GameState.Paused || game.State == GameState.LevelUp);
+            // (Not under the cards: their hints and the row of held cards stand in the same place.)
+            bool show = game != null && (game.IsPlaying || game.State == GameState.Paused);
             abilityGroup.alpha = Mathf.MoveTowards(abilityGroup.alpha, show ? 1f : 0f, dt * 3f);
 
             AbilitySystem abilities = AbilitySystem.Instance;
@@ -135,8 +136,8 @@ namespace StarlitTides
                 bool evolved = evo != null && RunCards.Rank(evo) > 0;
                 Animate(s, ready, fired, evolved ? Rarities.Aurora(now, i) : s.card.RarityColor, s.card.color, now, dt, i);
                 if (!s.card.IsActive || abilities == null) continue;
-                bool good = ready >= 0.999f && show && abilities.WouldCatch(s.card.id);
-                s.capBack.color = Color.Lerp(s.capBack.color, good ? UiKit.Gold : ready >= 0.999f ? UiKit.Ink : CapWaiting, dt * 12f);
+                bool good = abilities.Usable(s.card.id) && show && abilities.WouldCatch(s.card.id);
+                s.capBack.color = Color.Lerp(s.capBack.color, good ? UiKit.Gold : abilities.Usable(s.card.id) ? UiKit.Ink : CapWaiting, dt * 12f);
                 float early = 1f - abilities.SinceDenied(s.card.id) / 0.3f;
                 s.root.anchoredPosition = new Vector2(s.x + (early > 0f ? Mathf.Sin(now * 70f) * 5f * early : 0f), 0f);
             }
@@ -186,10 +187,7 @@ namespace StarlitTides
                 Slot s = EnsureAbility(ability++);
                 Show(s, card, RunCards.Rank(card));
                 s.scale = card.active ? 1f : PassiveScale;
-                string key = StarlitInput.AbilityKeyName(RunCards.KeyOf(card));   // (empty for a passive one, and on phones)
-                s.cap.gameObject.SetActive(key.Length > 0);
-                s.capText.text = key;
-                s.cap.sizeDelta = new Vector2(Mathf.Max(26f, s.capText.GetPreferredValues(key).x + 14f), 26f);
+                ShowKey(s, StarlitInput.AbilityKeyName(RunCards.KeyOf(card)));   // (empty for a passive one, and on phones)
             }
             dash.label.text = StarlitInput.DashKeyName;
             // Blessings, then a gap and the bargains in crimson. (An evolution shows as an aurora frame on its ability.)
@@ -216,6 +214,15 @@ namespace StarlitTides
                 for (; shown < open; shown++) ShowEmpty(EnsureAbility(shown), "");
                 if (level < LevelSystem.UnlockSlotLevel) ShowEmpty(EnsureAbility(shown++), "LV " + LevelSystem.UnlockSlotLevel);
             }
+            // The boat skin's own ability takes no slot: it sits last, with its own key if it has one.
+            Card own = SkinForms.Button;
+            if (own != null)
+            {
+                Slot s = EnsureAbility(shown++);
+                Show(s, own, 1);
+                s.scale = own.active ? 1f : PassiveScale;
+                ShowKey(s, own.active ? StarlitInput.AbilityKeyName(StarlitInput.PowerKey) : "");
+            }
             for (int i = shown; i < abilitySlots.Count; i++) { abilitySlots[i].root.gameObject.SetActive(false); abilitySlots[i].card = null; }
             ability = shown;
             for (int i = chip; i < chips.Count; i++) { chips[i].root.gameObject.SetActive(false); chips[i].card = null; }
@@ -229,6 +236,13 @@ namespace StarlitTides
             divider.enabled = ability > 0 && !Application.isMobilePlatform;
             if (ability > 0) { x += 34f - SlotGap; divider.rectTransform.anchoredPosition = new Vector2(x - SlotSize * 0.5f - 17f, 0f); }
             dash.root.anchoredPosition = new Vector2(x, 0f);
+        }
+
+        static void ShowKey(Slot s, string key)
+        {
+            s.cap.gameObject.SetActive(key.Length > 0);
+            s.capText.text = key;
+            s.cap.sizeDelta = new Vector2(Mathf.Max(26f, s.capText.GetPreferredValues(key).x + 14f), 26f);
         }
 
         static void ShowEmpty(Slot s, string label)

@@ -158,6 +158,7 @@ namespace StarlitTides
             GameRandom.BeginRun();
             RouteChoice.Clear();
             Pearls.BeginRun();
+            SkinForms.BeginRun();
             RunModifiers.Reset();
             if (lightMeter != null) lightMeter.ResetMeter();
             SetState(GameState.Playing);
@@ -243,7 +244,7 @@ namespace StarlitTides
             VoyageDirector.Instance.RestartZone();
             if (OnRevived != null) OnRevived();
             if (boat != null) boat.Refloat();
-            if (lightMeter != null) lightMeter.ResetMeter();
+            if (lightMeter != null) lightMeter.ResetMeter(true);
             graceUntil = RunTime + gracePeriod;
             SetState(GameState.Playing);
             VoyageDirector.Instance.AnnounceZone();

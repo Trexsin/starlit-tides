@@ -36,10 +36,12 @@ There are also Android and iPhone versions of the game (landscape, with touch co
 | Speed up / slow down | W / S (up / down arrows) | Left stick |
 | Dash (left, right or forward) | Space | A / Cross |
 | Cast an active ability | Q, E, F, C, V (or 1 to 5) | X, B, RB, LB, RT / Square, Circle, R1, L1, R2 |
+| The Celestial Wyrm's own ability, once it has grown | X | LT / L2 |
 | Pause / back | Esc | Start |
 | Retry after game over | R | Y / Triangle |
 | Photo mode | P | Select |
 | Pick a level-up card | Click, 1 / 2 / 3, or arrows + Enter | D-pad + A / Cross |
+| Draw new cards (a grown Wayfarer's Fold) | R | X / Square |
 | Skip the intro | Space, Enter or Esc | A or Start |
 | Open the harbour (main menu) | H | X / Square |
 
@@ -53,15 +55,15 @@ On a phone, drag anywhere on the left half of the screen to steer (or switch to 
 |---|---|
 | ![Lantern Bay](docs/images/zone-1-lantern-bay.jpg) **1. Lantern Bay**: leaving the harbour | ![Glow Reef](docs/images/zone-2-glow-reef.jpg) **2. Glow Reef**: jellyfish blooms drifting with the current |
 | ![Sunset Channel](docs/images/zone-3-sunset-channel.jpg) **3. Sunset Channel**: dolphin pods racing across | ![Orca Strait](docs/images/zone-4-orca-strait.jpg) **4. Orca Strait**: orcas hunting the boat |
-| ![Storm Reach](docs/images/zone-5-storm-reach.jpg) **5. Storm Reach**: humpbacks feeding under the storm | ![Aurora Deep](docs/images/zone-6-aurora-deep.jpg) **6. Aurora Deep**: everything at once, under the aurora |
+| ![Storm Reach](docs/images/zone-5-storm-reach.jpg) **5. Storm Reach**: humpbacks feeding under the storm | ![Aurora Deep](docs/images/zone-6-aurora-deep.jpg) **6. Aurora Deep**: a whale breaching under the aurora |
 | ![Kraken Hollow](docs/images/zone-7-kraken-hollow.jpg) **7. Kraken Hollow**: octopuses hunt in ink-dark water, and the Kraken waits at the end | |
 
 Zones are measured in distance (about 30 km a voyage, 4 to 5.5 minutes a zone at normal speed), and each has a par time: sail too slowly and the dark starts rising, so the light drains faster and more hunters close in. Inside a zone the action comes in beats: the zone's signature creature first, then an optional challenge, sea events, mixed hunts, a set piece of obstacles, a swarm, and a calm approach to the boss. The light drains faster and the sea gets busier as you go. After the last zone the voyage starts again, a little harder each time.
 
 The animals are modelled on real ones, at roughly real size, and attack hit-and-run with moves based on how they really behave: orcas circle ahead like a hunting pod and ram in quick succession (and later tail-slap), dolphin pods porpoise across your path, turtles shadow you from below and burst up under the bow, mantas breach and belly-flop, humpbacks lunge up through volleys of bubble nets, light-drawn jellies dart at the lantern, and a lion's mane lashes its tentacles across the lane. In Kraken Hollow, octopuses stalk, pounce and grab hold of the boat until a dash tears it free. Each creature makes one to four telegraphed attempts and leaves: the creature glows hot, marks on the water show where the attack lands, a caution sign gives the last moment to move, and an arrow at the screen edge points at anything you can't see.
 
-![Moon jellies and an orb](docs/images/jellyfish-and-orb.jpg)
-*Moon jellies (left), a lion's mane jellyfish (back) and a light orb (right).*
+![Moon jellies in Glow Reef](docs/images/moon-jellies.jpg)
+*Moon jellies drifting through Glow Reef.*
 
 ## Features
 
@@ -78,13 +80,13 @@ The animals are modelled on real ones, at roughly real size, and attack hit-and-
 **Gameplay**
 - Light meter, orbs, obstacles and a camera with impulse shake
 - Hit-and-run creature attacks based on real behaviour, each telegraphed and limited to 1-4 attempts, with attack tokens so a crowd stays readable
-- Orbs give XP: every level-up freezes the sea and offers three cards in five rarities: 12 light abilities, each with a job of its own, 4 cast with a key and 8 that work by themselves (orbiting wisps, a paper decoy, a charmed ally, a whale that carries you over trouble and more), 15 blessings, and an evolution for every maxed ability. Risky bargains are offered on their own after each zone
+- Orbs give XP: every level-up freezes the sea and offers three cards in five rarities: 17 light abilities, each with a job of its own, 8 cast with a key and 9 that work by themselves (orbiting wisps, a paper decoy, a charmed ally, a whale that carries you over trouble and more), 15 blessings, and an evolution for every maxed ability. Risky bargains are offered on their own after each zone
 - One revive a voyage: when the light goes out, start the zone again with everything you hold
 - An obstacle course that changes every run: rocks, reefs, ice and wrecks laid out as formations to read ahead, plus one themed set piece in each zone
 - Combos, a golden shooting star that triggers *Starburst*, near-miss slow motion, and weather that changes over a run
 - A glowing whale event, a living village with hidden orbs, and a photo mode with filters
 - Music and sound made in code: each zone has its own piece that builds with the action, and so does each boss. Only the creature splashes are recordings
-- A boss at the end of every zone, plus the harbour: spend pearls on upgrades and seven boat skins, tick off goals in the Captain's Log, take Tide Pact vows or sail the Daily Voyage
+- A boss at the end of every zone, plus the harbour: spend pearls on upgrades and eight boat skins, tick off goals in the Captain's Log, take Tide Pact vows or sail the Daily Voyage
 - An illustrated Voyage Guide in the main menu that explains it all
 - Saved high scores and stats, plus a global leaderboard (Vercel + Neon Postgres)
 

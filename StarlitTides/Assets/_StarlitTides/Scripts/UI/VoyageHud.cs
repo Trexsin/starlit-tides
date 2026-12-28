@@ -1,11 +1,12 @@
 // VoyageHud: the zone you're in, how far you've sailed this run, and whether the dark is rising.
 //
 //              GLOW REEF  •  1.2 km
-//                objective line (activities, the rising dark)
+//                objective line (activities, the rising dark, the pull of the deep)
 //
 // Only the distance covered is shown, never how much of the zone is left.
 // (The progress bar with its par ghost is still built, hidden: showProgressBar.)
-// Past par the dark starts rising and the objective line says so.
+// Past par the dark starts rising and the objective line says so. In a zone the harbour
+// isn't ready for (Harbour.RunShortfall) it says how many pearls are missing.
 // Events can put a line under the bar with SetObjective(); activities have
 // their own line below it (SetActivity), since one can outlast several events.
 // During a boss fight a Calm meter appears under the objective line (SetBoss,
@@ -49,7 +50,8 @@ namespace StarlitTides
 
         // Last values written to the texts, so a string is only built when something changes.
         string zoneShown;
-        int distanceShown = -1, darkSecondsShown = -1, calmPercentShown = -1;
+        int distanceShown = -1, darkSecondsShown = -1, calmPercentShown = -1, missingShown = -1;
+        bool deepOn;   // the objective line is showing the pull of the deep
 
         string objective = "";
         Color objectiveColor = Color.white;
@@ -155,12 +157,27 @@ namespace StarlitTides
                 Color oc = Dark; oc.a = 0.75f + 0.25f * pulse;
                 objectiveText.color = oc;
             }
+            else if (string.IsNullOrEmpty(objective) && !bossOn && Harbour.DeepPull > 0f)
+            {
+                darkSecondsShown = -1;
+                int missing = Harbour.RunShortfall;
+                if (missing != missingShown || !deepOn)
+                {
+                    missingShown = missing;
+                    objectiveText.text = "THE DEEP PULLS AT YOUR LANTERN" + (missing > 0 ? "   HARBOUR NEEDS " + missing + (missing == 1 ? " PEARL" : " PEARLS") : "");   // (a Daily Voyage: no pearls would help)
+                }
+                deepOn = true;
+                Color dc = Dark; dc.a = 0.65f + 0.2f * pulse;
+                objectiveText.color = dc;
+                return;
+            }
             else
             {
                 darkSecondsShown = -1;
                 objectiveText.text = objective;
                 objectiveText.color = objectiveColor;
             }
+            deepOn = false;
         }
 
         void UpdateBoss(float pulse)

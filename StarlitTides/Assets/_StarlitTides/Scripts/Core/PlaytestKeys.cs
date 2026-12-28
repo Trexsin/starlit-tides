@@ -13,12 +13,14 @@
 //   F8             show this list on screen
 //   F9             jump to Kraken Hollow (the seventh zone); Shift+F9 the Kraken boss
 //   F10            the next octopus encounter now (Ringlets, Deep Reacher,
-//                  Inkjets, Mimics, Dumbos, in turn)
-//   F11            wear the next boat skin, Shift+F11 the previous one (owned or
-//                  not; nothing is saved, the next run starts in the equipped skin)
+//                  Inkjets, Mimics, Dumbos, in turn); Shift+F10 the newcomers (moon terns,
+//                  moon wells, flying fish, frozen ship, oarfish, glass squid, smokers)
+//   F11            wear the next boat skin or form, Shift+F11 the previous one (owned or
+//                  not, the look only; nothing is saved, the next run starts in the equipped skin)
 //
 // To try the Shipyard itself with every skin owned, use the editor menu
-// Starlit Tides > Tools > Boat Skins (Own All / Reset Ownership).
+// Starlit Tides > Tools > Boat Skins (Own All / Reset Ownership), and to sail with a form's
+// ability, Boat Skins > Every Skin at Form II / Form III before the run.
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using UnityEngine;
@@ -37,7 +39,7 @@ namespace StarlitTides
             go.AddComponent<PlaytestKeys>();
         }
 
-        int nextEvent, nextActivity, nextOctopus, wornSkin = -1;
+        int nextEvent, nextActivity, nextOctopus, nextNewcomer, wornSkin = -1;
 
         void Update()
         {
@@ -73,23 +75,26 @@ namespace StarlitTides
             }
             else if (kb.f8Key.wasPressedThisFrame)
             {
-                Say("F1-F3 boss (Shift: zones 4-6)  F4 sea event  F5 activity  F6 zone end  F7 light  F9 Kraken Hollow (Shift: Kraken)  F10 octopus  F11 boat skin (Shift: back)");
+                Say("F1-F3 boss (Shift: zones 4-6)  F4 sea event  F5 activity  F6 zone end  F7 light  F9 Kraken Hollow (Shift: Kraken)  F10 octopus (Shift: newcomers)  F11 boat skin (Shift: back)");
             }
             else if (kb.f10Key.wasPressedThisFrame && EncounterDirector.Instance != null)
             {
-                EncounterKind kind = EncounterKind.Ringlets + nextOctopus++ % 5;
+                EncounterKind kind = kb.shiftKey.isPressed ? EncounterKind.MoonTerns + nextNewcomer++ % 7 : EncounterKind.Ringlets + nextOctopus++ % 5;
                 RunGuard.MarkPractice();
                 EncounterDirector.Instance.DebugStart(kind);
                 Say(kind.ToString());
             }
             else if (kb.f11Key.wasPressedThisFrame)
             {
-                int n = BoatSkins.All.Length;
-                if (wornSkin < 0) wornSkin = System.Array.IndexOf(BoatSkins.All, BoatSkins.Equipped);
+                var looks = new System.Collections.Generic.List<(BoatSkin skin, int form)>();
+                foreach (BoatSkin s in BoatSkins.All)
+                    for (int f = 1; f <= (SkinForms.Of(s) != null ? SkinForms.Highest : 1); f++) looks.Add((s, f));
+                int n = looks.Count;
+                if (wornSkin < 0) wornSkin = looks.IndexOf((BoatSkins.Equipped, SkinForms.Look(BoatSkins.Equipped)));
                 wornSkin = ((wornSkin + (kb.shiftKey.isPressed ? -1 : 1)) % n + n) % n;
-                BoatSkin skin = BoatSkins.All[wornSkin];
-                BoatSkins.Wear(skin);
-                Say((wornSkin + 1) + "/" + n + "  " + skin.name + "  (" + Rarities.Name(skin.rarity) + ")");
+                BoatSkin skin = looks[wornSkin].skin;
+                BoatSkins.Wear(skin, looks[wornSkin].form);
+                Say((wornSkin + 1) + "/" + n + "  " + skin.name + (looks[wornSkin].form > 1 ? ", form " + looks[wornSkin].form : "") + "  (" + Rarities.Name(skin.rarity) + ")");
             }
             else if (kb.f9Key.wasPressedThisFrame)
             {

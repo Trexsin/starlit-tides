@@ -276,7 +276,7 @@ namespace StarlitTides
             if (tab == 0) hint.text = Kb(tabs) + "  tabs" + sep + Kb("ENTER") + "  buy" + sep + Kb("R") + "  refund all" + sep + Kb("ESC") + "  leave";
             else if (tab == 1) hint.text = Kb(tabs) + "  tabs" + sep + Kb("ENTER") + "  claim" + sep + Kb(Gamepad.current != null ? "Y" : "C") + "  claim all" + sep + Kb("ESC") + "  leave";
             else if (tab == 2) hint.text = Kb(tabs) + "  tabs" + sep + Kb("1  2  3") + "  vows" + sep + Kb("D") + "  daily voyage" + sep + Kb("ESC") + "  leave";
-            else hint.text = Kb(tabs) + "  tabs" + sep + Kb("UP / DOWN") + "  choose a boat" + sep + Kb("ENTER") + "  buy / set sail" + sep + Kb("ESC") + "  leave";
+            else hint.text = Kb(tabs) + "  tabs" + sep + Kb("UP / DOWN") + "  choose a boat" + sep + Kb("LEFT / RIGHT") + "  its forms" + sep + Kb("ENTER") + "  buy / set sail" + sep + Kb("ESC") + "  leave";
         }
 
         static string Kb(string k) { return "<color=#FFD27A>" + k + "</color>"; }
@@ -395,6 +395,16 @@ namespace StarlitTides
                                                 : "Every tier is open   <color=#8FA3C7>·</color>   " + invested + " / " + all + " toward Harbour Master";
             }
 
+            // How far the boat can sail with this harbour: the reason to invest.
+            int sailsTo = Harbour.ReadyZone(invested);
+            if (VoyageDirector.Instance != null && sailsTo + 1 < Harbour.ZoneNeeds.Length)
+            {
+                VoyageDirector.Zone[] sea = VoyageDirector.Instance.zones;
+                int more = Harbour.ZoneNeeds[sailsTo + 1] - invested;
+                rankNote.text = "Ready for <color=#FFD27A>" + sea[sailsTo].name + "</color>   <color=#8FA3C7>·</color>   <color=#F2E6FF>"
+                              + more + (more == 1 ? " more pearl" : " more pearls") + "</color> for " + sea[sailsTo + 1].name + "   <color=#8FA3C7>·</color>   " + invested + " invested";
+            }
+
             // Spine: one gem per tier gate.
             for (int t = 0; t < 4; t++)
             {
@@ -477,7 +487,7 @@ namespace StarlitTides
                                          : "PACT " + pact + "   <color=#8FA3C7>·</color>   score ×" + (1f + TidePact.RewardPerVow * pact).ToString("0.##") + "   <color=#8FA3C7>·</color>   pearls ×" + (1f + TidePact.RewardPerVow * pact).ToString("0.##");
             bool d = DailyVoyage.Enabled;
             daily.title.text = "DAILY VOYAGE" + (d ? "   <size=70%><color=#8FA3C7>" + DailyVoyage.Label(DailyVoyage.TodaySeed) + "</color></size>" : "");
-            daily.line.text = "Today's sea, the same for everyone. Harbour upgrades rest; vows still count.";
+            daily.line.text = "Today's sea, the same for everyone. Harbour upgrades rest, so the deep pulls hard. Vows still count.";
             daily.state.text = d ? "ON" : "OFF";
             daily.state.color = d ? new Color(0.1f, 0.07f, 0.02f) : Muted;
             daily.pill.color = d ? Gold : ChipDark;

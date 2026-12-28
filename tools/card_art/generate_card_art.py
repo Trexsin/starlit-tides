@@ -1139,6 +1139,200 @@ def sky_whale(cv, c):
         cv.glow(x, y, 0.011, col(1, 1, 1), 1.0)
 
 
+def _mirror(cv, cx, cy, r, c, rim, face):
+    """A round mirror standing on its edge, a little narrower than it is tall."""
+    squash = 1.18
+    d = np.sqrt((cv.x - cx) ** 2 + ((cv.y - cy) / squash) ** 2)
+    inside = smooth(r, r - 0.01, d)
+    cv.add(inside * (0.3 + 0.7 * smooth(cy + r, cy - r, cv.y)), face, 0.5)
+    cv.add(inside * np.exp(-((cv.x - cx + (cv.y - cy) * 0.6 + r * 0.25) / (r * 0.14)) ** 2), col(1, 1, 1), 0.35)
+    cv.ring(cx, cy, r, 0.012, rim, 1.3, squash=squash)
+    cv.ring(cx, cy, r, 0.045, c, 0.4, squash=squash)
+
+
+def moon_mirror(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.4, c * 0.8))
+    mx, my = A * 0.45, 0.5
+    red = col(1.0, 0.42, 0.3)
+    cv.line(A * 0.97, 0.3, mx + 0.13, my, 0.016, red, 0.8, taper="in")          # the attack comes in
+    cv.line(mx + 0.13, my, A * 0.97, 0.66, 0.02, c + 0.25, 1.1, taper="out")   # and goes back as light
+    _mirror(cv, mx, my, 0.17, c, c * 0.8 + 0.3, c * 0.8)
+    cv.glow(mx + 0.13, my, 0.07, c, 1.0)
+    cv.glow(mx + 0.13, my, 0.02, col(1, 1, 1), 1.6)
+    cv.sparkle_field(mx + 0.18, my, 0.12, 26, c, 0.9)
+    cv.boat(A * 0.2, 0.75, 0.11, col(1.0, 0.85, 0.6))
+    cv.fin(A * 0.86, 0.75, 0.05, flip=True)
+
+
+def eclipse(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c))
+    cx, cy, r = A * 0.5, 0.36, 0.17
+    d = cv.dist(cx, cy)
+    ang = np.arctan2(cv.y - cy, cv.x - cx)
+    rays = 0.6 + 0.4 * np.sin(ang * 9 + 0.7) * np.sin(ang * 5 + 2.0)
+    cv.add(np.exp(-np.clip(d - r, 0, None) / 0.07) * (d > r * 0.98) * rays, c, 1.1)
+    cv.disc(cx, cy, r, col(0.02, 0.025, 0.06), mode="over")
+    cv.ring(cx, cy, r, 0.008, c * 0.6 + 0.5, 1.4)
+    cv.glow(cx + r * 0.72, cy - r * 0.7, 0.05, c, 1.1)
+    cv.glow(cx + r * 0.72, cy - r * 0.7, 0.018, col(1, 1, 1), 1.8)
+    for x0 in (0.04, 0.96):   # attacks turned away on both sides
+        cv.line(A * x0, 0.6, A * (0.5 + (x0 - 0.5) * 0.36), 0.68, 0.012, col(1.0, 0.42, 0.3), 0.7, taper="out")
+    cv.boat(cx, 0.76, 0.12, col(1.0, 0.85, 0.6))
+
+
+def _bottle(cv, cx, cy, s, c, fill, glass):
+    """An upright glass bottle, s tall, filled with light to 'fill'."""
+    y = (cv.y - cy) / s   # -0.5 (mouth) .. 0.5 (foot)
+    x = np.abs(cv.x - cx) / s
+    half = 0.075 + 0.15 * smooth(-0.24, -0.04, y)
+    body = smooth(0.01, -0.01, x - half) * (y > -0.46) * (y < 0.5 - 0.25 * np.clip(x - 0.15, 0, 1) ** 2 * 8)
+    edge = np.exp(-((x - half) / 0.018) ** 2) * (y > -0.46) * (y < 0.49)
+    foot = np.exp(-((y - 0.49) / 0.016) ** 2) * (x < 0.22)
+    top = 0.5 - fill * 0.62
+    wave = top + 0.012 * np.sin((cv.x - cx) / s * 26)
+    cv.add(body * smooth(wave - 0.01, wave + 0.02, y) * (0.55 + 0.45 * smooth(0.5, top, y)), c, 0.95)
+    cv.add(body, glass, 0.12)
+    cv.add(edge + foot, glass * 0.6 + 0.3, 0.75)
+    cv.over(((x < 0.06) & (y > -0.58) & (y < -0.42)).astype(np.float32), col(0.62, 0.42, 0.25))   # the cork
+    cv.add(np.exp(-((cv.x - cx + s * 0.13) / (s * 0.018)) ** 2) * (y > 0.02) * (y < 0.4), col(1, 1, 1), 0.5)
+    cv.glow(cx, cy + s * 0.2, s * 0.5, c, 0.4)
+
+
+def bottled_light(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.56, c * 0.9))
+    cx, cy = A * 0.58, 0.52
+    _bottle(cv, cx, cy, 0.46, c, 0.6, col(0.5, 0.85, 1.0))
+    for i in range(9):   # the light the lantern spills runs to the bottle
+        t = i / 8
+        x, y = A * 0.25 + (cx - A * 0.25) * t, 0.56 - 0.34 * math.sin(math.pi * (0.12 + 0.76 * t))
+        cv.glow(x, y, 0.02 + 0.01 * (i % 2), c, 0.7)
+        cv.glow(x, y, 0.007, col(1, 1, 1), 0.9)
+    cv.ring(cx, cy + 0.23, 0.17, 0.007, c, 0.7, squash=0.22)
+    cv.boat(A * 0.23, 0.74, 0.11, col(1.0, 0.85, 0.6))
+
+
+def bottled_dawn(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c * 1.2))
+    cx, cy = A * 0.5, 0.48
+    d = cv.dist(cx, cy + 0.1)
+    ang = np.arctan2(cv.y - cy - 0.1, cv.x - cx)
+    cv.add(np.exp(-(d / 0.42) ** 2) * (0.5 + 0.5 * np.sin(ang * 14)) ** 2, c, 0.55)
+    _bottle(cv, cx, cy, 0.58, c, 0.92, col(1.0, 0.8, 0.85))
+    cv.glow(cx, cy + 0.12, 0.07, col(1.0, 0.9, 0.7), 1.2)   # a small sun inside
+    cv.ring(cx, cy + 0.29, 0.21, 0.008, c, 0.8, squash=0.2)
+    cv.boat(A * 0.17, 0.78, 0.095, col(1.0, 0.85, 0.6))
+    cv.sparkle_field(cx, cy, 0.3, 30, c, 0.8)
+
+
+RED, WARM = col(1.0, 0.42, 0.3), col(1.0, 0.82, 0.5)
+
+
+def dark_lantern(cv, c):
+    A = cv.aspect; cv.scene(c, sea_glow=(A * 0.2, c * 0.5), clouds=0.2)
+    gx, gy = A * 0.7, 0.72                                    # where they last saw you: an empty glow
+    cv.ring(gx, gy + 0.03, 0.15, 0.007, RED, 1.0, squash=0.3); cv.ring(gx, gy + 0.03, 0.08, 0.005, RED, 0.7, squash=0.3)
+    cv.glow(gx, gy, 0.12, WARM, 0.35)
+    cv.fin(A * 0.9, 0.7, 0.085, flip=True); cv.fin(A * 0.53, 0.64, 0.055)
+    x, y = A * 0.25, 0.74                                     # the boat, dark, only its rim lit by the moon
+    cv.glow(x, y - 0.06, 0.26, c, 0.55)
+    cv.boat(x, y, 0.13, c * 0.4, paper=col(0.05, 0.06, 0.13), lantern=False)
+    cv.ring(x, y - 0.06, 0.19, 0.006, c, 0.8, arc=None)
+
+
+def _mimic(cv, ox, oy, s, c):
+    """A small round octopus, about 0.4 * s across its arms."""
+    d = np.sqrt((cv.x - ox) ** 2 + ((cv.y - oy + 0.05 * s) / 1.15) ** 2)
+    cv.over(smooth(0.125 * s, 0.12 * s, d), c * 0.35)
+    cv.add(smooth(0.125 * s, 0.02 * s, d), c, 0.75)
+    cv.ring(ox, oy - 0.05 * s, 0.12 * s, 0.007, c * 0.4 + 0.6, 0.9, squash=1.15)
+    for i in range(6):
+        side, j = (-1 if i < 3 else 1), i % 3
+        reach = (0.1 + 0.06 * j) * s
+        pts = [(ox + side * (0.03 * s + reach * t), oy + s * (0.07 + 0.11 * math.sin(t * 2.2) * (1.15 - 0.3 * j) - 0.05 * t * t * j)) for t in np.linspace(0, 1, 9)]
+        for n, ((ax, ay), (qx, qy)) in enumerate(zip(pts, pts[1:])):
+            cv.line(ax, ay, qx, qy, 0.026 * s * (1.1 - n * 0.09), c, 0.3)
+    for side in (-1, 1):
+        cv.disc(ox + side * 0.045 * s, oy - 0.03 * s, 0.026 * s, col(1, 1, 1), mode="over")
+        cv.disc(ox + side * 0.04 * s, oy - 0.027 * s, 0.014 * s, col(0.03, 0.03, 0.08), mode="over")
+
+
+def little_mimic(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.45, c * 0.9))
+    ox, bx = A * 0.64, A * 0.22
+    _mimic(cv, ox, 0.56, 1.0, c)
+    for r, k in ((0.2, 1.0), (0.27, 0.6)):   # your ability...
+        cv.ring(bx, 0.68, r, 0.009, WARM, k, squash=0.6)
+    for r, k in ((0.2, 0.8), (0.25, 0.4)):   # ...and its small copy
+        cv.ring(ox, 0.56, r, 0.006, WARM, k, squash=0.75)
+    cv.boat(bx, 0.77, 0.11, WARM)
+
+
+def tide_memory(cv, c):
+    A = cv.aspect; cv.scene(c, sea_glow=(A * 0.3, c * 0.9))
+    bx, gx = A * 0.74, A * 0.27
+    cv.ring(A * 0.5, 0.4, 0.26, 0.007, c, 0.9)                # a clock of light running backwards
+    for i in range(12):
+        a = i * math.pi / 6; r = 0.22 if i % 3 else 0.2
+        cv.line(A * 0.5 + r * math.cos(a), 0.4 + r * math.sin(a), A * 0.5 + 0.245 * math.cos(a), 0.4 + 0.245 * math.sin(a), 0.006, c, 0.8)
+    cv.line(A * 0.5, 0.4, A * 0.5, 0.22, 0.01, c + 0.3, 1.0); cv.line(A * 0.5, 0.4, A * 0.5 - 0.11, 0.33, 0.01, c + 0.3, 1.0)
+    for i in range(4): cv.glow(bx + (gx - bx) * (i + 1) / 5, 0.72, 0.035, c, 0.5)
+    _double(cv, gx, 0.72, 0.11, c, 1.0); cv.ring(gx, 0.76, 0.17, 0.006, c, 0.9, squash=0.28); cv.glow(gx, 0.68, 0.06, WARM, 1.3)
+    cv.boat(bx, 0.76, 0.11, col(0.5, 0.35, 0.25), k_lantern=0.25)
+    cv.sparkle_field(bx, 0.68, 0.13, 22, RED, 0.8)
+
+
+def midnight_sail(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c * 0.4), clouds=0.15, specks=1.6)
+    x, y = A * 0.5, 0.72
+    cv.glow(x, y - 0.1, 0.42, c, 0.5)
+    cv.boat(x, y, 0.17, c * 0.4, paper=col(0.04, 0.05, 0.12), lantern=False)
+    cv.ring(x, y - 0.32, 0.13, 0.008, c * 0.5 + 0.4, 1.0, arc=None)            # a new moon over it
+    cv.disc(x, y - 0.32, 0.125, col(0.02, 0.02, 0.06), mode="over")
+    for i in range(7):                                                          # orbs still come to it
+        a = math.pi * (0.95 + 1.1 * i / 6)
+        ox, oy = x + 0.36 * math.cos(a), y + 0.02 + 0.2 * math.sin(a)
+        cv.glow(ox, oy, 0.035, WARM, 0.8)
+        cv.glow(ox, oy, 0.01, col(1, 1, 1), 1.2)
+    for gx in (0.1, 0.9):                                                       # and the strikes fall wide
+        cv.ring(A * gx, 0.78, 0.12, 0.007, RED, 0.9, squash=0.3)
+        cv.fin(A * gx, 0.72, 0.07, flip=gx > 0.5)
+
+
+def perfect_mimic(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c * 1.2))
+    cv.glow(A * 0.5, 0.5, 0.45, c, 0.4)
+    _mimic(cv, A * 0.5, 0.5, 1.45, c)
+    for r, k in ((0.3, 1.0), (0.38, 0.6), (0.46, 0.3)):
+        cv.ring(A * 0.5, 0.5, r, 0.009, WARM, k, squash=0.7)
+    for i, tint in enumerate((col(1.0, 0.75, 0.35), col(0.55, 0.9, 0.95), col(0.72, 0.85, 1.0), col(0.72, 0.6, 1.0))):   # the abilities it knows
+        a = math.pi * (1.14 + 0.24 * i)
+        ox, oy = A * 0.5 + 0.44 * math.cos(a), 0.5 + 0.32 * math.sin(a)
+        cv.glow(ox, oy, 0.06, tint, 1.0)
+        cv.star_shape(ox, oy, 0.035, tint * 0.5 + 0.5, k=1.0)
+    cv.boat(A * 0.14, 0.8, 0.09, WARM)
+
+
+def turning_tide(cv, c):
+    A = cv.aspect
+    cv.scene(c, sea_glow=(A * 0.5, c * 1.1))
+    cx, cy = A * 0.5, 0.42
+    pts = [(cx + (0.07 + 0.26 * t) * math.cos(-t * 5.2 * math.pi), cy + (0.07 + 0.26 * t) * math.sin(-t * 5.2 * math.pi) * 0.92) for t in np.linspace(0, 1, 90)]
+    for n, ((ax, ay), (qx, qy)) in enumerate(zip(pts, pts[1:])):   # the tide winds back on itself
+        cv.line(ax, ay, qx, qy, 0.012 + 0.012 * n / 90, c, 0.35)
+    cv.glow(cx, cy, 0.09, c, 1.1)
+    cv.glow(cx, cy, 0.025, col(1, 1, 1), 1.5)
+    for i in range(5):   # where it has been
+        _double(cv, A * (0.14 + 0.13 * i), 0.8 - 0.012 * i, 0.05 + 0.007 * i, c, 0.25 + 0.13 * i)
+    cv.boat(A * 0.85, 0.77, 0.1, WARM)
+
+
 MOTIFS = {
     "lantern_flare": (lantern_flare, (1.0, 0.75, 0.35)),
     "wisp_orbit": (wisp_orbit, (0.5, 0.95, 1.0)),
@@ -1189,6 +1383,16 @@ MOTIFS = {
     "sky_whale": (sky_whale, (0.65, 0.85, 1.0)),
     "breakwater": (breakwater, (0.55, 0.9, 0.95)),
     "icebreaker": (icebreaker, (0.75, 0.95, 1.0)),
+    "moon_mirror": (moon_mirror, (0.72, 0.85, 1.0)),
+    "eclipse": (eclipse, (1.0, 0.85, 0.65)),
+    "bottled_light": (bottled_light, (1.0, 0.8, 0.4)),
+    "bottled_dawn": (bottled_dawn, (1.0, 0.72, 0.5)),
+    "dark_lantern": (dark_lantern, (0.5, 0.58, 1.0)),
+    "little_mimic": (little_mimic, (0.95, 0.5, 0.8)),
+    "tide_memory": (tide_memory, (0.72, 0.6, 1.0)),
+    "midnight_sail": (midnight_sail, (0.55, 0.5, 1.0)),
+    "perfect_mimic": (perfect_mimic, (1.0, 0.6, 0.9)),
+    "turning_tide": (turning_tide, (0.8, 0.65, 1.0)),
 }
 
 

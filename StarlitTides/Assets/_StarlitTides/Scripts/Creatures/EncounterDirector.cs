@@ -35,10 +35,14 @@
 //   Mimics          "orbs" beside the chains that unfurl and leap on you
 //   Dumbos          a friendly flock flapping ahead, leaving a trail of orbs
 //
+// The newcomers, one per zone (WildLife.cs; laid out in EncounterDirector.Wild.cs): moon terns, moon wells, flying
+// fish, the frozen ship, storm oarfish, glass squid and black smokers.
+//
 // The PacingDirector decides when encounters may start: none in the arrival
 // and approach beats or a breather, only the zone's signature creature (the
 // first in its list) in the teach beat, and shorter gaps in the hunt and swarm
-// beats. Otherwise they are picked by weight. An encounter lasts until
+// beats. After that beat the zone's newcomer (the second in its list) comes
+// first, so every run meets it; otherwise they are picked by weight. An encounter lasts until
 // its hunters have used their strikes and left. Big encounters thin out the
 // filler rocks and logs (DifficultyManager.FillerScale).
 
@@ -48,7 +52,7 @@ using UnityEngine;
 
 namespace StarlitTides
 {
-    public class EncounterDirector : MonoBehaviour
+    public partial class EncounterDirector : MonoBehaviour
     {
         public static EncounterDirector Instance { get; private set; }
         /// <summary>Raised when an encounter's creatures have all gone (the orb spawner answers with a reward chain).</summary>
@@ -91,6 +95,8 @@ namespace StarlitTides
         float timer;
         int lastStage = -1;
         int encountersThisZone;
+        bool newcomerShown;
+        EncounterKind? lastPicked;   // never the same encounter twice running
         bool giantWhaleUsed;
         readonly HashSet<string> tipsShown = new HashSet<string>();
 
@@ -134,6 +140,7 @@ namespace StarlitTides
             lastStage = -1;
             giantWhaleUsed = false;
             tipsShown.Clear();
+            lastPicked = null;
         }
 
         void HandleRevived() { StopEncounter(); lastStage = -1; }
@@ -170,7 +177,9 @@ namespace StarlitTides
                 lastStage = voyage.Stage;
                 // Built once, a little at a time, while the zone before is still on.
                 if (HasOctopuses(voyage.Upcoming) || HasOctopuses(voyage.Current)) OctopusCreatures.Prewarm();
+                PrewarmWild(voyage.Upcoming); PrewarmWild(voyage.Current);
                 encountersThisZone = 0;
+                newcomerShown = false;
                 giantWhaleUsed = false;
                 PacingDirector beats = PacingDirector.Instance;
                 timer = (voyage.Stage == 0 ? game.gracePeriod + 6f : beats != null ? 0f : voyage.restDuration) + firstEncounterDelay;
@@ -186,7 +195,9 @@ namespace StarlitTides
             VoyageDirector.EncounterWeight[] list = voyage.Current.encounters;
             if (list == null || list.Length == 0) { timer = 5f; return; }
             bool teach = pacing != null ? pacing.TeachOnly : encountersThisZone == 0;
-            EncounterKind kind = teach ? list[0].kind : Pick(list);
+            EncounterKind kind = teach ? list[0].kind : !newcomerShown && list.Length > 1 ? list[1].kind : Pick(list);
+            if (!teach) newcomerShown = true;
+            lastPicked = kind;
             encountersThisZone++;
             running = StartCoroutine(Run(kind, voyage));
         }
@@ -194,16 +205,18 @@ namespace StarlitTides
         EncounterKind Pick(VoyageDirector.EncounterWeight[] list)
         {
             float total = 0f;
-            foreach (var e in list) if (Allowed(e.kind)) total += e.weight;
+            foreach (var e in list) if (Fits(e.kind, list)) total += e.weight;
             float roll = GameRandom.Encounter.Value * total;
             foreach (var e in list)
             {
-                if (!Allowed(e.kind)) continue;
+                if (!Fits(e.kind, list)) continue;
                 roll -= e.weight;
                 if (roll <= 0f) return e.kind;
             }
             return list[0].kind;
         }
+
+        bool Fits(EncounterKind kind, VoyageDirector.EncounterWeight[] list) { return Allowed(kind) && (list.Length < 3 || kind != lastPicked); }
 
         bool Allowed(EncounterKind kind)
         {
@@ -234,6 +247,7 @@ namespace StarlitTides
                 case EncounterKind.Inkjets: routine = Inkjets(voyage); filler = 0.6f; break;
                 case EncounterKind.Mimics: routine = Mimics(voyage); filler = 0.8f; break;
                 case EncounterKind.Dumbos: routine = Dumbos(); filler = 0.7f; break;
+                default: routine = RunWild(kind, voyage); filler = WildFiller(kind); break;
             }
             if (difficulty != null) difficulty.FillerScale = filler;
             if (routine != null) yield return routine;
@@ -564,7 +578,7 @@ namespace StarlitTides
         static bool HasOctopuses(VoyageDirector.Zone zone)
         {
             if (zone == null || zone.encounters == null) return false;
-            foreach (var e in zone.encounters) if (e.kind >= EncounterKind.Ringlets) return true;
+            foreach (var e in zone.encounters) if (IsOctopus(e.kind)) return true;
             return false;
         }
 

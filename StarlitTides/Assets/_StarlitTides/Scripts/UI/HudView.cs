@@ -63,7 +63,7 @@ namespace StarlitTides
         float shownScore;
         // Last values written to the texts, so a string is only built when the number changes.
         int meterPercent = -1, scoreShown = -1, bestShown = -1;
-        float popupTime = -10f;
+        float popupTime = -10f, popupHeld;
         float fps, fpsTime, fpsSlowest;
         int fpsFrames;
         bool fpsStyled;
@@ -116,10 +116,10 @@ namespace StarlitTides
             if (damageText != null) damageText.text = "-" + Mathf.RoundToInt(amount * 100f) + "% LIGHT";
         }
 
-        void HandleNearMiss(int points) { Popup("NEAR MISS  +" + points); }
+        void HandleNearMiss(int points) { if (Time.unscaledTime >= popupHeld) Popup("NEAR MISS  +" + points); }
         void HandleStarburst() { Popup("<color=#FFD27A>STARBURST</color>  x2"); }
         void HandleWhale() { Popup("Something stirs beneath the tide..."); }
-        void HandleComboLost(int combo) { if (combo >= 5) Popup("Combo lost"); }
+        void HandleComboLost(int combo) { if (combo >= 5 && Time.unscaledTime >= popupHeld) Popup("Combo lost"); }
         void HandleWeather(Weather weather)
         {
             // With the voyage, the zone banner already says what's coming.
@@ -142,7 +142,18 @@ namespace StarlitTides
             if (popupText == null) return;
             popupText.text = message;
             popupTime = Time.unscaledTime;
+            popupHeld = 0f;
         }
+
+        /// <summary>A popup that stays up this many seconds, and that near misses and lost combos don't replace.</summary>
+        public void PopupHeld(string message, float seconds)
+        {
+            Popup(message);
+            popupHeld = Time.unscaledTime + seconds;
+        }
+
+        /// <summary>Has nothing been said for this many seconds?</summary>
+        public bool IsQuiet(float seconds) { return Time.unscaledTime >= popupHeld && Time.unscaledTime - popupTime >= 1.9f + seconds; }
 
         /// <summary>Adds to the popup on screen if it went up a moment ago, otherwise shows a new one.</summary>
         public void PopupAppend(string message, float within = 1f)
@@ -272,7 +283,7 @@ namespace StarlitTides
 
             // Pop-ups: fade in fast, hold, fade out.
             float age = Time.unscaledTime - popupTime;
-            float alpha = age < 0.15f ? age / 0.15f : 1f - Mathf.Clamp01((age - 1.4f) / 0.5f);
+            float alpha = age < 0.15f ? age / 0.15f : 1f - Mathf.Clamp01((age - Mathf.Max(1.4f, popupHeld - popupTime - 0.5f)) / 0.5f);
             popupText.alpha = Mathf.Clamp01(alpha) * centre;
             popupText.transform.localScale = Vector3.one * (1f + Mathf.Max(0f, 0.15f - age) * 2f);
             // (The zone title stands right where the pop-ups do: they move below it meanwhile.)

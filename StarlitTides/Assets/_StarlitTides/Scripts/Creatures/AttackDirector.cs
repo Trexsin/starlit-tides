@@ -121,6 +121,8 @@ namespace StarlitTides
             attackStartX.Clear();
             holders.Clear();
             decoys.Clear();
+            unseen = false;
+            strikeSeen = -1f;
             warnings.Clear();
             lastGrant = -10f;
         }
@@ -300,6 +302,18 @@ namespace StarlitTides
             return null;
         }
 
+        // ---- Dark Lantern: nothing sees the boat, so everything aims at where it last was ----
+
+        static bool unseen;
+        static Vector3 lastSeen;
+        /// <summary>From now on every attack goes for 'at', until Sight().</summary>
+        public static void LoseSight(Vector3 at) { unseen = true; lastSeen = at; }
+        public static void Sight() { unseen = false; }
+
+        float strikeAt = -1f, strikeSeen = -1f;
+        /// <summary>Seconds until the next attack that will land where the boat is now (99: none on its way).</summary>
+        public float SecondsToStrike { get { return Time.time - strikeSeen < 0.1f ? Mathf.Max(0f, strikeAt - Time.time) : 99f; } }
+
         /// <summary>Where to aim an attack that arrives in 'seconds'. A hunter passes itself as 'who' while it
         /// aims at the boat: a decoy can draw it off.</summary>
         public Vector3 Aim(float seconds, AimMode mode, MonoBehaviour who = null)
@@ -308,6 +322,7 @@ namespace StarlitTides
             if (boat == null) return Vector3.zero;
             Decoy decoy = DecoyFor(who);
             if (decoy != null) return new Vector3(decoy.position.x, 0f, decoy.position.z);
+            if (unseen) return new Vector3(lastSeen.x, 0f, lastSeen.z);
             Vector3 p = boat.transform.position; p.y = 0f;
             float t = Mathf.Min(seconds, 2.5f);
             // Wind and waves carry the boat even with hands off the helm: that drift is the sea's, not
@@ -372,7 +387,7 @@ namespace StarlitTides
             BoatController boat = BoatController.Instance;
             if (boat == null || !attackStartX.TryGetValue(who, out startX)) return;
             attackStartX.Remove(who);
-            if (hit) return;
+            if (hit || unseen) return;   // (in the dark it learned nothing either)
             float moved = boat.transform.position.x - startX;
             if (Mathf.Abs(moved) < 1f) return;   // didn't really dodge sideways
             dodgeCount++;
@@ -413,6 +428,13 @@ namespace StarlitTides
             float w = CautionWindow(escape);
             if (secondsLeft > w) return;
             if (OnCaution != null) OnCaution(position, secondsLeft, w, escape);
+            BoatController boat = BoatController.Instance;
+            if (boat != null)
+            {
+                Vector3 off = position - boat.transform.position; off.y = 0f;
+                float at = Time.time + secondsLeft;
+                if (off.magnitude < escape + 0.5f && (Time.time > strikeSeen || at < strikeAt)) { strikeAt = at; strikeSeen = Time.time; }
+            }
             Warn(position, Mathf.Max(urgency, 1f - Mathf.Max(0f, secondsLeft) / w));
         }
 

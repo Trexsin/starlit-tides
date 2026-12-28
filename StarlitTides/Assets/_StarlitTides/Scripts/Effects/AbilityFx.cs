@@ -49,7 +49,7 @@ namespace StarlitTides
         }
 
         static readonly int ColorId = Shader.PropertyToID("_Color");
-        static readonly int FadeId = Shader.PropertyToID("_Fade");
+        static readonly int FadeId = Shader.PropertyToID("_Fade"), PullId = Shader.PropertyToID("_Pull");
 
         Shader shader;
         Mesh quad;
@@ -168,13 +168,15 @@ namespace StarlitTides
             return r;
         }
 
-        public static void SetHalo(MeshRenderer halo, Color color)
+        /// <summary>'pull': metres nearer to the camera it is depth-tested, so the sea doesn't cut a halo at the waterline in half.</summary>
+        public static void SetHalo(MeshRenderer halo, Color color, float pull = 0f)
         {
             if (halo == null) return;
             AbilityFx fx = Get();
             fx.block.Clear();
             fx.block.SetColor(ColorId, color * Intensity);
             fx.block.SetFloat(FadeId, 1f);
+            if (pull > 0f) fx.block.SetFloat(PullId, pull);
             halo.SetPropertyBlock(fx.block);
         }
 

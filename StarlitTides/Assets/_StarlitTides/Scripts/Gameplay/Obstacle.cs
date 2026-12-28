@@ -120,6 +120,9 @@ namespace StarlitTides
         /// <summary>Scripted calm (a boss ending): stun it and make sure it leaves afterwards.</summary>
         public virtual void SendAway(Vector3 from) { Stun(1.5f, from); }
 
+        /// <summary>Frightened off (The Dragon Wakes): it breaks off its attack and leaves for good, unhurt, dropping nothing.</summary>
+        public virtual void Scare(Vector3 from) { SendAway(from); }
+
         Vector3 shove;
 
         /// <summary>A blast of light pushes it about 'metres' away from 'from' (Lantern Flare). A creature loses

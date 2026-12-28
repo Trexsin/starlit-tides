@@ -46,6 +46,7 @@ namespace StarlitTides
         public Screen Current { get; private set; }
         Screen settingsReturnTo = Screen.Menu;
         bool busy;
+        QuestStrip quests;         // the pause screen shows what the boat is working toward
         CanvasGroup hudGroup;
         float hudShown = 1f;       // 0 while the intro plays, then the HUD fades in
 
@@ -140,6 +141,11 @@ namespace StarlitTides
             SetVisible(gameOverScreen, screen == Screen.GameOver);
 
             if (screen == Screen.Settings && settingsView != null) settingsView.Open();   // (unapplied changes from last time are dropped)
+            if (screen == Screen.Pause && pauseScreen != null)
+            {
+                if (quests == null) quests = new QuestStrip(pauseScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -350f), 1300f);
+                quests.Show(SkinForms.Sailing, SkinForms.Sailing != null ? SkinForms.Earned(SkinForms.Sailing) + 1 : 0, true);
+            }
             if (screen == Screen.GameOver && gameOverView != null) gameOverView.Show();
 
             // Give keyboard / gamepad navigation a starting point.

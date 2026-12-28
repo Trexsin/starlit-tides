@@ -30,7 +30,7 @@ Every card has a rarity, and each rarity opens at a level:
 | Legendary | 6 | - | 10% | 16% |
 | Mythic | 10 | - | 3% | 6% |
 
-Every offer in a row without a Rare or better adds 6 to the Rare weight, and luck (Lucky Current, Lucky Star) multiplies Rare and above. Cards you hold weigh twice as much as new ones, and abilities x1.15, so builds form. An offer never repeats a card, never holds a bargain, and always includes an evolution that is ready.
+Every offer in a row without a Rare or better adds 6 to the Rare weight, and luck (Lucky Current, Lucky Star) multiplies Rare and above. Cards you hold weigh 3 times as much as new ones, and abilities x1.15, so builds form. An offer never repeats a card, never holds a bargain, and always includes an evolution that is ready.
 
 ### Abilities
 
@@ -39,13 +39,14 @@ Abilities come in two kinds, and every ability card says which it is.
 - **Active** abilities wait for their key: Q, E, F, C, V (or 1-5), the gamepad's X, B, RB, LB, RT, or on a phone a button with the card's picture. Each held one keeps its key; a new one takes the first free key, or the key of the active ability it replaces. The key cap on the ability bar turns gold when this is a good moment to cast. A press up to 0.35 s before it has recharged still counts; an earlier one, or one with nothing to use it on (Siren Song with no hunter in earshot), only shakes the slot.
 - **Passive** abilities work by themselves: they are always on, or act when there is something to do. On the bar they sit after the active ones, smaller and without a key.
 
-There are 12 abilities, each with 5 ranks, and **each has a job no other one has**. Recharges are long on purpose: they are a safety net, and steering stays the main defence. Rarity goes by how much further an ability takes you. No ability is about score: score comes from sailing well.
+There are 17 abilities, each with 5 ranks, and **each has a job no other one has**. Recharges are long on purpose: they are a safety net, and steering stays the main defence. Rarity goes by how much further an ability takes you. No ability is about score: score comes from sailing well.
 
 | Ability | Job | Kind | Rarity | What it does | Rank 1 → rank 5 |
 |---|---|---|---|---|---|
 | Firefly Lure | collect | passive | Common | a firefly fetches an orb you would have missed, for part of its light | 40 → 80% of the orb's light, every 22 s |
 | Moonbeam | recover | passive | Common | after a hit, moonlight falls on the sea ahead; reach it to win back part of the light you lost | 20 → 30% of the hit, every 40 → 28 s |
 | Starcall | recharge | passive | Common | a blue star falls ahead; catch it and your other abilities get part of their recharge back. Only offered once you hold another ability | 20 → 30%, every 50 → 40 s |
+| Bottled Light | save | active | Common | an orb caught with a full lantern spills what doesn't fit; a bottle towed behind the boat keeps half of that until you pour it back. Only orbs fill it, it starts half full, and pouring takes only what fits | holds 10 → 20% light, no recharge |
 | Lantern Flare | push | active | Uncommon | a burst of light throws creatures and loose rocks back. A hunter loses the attack it was making but not the attempt, so it comes again | 8 → 10 m, every 28 → 22 s |
 | Lotus Bloom | heal | passive | Uncommon | a lotus opens on the far side of the lane; reach it for light | 6 → 8% light, every 60 → 48 s |
 | Wisp Orbit | stun | passive | Rare | wisps circle the boat; one that touches a creature stuns it, dims and recharges | 2 → 3 wisps, faster, recharge 24 → 16 s |
@@ -53,10 +54,18 @@ There are 12 abilities, each with 5 ranks, and **each has a job no other one has
 | Breakwater | smash | active | Rare | the boat smashes through loose rocks, logs and wrecks; creatures still hurt, and islands, gates, arches, moving traps and Kraken arms stand | 2 → 3 s, every 44 → 34 s |
 | Paper Double | decoy | passive | Rare | a dash with a hunter within 26 m leaves a paper boat; the next hunter to attack goes for that instead | every 18 → 12 s |
 | Siren Song | ally | active | Rare | charms a hunter within 18 m: it swims at your side and takes the next creature's attack, then leaves for good | 8 → 12 s, every 38 → 28 s |
+| Moon Mirror | parry | active | Rare | a mirror stands at the bow for a moment; an attack that lands on it (creature, boss or sea event) is turned back. A parry gives back half the recharge, a miss costs all of it. Rocks and islands are not attacks | window 0.3 → 0.4 s, every 36 → 28 s |
+| Dark Lantern | hide | active | Rare | the lantern shuts, and attacks aimed in that time (creatures that hunt, bosses, sea events) go for where the boat was last seen. It is no shield: stay there, or sail back, and the strike lands. Orbs give no light while it is shut. Flying fish, storm oarfish, glass squid, moon terns and lightning are not fooled | 2.5 → 3.5 s, every 38 → 30 s |
+| Little Mimic | copy | passive | Rare | a tame mimic swims behind the boat and learns the active ability you used last. At the next trouble that ability is for, it does it again, weaker, then rests until it has seen another. Only offered once you hold an active ability | 50 → 70% strength, every 40 → 30 s |
 | Bubble Shield | block | passive | Legendary | a bubble takes one hit of any kind, then grows back | every 110 → 75 s |
 | Whale Leap | escape | active | Legendary | a whale of starlight carries the boat over everything, orbs included | 3 → 3.6 s, every 45 → 36 s |
+| Tide Memory | undo | active | Legendary | the tide carries the boat back along its own wake to where it was 3 s ago and returns the light that hits cost since. Light that faded stays lost, and it can't help once the light is out. A folded boat of light shows where you would land while there is a hit to undo | every 90 → 65 s |
 
 A **stunned** creature (Wisp Orbit, Glow Trail and Second Wind) stops its attack (even mid-strike), dims and drifts, and the first time drops 1-4 orbs worth half an orb each. A stun costs it one attempt. If it has any left it regroups and hunts again, and for 4 s it can't be stunned a second time. Bosses can't be stunned, pushed or charmed. The one exception is the Kraken's open eye, which a Lantern Flare blinds from 32 m.
+
+**Timing Moon Mirror.** The caution sign shows 0.6-1 s before most hits (measured), so pressing the moment it appears is too early nearly every time at rank 1 and about two times in three at rank 5. A player who waits for the hit and is off by about 0.15 s turns back two in three at rank 1. A boss strike turned back also adds 4% calm, at most 12% in one fight.
+
+**Using Dark Lantern.** Shut it and sail one way. In a test with six kinds of hunter, a simple bot that did this was hit in about 1 warned attack in 8, against 1 in 2 without it. A boat that weaves over the same water gains nothing.
 
 ### Evolutions
 
@@ -67,6 +76,7 @@ An ability at rank 5, while you hold its partner blessing, can evolve. The evolu
 | Firefly Crown | Firefly Lure + Moon Magnet | fetches two orbs at a time from up to 16 m, for all their light, every 16 s |
 | Full Moon | Moonbeam + Last Ember | wins back half the light lost, every 18 s |
 | Meteor Shower | Starcall + Starfall | two blue stars, one on each side; each gives back 40% of every recharge, every 28 s |
+| Bottled Dawn | Bottled Light + Steady Hands | holds 30% and keeps all the light that orbs spill |
 | Supernova | Lantern Flare + Deep Lantern | reaches 18 m, throws harder, and a second wave follows 1.2 s later |
 | Maelstrom | Lotus Bloom + Close Call | a whirl of petals reaches 6.5 m round the lotus; 15% light, every 36 s |
 | Constellation | Wisp Orbit + Moon Magnet | six wisps joined by threads of light that stun what crosses them; wisps recharge in 12 s |
@@ -74,8 +84,12 @@ An ability at rank 5, while you hold its partner blessing, can evolve. The evolu
 | Icebreaker | Breakwater + Thick Paper | lasts 5 s, every 28 s, and every dash smashes rocks too |
 | Paper Fleet | Paper Double + Swift Sail | a dash leaves three paper boats, each fooling its own hunter, every 11 s |
 | Leviathan Lullaby | Siren Song + Night Eyes | charms three hunters within 24 m for 14 s, and each takes an attack, every 26 s |
+| Eclipse | Moon Mirror + Night Eyes | a 0.5 s window, and the mirror stands one more second after a parry; every 22 s |
+| Midnight Sail | Dark Lantern + Swift Sail | dark for 4.5 s, and orbs still give their light; every 20 s |
+| Perfect Mimic | Little Mimic + Lucky Current | copies at full strength, every 24 s |
 | Nautilus Shell | Bubble Shield + Thick Paper | blocks two hits; each grows back in 55 s |
 | Sky Whale | Whale Leap + Echo Lantern | flies for 5 s and gathers the orbs it passes over, every 32 s |
+| Turning Tide | Tide Memory + Plankton Sense | goes back 5 s, every 50 s |
 
 The cards you hold also tint the boat's lantern (its light and the glow through the paper) toward their colours, weighted by rank, so a build shows on the boat.
 
@@ -120,13 +134,13 @@ A run is split into seven zones by `VoyageDirector`. Zones are measured in **dis
 
 | # | Zone | Length | Normal speed | Par | Tide | Drain/s | Wind | Waves | Encounters |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | Lantern Bay | 1.8 km | 3:45 | 3:56 | 8 m/s | 0.0155 | none | calm | rocks and logs; bow-riding dolphins; a lone sea turtle; hidden orbs in the lighthouse beam |
-| 2 | Glow Reef | 2.7 km | 4:30 | 4:44 | 10 | 0.0160 | 0.1 | calm | moon-jelly blooms, sea turtles surfacing |
-| 3 | Sunset Channel | 3.9 km | 5:25 | 5:41 | 12 | 0.0165 | 0.3 | x1.15 | dolphin pods, manta rays, now and then bow riders and jellies |
-| 4 | Orca Strait | 4.5 km | 5:21 | 5:38 | 14 | 0.0175 | 0.45 | x1.3 | orca hunts, orca wave-wash, dolphin pods |
-| 5 | Storm Reach | 5.1 km | 5:19 | 5:35 | 16 | 0.0182 | 0.8 + storm | x1.7 (storm) | humpback bubble-net lunges, lion's mane jellies, the giant whale, orcas |
-| 6 | Aurora Deep | 5.7 km | 5:17 | 5:33 | 18 | 0.0187 | 0.55 | x1.35 | everything, mixed |
-| 7 | Kraken Hollow | 6.3 km | 5:32 | 5:48 | 19 | 0.0192 | 0.3 | x1.45 (slow, oily swell) | blue-ringed Ringlets, Deep Reachers, Inkjets, Mimics, Dumbos; tentacle course pieces and the Forest of Arms |
+| 1 | Lantern Bay | 1.8 km | 3:45 | 3:56 | 8 m/s | 0.0155 | none | calm | rocks and logs; bow-riding dolphins; **moon terns**; a lone sea turtle; hidden orbs in the lighthouse beam |
+| 2 | Glow Reef | 2.7 km | 4:30 | 4:44 | 10 | 0.0160 | 0.1 | calm | moon-jelly blooms, **moon wells**, sea turtles surfacing |
+| 3 | Sunset Channel | 3.9 km | 5:25 | 5:41 | 12 | 0.0165 | 0.3 | x1.15 | dolphin pods, **flying fish**, manta rays, now and then bow riders and jellies |
+| 4 | Orca Strait | 4.5 km | 5:21 | 5:38 | 14 | 0.0175 | 0.45 | x1.3 | orca hunts, the **frozen ship**, orca wave-wash, dolphin pods |
+| 5 | Storm Reach | 5.1 km | 5:19 | 5:35 | 16 | 0.0182 | 0.8 + storm | x1.7 (storm) | humpback bubble-net lunges, **storm oarfish**, lion's mane jellies, the giant whale, orcas |
+| 6 | Aurora Deep | 5.7 km | 5:17 | 5:33 | 18 | 0.0187 | 0.55 | x1.35 | **glass squid**, and everything, mixed |
+| 7 | Kraken Hollow | 6.3 km | 5:32 | 5:48 | 19 | 0.0192 | 0.3 | x1.45 (slow, oily swell) | blue-ringed Ringlets, Deep Reachers, Inkjets, Mimics, Dumbos; **black smokers**; tentacle course pieces and the Forest of Arms |
 
 An orb gives 1/30 of a full lantern (3.3%) in every zone. The full voyage takes about 26 minutes at full throttle (x1.35) and 35 at normal speed, plus the boss fights. The brake is x0.8, and the boat can't stop.
 
@@ -333,7 +347,7 @@ When a zone is cleared the run freezes (after any level-up picks) and the card s
 
 The **Harbour** button at the top right of the main menu (or H / gamepad X) opens the harbour. A badge on the button counts upgrades you can afford plus log goals ready to claim. Four tabs (Q / E, LB / RB): **Upgrades**, **Captain's Log**, **Tide Pact**, **Shipyard**.
 
-Design goals: later tiers are goals to work toward, capstones change how a run plays rather than adding numbers, and the bonuses stay small (a maxed harbour helps about as much as one vow hurts) so skill still decides runs. Refund All gives every pearl back, so trying another build is free. The whole harbour costs 493 pearls, well over a hundred runs, faster under vows.
+Design goals: the harbour as a whole opens the voyage (see "The pull of the deep"), later tiers are goals to work toward, capstones change how a run plays rather than adding numbers, and each bonus stays small. Refund All gives every pearl back, so trying another build is free. The whole harbour costs 493 pearls, well over a hundred runs, faster under vows.
 
 The tree reads top to bottom: tier I at the top of each wing, the capstone at the bottom. Tiers open by pearls invested in the harbour as a whole: I at 0, II at 15, III at 60, IV (capstones) at 160. The harbour's rank name follows: Driftwood Dock, Lantern Pier, Moonlit Quay, Starlit Harbour.
 
@@ -357,6 +371,22 @@ The tree reads top to bottom: tier I at the top of each wing, the capstone at th
 | Fortune | Lucky Star | III | Rare+ cards 5% more likely | 6 / 10 / 15 |
 | Fortune | Fortune's Favour | IV | choose the keepsake from three blessings | 45 |
 
+#### The pull of the deep
+
+Every zone after Lantern Bay needs some pearls invested in the harbour (`Harbour.ZoneNeeds`). Any upgrade counts. Short of that, light fades faster there and hits cost more. The pull shrinks in step with what is invested and is gone once the need is met, so from there the zone plays at its normal numbers.
+
+| Zone | Pearls invested | Light fades, with nothing invested | Hits cost, with nothing invested |
+| --- | --- | --- | --- |
+| Lantern Bay | 0 | as usual | as usual |
+| Glow Reef | 6 | x1.6 | x1.15 |
+| Sunset Channel | 15 (tier II) | x2.3 | x1.33 |
+| Orca Strait | 35 | x2.8 | x1.45 |
+| Storm Reach | 60 (tier III) | x3.1 | x1.53 |
+| Aurora Deep | 110 | x3.3 | x1.58 |
+| Kraken Hollow and later voyages | 160 (tier IV) | x3.5 | x1.63 |
+
+The pull builds up over the first 15% of a zone. The line under the zone's name says how many pearls are missing, the Game Over screen repeats it, and the harbour's header names the last zone the boat is ready for. On a Daily Voyage nobody's upgrades count, so every player sails with the full pull of an empty harbour.
+
 The icons are painted by `tools/harbour_icons/generate_harbour_icons.py` into `Resources/HarbourIcons`.
 
 ### Captain's Log (`VoyageLog`)
@@ -373,9 +403,9 @@ Three vows on the harbour's Tide Pact tab (keys 1–3). Each one makes the sea h
 | Thin Wick | light fades 25% faster |
 | Short Warning | 30% less warning before attacks |
 
-### Shipyard (`BoatSkins`, `BoatModel`, `VesselFx`)
+### Shipyard (`BoatSkins`, `SkinForms`, `BoatModel`, `VesselFx`)
 
-The harbour's Shipyard tab sells boat skins for pearls. Skins change only the look: every boat handles the same. The tab shows the chosen boat on a live stage (`BoatPreview`, its own camera and layer) next to the list; Enter or a click buys the skin or sets sail in it.
+The harbour's Shipyard tab sells boat skins for pearls. Every boat handles the same, and most skins change only the look; four of them evolve as you sail them (see [Forms](#forms-skinforms)). The tab shows the chosen boat on a live stage (`BoatPreview`, its own camera and layer) next to the list; Enter or a click buys the skin or sets sail in it.
 
 | Skin | Rarity | Pearls | Look |
 |---|---|---|---|
@@ -385,20 +415,54 @@ The harbour's Shipyard tab sells boat skins for pearls. Skins change only the lo
 | Emberwing Phoenix | Legendary | 450 | a crimson-and-gold firebird barge: feather-plumed hull and swan neck, crested head with a gold beak, great feathered wings raised as sails, a fan of flame tail plumes, a gold brazier on deck, rising embers |
 | Frostveil Crane | Legendary | 450 | a red-crowned crane: white and ink-blue plumage over a glacier-ice hull with icicles, frost-tipped wings raised in the crane's dance, a silver pavilion, a frost lantern at the stern, falling snow |
 | The Drowned Wanderer | Legendary | 450 | a ghost galleon overgrown with moss and weed, torn sails, green ghost lanterns and wisps; locked until the Kraken is calmed (`krakenboss` in the Captain's Log) |
+| Night Blade | Legendary | 450 | a black cyberpunk racer: needle nose, glass canopy, neon seams in pink and blue, swept tail fins, a big jet engine with five shutters and a small one each side |
 | Celestial Wyrm | Mythic | 1000 | no boat at all: a living imperial dragon in sapphire scales with a gold belly, golden antlers and whiskers, a pale flowing mane, violet-edged wings and a long swimming tail |
 
 Each skin is a prefab in `Resources/BoatSkins/<id>`, baked from its concept render (meshes, materials and textures in `Generated/BoatSkins`; the renders are in [`concepts/boat-skins/`](../concepts/)). `BoatModel` hides the paper hull and puts the vessel in its place:
 
-- **Same size for all.** `BoatModel.FitScale` fits every vessel into the same box (3.6 m long, 3 m wide, 2.6 m above the waterline), so no skin blocks the view ahead, and the hitbox never changes.
+- **Same size for all.** `BoatModel.FitScale` fits every vessel into the same box (3.6 m long, 3 m wide, 2.6 m above the waterline), then grows the ones whose neck, wings or mast used the box up (`Growth`, up to 30%), so they all look about as large from the sailing camera. At sea every vessel is then drawn 35% larger (`SeaSize`), for the look only. No skin blocks the view ahead, and the hitbox never changes.
 - **Dry decks.** Each vessel floats on its own dry line (`BoatModel.DryLine.cs`): the points of its hull that must stay above the waves. The hull's sea mask takes the vessel's shape, so waves don't show through an open boat.
 - **Moving parts.** `VesselFx` animates what the bake left loose: motes twinkle and drift (embers rise, snow falls, wisps climb), petals fall, rune rings turn and lanterns flicker. The Wayfarer's lantern burns with the light meter. Legendary and Mythic vessels also trail their own particles.
-- **A dash for each skin** (`VesselFx.Legend.cs`, `.Motion.cs`, `.Surge.cs`): the Wayfarer's lantern flares and lets fireflies go, the Sakura throws a gust of petals and the Indigo a burst of spray; the Phoenix beats its wings twice in flame, the Crane once in frost, and the Wanderer leaves ghostly echoes. The Wyrm turns into a comet while stars fall around it.
+- **A dash for each skin** (`VesselFx.Legend.cs`, `.Motion.cs`, `.Surge.cs`): the Wayfarer's lantern flares and lets fireflies go, the Sakura throws a gust of petals and the Indigo a burst of spray; the Phoenix beats its wings twice in flame, the Crane once in frost, and the Wanderer leaves ghostly echoes. The Night Blade lights its afterburner (`VesselFx.Engine.cs`, `StarlitJetFlame.shader`): a straight plume longer than the boat, blue at the nozzle and pink at the tip with white shock diamonds in it, stabs out of the big engine while the shutters spin up, the wings sweep back and the prow blades slide out; a sideways dash adds a barrel roll. It also moves as it sails (`VesselFx.Racer.cs`): wings and fins work in turns, open as air brakes, and unfold as the neon stutters on at the start of a voyage. The Wyrm turns into a comet while stars fall around it.
 
-The Shipyard preview shows a dash every few seconds. The skin you wear is saved as `ST_BoatSkin` in PlayerPrefs, and each skin you own as `ST_BoatSkinOwned_<id>` in the `SaveVault`. In the editor, F11 tries on each skin in turn during a run without buying it.
+The Shipyard preview shows a dash every few seconds. The skin you wear is saved as `ST_BoatSkin` in PlayerPrefs, and each skin you own as `ST_BoatSkinOwned_<id>` in the `SaveVault`. In the editor, F11 tries on each skin and form in turn during a run without buying it.
+
+#### Forms (`SkinForms`)
+
+The Wayfarer's Fold, Indigo Tide, Night Blade and Celestial Wyrm have three forms. The next one is earned, never bought: clear zones in the skin and finish the form's quests. It sails from the next voyage on. Form II wakes the skin's ability, form III makes it stronger, and the rarer the skin, the longer the way:
+
+| Rarity | Zones for II / III | Quests for II / III |
+|---|---|---|
+| Common | 5 / 15 | 2 / 2 |
+| Rare | 8 / 30 | 2 / 3 |
+| Legendary | 12 / 45 | 3 / 3 |
+| Mythic | 16 / 60 | 3 / 4 |
+
+| Skin | Quests for form II | Quests for form III |
+|---|---|---|
+| Wayfarer's Fold | reach a 15 combo; finish 3 sea activities | use Blank Page 5 times; reach the fourth zone |
+| Indigo Tide | clear 3 zones under par; reach a guardian without a hit, twice | ride 40 waves to their end without a hit; calm 3 guardians without a hit; reach the fifth zone |
+| Night Blade | 100 near misses; clear 5 zones under par; reach a guardian without a hit, 3 times | come through Bullet Time 30 times without a hit; calm 4 guardians without a hit; reach the sixth zone |
+| Celestial Wyrm | reach a 40 combo; clear Storm Reach 3 times; calm 5 guardians without a hit | with The Dragon Wakes, frighten off 30 hunters and shatter 30 rocks; clear 5 zones, guardian and all, without a hit; calm the Kraken |
+
+Zones and quests count only while sailing in the skin, and add up from voyage to voyage. The Shipyard and the pause screen show them all (`QuestStrip`), a finished one is told at sea, and the Game Over screen says what the voyage added.
+
+What each form brings:
+
+| Skin | Form II | Form III |
+|---|---|---|
+| Wayfarer's Fold | a festival boat with a square sail and hanging lanterns. **Blank Page:** once a voyage, draw new cards on a level-up. +5% XP | the Lantern Ship: two sails, a petal stern and lanterns all round. Blank Page twice a voyage. +10% XP |
+| Indigo Tide | a small second hull alongside, silk slung between. **Wave Ride:** a dash forward rides a painted wave for 2 s of speed, then 24 s to recharge. It protects from nothing, and a hit ends it. Hits cost 8% less light | two full hulls. 3 s, then 18 s. Hits cost 12% less light |
+| Night Blade | wider wings, tail fins and two more engines. **Bullet Time:** as an attack is about to land the sea slows to a third for 1.2 s while the boat keeps its speed, then 40 s to recharge. It blocks nothing. Dash back 6% sooner, near misses give 1% light | the Black Wing: a flat flying wing with five engines in a row. 1.6 s, then 30 s. Dash back 10% sooner, near misses give 1.5% light |
+| Celestial Wyrm | the Storm dragon, darker and wilder. **The Dragon Wakes:** for 6 s every 90 s hunters flee, loose rocks shatter and orbs within 10 m fly in. +8% max light and attack warning, +6% ability recharge | the Storm dragon with four wings. 8 s every 75 s, orbs within 13 m. +12% max light and attack warning, +9% ability recharge |
+
+The Dragon Wakes has its own key (X, or the gamepad's left trigger; a button of its own on a phone) and takes no ability slot. Blank Page is a button on the level-up screen (R, or the gamepad's X); none of the turned-down cards come back in the new draw, except an evolution that is ready.
+
+The highest form earned gives the power; any earned form can be worn as the look, picked with I / II / III on the Shipyard's stage (left / right on the keyboard). On a Daily Voyage the look stays and the power is off. Progress is kept in the `SaveVault` (`ST_FormZones_<id>`, `ST_FormQuest_<id>_<quest>`) and counts only on runs that count. To try a form in the editor: Starlit Tides > Tools > Boat Skins > Every Skin at Form II / III. Runs are practice runs until Form I puts it back.
 
 ### Daily Voyage (`DailyVoyage`)
 
-Switched on in the harbour panel (D). Every run that day uses the UTC date as its seed, so spawns, encounters, power-ups, card offers and routes are the same for everyone. Harbour upgrades (and Keepsake) are left out so runs compare fairly; vows still count. The Game Over board shows that day's scores.
+Switched on in the harbour panel (D). Every run that day uses the UTC date as its seed, so spawns, encounters, power-ups, card offers and routes are the same for everyone. Harbour upgrades (and Keepsake) are left out so runs compare fairly, and everyone feels the full pull of the deep, as with an empty harbour; vows still count. The Game Over board shows that day's scores.
 
 ## Light economy
 
@@ -453,7 +517,23 @@ Each zone sets its own wind and wave height. A storm adds up to 0.9 wind and rai
 
 ## Encounters
 
-Creatures are scheduled by `EncounterDirector` rather than rolled on every spawn. Only one encounter runs at a time, chosen by weight from the zone's list, with a gap between encounters. The first encounter in a zone is always that zone's signature creature on its own, so the player sees it before it is mixed with anything else. During big encounters (orca hunts, humpback lunges) the rock and log filler thins out. An encounter lasts until its creatures have used their strikes and left.
+Creatures are scheduled by `EncounterDirector` rather than rolled on every spawn. Only one encounter runs at a time, chosen by weight from the zone's list, with a gap between encounters. The first encounter in a zone is always that zone's signature creature on its own, so the player sees it before it is mixed with anything else. The next one is always the zone's own newcomer (see below), so every run meets it. After that they are picked by weight, never the same one twice running. During big encounters (orca hunts, humpback lunges) the rock and log filler thins out. An encounter lasts until its creatures have used their strikes and left.
+
+### One of a kind per zone
+
+Most creatures ask for the same thing: leave a marked spot in time. Each zone also has one creature or trap that asks for something else (`WildLife`, laid out by `EncounterDirector.Wild.cs`). The later half of a zone, and later voyages, bring the fuller version.
+
+| Zone | Newcomer | What it does | What it asks | Light lost |
+|---|---|---|---|---|
+| Lantern Bay | Moon terns (2, then 3) | dive on an orb of the chain ahead and carry it off, weaving low in front of you for about 7 s | sail under the thief: it drops two orbs | none |
+| Glow Reef | Moon wells (rows of 3) | domes of water that throw the boat off the side it touched, with coral on one side and sometimes an orb on the other | choose the side you touch, go round, or dash straight through | none |
+| Sunset Channel | Flying fish (2 rows, then 3) | a curtain of fish crosses the whole lane with one gap 7-9 m wide; the gap moves with them at 3.4-4.8 m/s, and each row goes the other way | steer for where the gap will be, not where it is. Light opens a second hole | 13% |
+| Orca Strait | Frozen ship (1, then 2) | its cracked mast leans the way it will fall, creaks, and comes down across that side of the lane | go round by the other side, or sail well forward and pass under it for the three orbs behind | 24% |
+| Storm Reach | Storm oarfish (1 row of 3, then 2) | lightning jumps between their crowns; the two spans go dark in turn on a 2.3 s beat | read the beat: cross the span that is dark as you arrive | 17% |
+| Aurora Deep | Glass squid (6, then 8) | follow your turns a moment late, glow, dart and cling (5 at most), drinking 1.1% of the light a second each for up to 6 s | lead them into rocks (each gives an orb), turn hard as one glows, or dash to shake them all off | drained |
+| Kraken Hollow | Black smokers (1 row of 6, then 2) | chimneys bar most of the lane; the vents in front of them blow in turn, 1.15 s apart, and each glows before it blows | sail onto a blowing vent to be thrown over the rocks onto three orbs, or take the open end of the row | 22% |
+
+The traps keep other rocks out of their water; the squid come with the usual rocks, because those are the way to beat them. In the editor, Shift+F10 brings the next newcomer.
 
 ### Attack patterns
 

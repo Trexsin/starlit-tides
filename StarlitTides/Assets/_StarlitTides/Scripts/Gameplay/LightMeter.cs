@@ -46,6 +46,8 @@ namespace StarlitTides
         public float MaxValue { get { return maxValue + RunModifiers.MaxLightAdd; } }
         public float Value { get { return guarded.Value; } private set { guarded.Value = value; } }
         GuardedFloat guarded;   // the boat's life: the first thing a memory editor would freeze
+        /// <summary>1: the lantern is shut (Dark Lantern). It only hides the light, it doesn't save any.</summary>
+        [NonSerialized] public float Shutter;
         /// <summary>How bright the boat's own light burns right now: the eased light level with its low-light flicker and pickup flash (0 dark, 1 full, a little over 1 on a pickup).</summary>
         public float Glow { get; private set; }
         public bool IsEmpty { get { return Value <= 0f; } }
@@ -64,10 +66,10 @@ namespace StarlitTides
             SmoothValue = startValue;
         }
 
-        public void ResetMeter()
+        /// <summary>'full': filled to the brim, with the room a deeper lantern adds (a revive).</summary>
+        public void ResetMeter(bool full = false)
         {
-            Value = startValue;
-            SmoothValue = startValue;
+            Value = SmoothValue = full ? MaxValue : startValue;
             emptyEventSent = false;
             if (OnChanged != null) OnChanged(Value);
         }
@@ -149,7 +151,7 @@ namespace StarlitTides
                 flicker = 1f - danger * 0.45f * wave;
             }
 
-            float boost = 1f + pickupFlash * 0.6f;
+            float boost = (1f + pickupFlash * 0.6f) * (1f - 0.9f * Shutter);
             Glow = Value > 0f ? strength * flicker * boost : 0f;
 
             if (boatLight != null)

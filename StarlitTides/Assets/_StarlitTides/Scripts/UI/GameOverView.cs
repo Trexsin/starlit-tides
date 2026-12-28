@@ -78,6 +78,11 @@ namespace StarlitTides
             if (DailyVoyage.IsDailyRun || TidePact.RunLevel > 0)
                 s.AppendLine("<color=#7FE8FF>VOYAGE</color><pos=55%>" + (DailyVoyage.IsDailyRun ? "Daily " + DailyVoyage.Label(DailyVoyage.RunSeed) : "Open sea") + (TidePact.RunLevel > 0 ? "  <color=#FF8C73>Pact " + TidePact.RunLevel + "</color>" : ""));
             s.AppendLine("<color=#F2E6FF>PEARLS</color><pos=55%>+" + Pearls.RunEarned + "   <size=75%><color=#8FA3C7>" + Pearls.Total + " in the harbour</color></size>");
+            if (SkinForms.News.Length > 0) s.AppendLine("<size=80%><color=#FFD27A>" + SkinForms.News + "</color></size>");
+            // The run ended in a zone the harbour isn't ready for: say so, and what it takes.
+            int missing = Harbour.RunShortfall;
+            if (missing > 0 && VoyageDirector.Instance != null)
+                s.AppendLine("<size=80%><color=#C9A6FF>The deep was too strong. Invest " + missing + (missing == 1 ? " more pearl" : " more pearls") + " for " + VoyageDirector.Instance.Current.name + ".</color></size>");
             statsText.enableAutoSizing = true;
             statsText.fontSizeMax = 34f;
             statsText.fontSizeMin = 24f;

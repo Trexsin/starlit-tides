@@ -150,6 +150,12 @@ namespace StarlitTides
             },
             new Card
             {
+                id = "bottled_light", name = "Bottled Light", kind = CardKind.Ability, rarity = Rarity.Common, active = true, maxRank = 5, glyph = "BL", color = C(1f, 0.8f, 0.4f),
+                describe = r => "With a full lantern, half of what orbs spill fills a bottle. Pour it out when you need light. Holds " + (100f * At(r, 0.1f, 0.125f, 0.15f, 0.175f, 0.2f)).ToString("0.#") + "%.",
+                apply = r => { },
+            },
+            new Card
+            {
                 id = "lantern_flare", name = "Lantern Flare", kind = CardKind.Ability, rarity = Rarity.Uncommon, active = true, maxRank = 5, glyph = "FL", color = C(1f, 0.75f, 0.35f),
                 describe = r => "A burst of light throws back creatures and loose rocks within " + At(r, 8f, 8.5f, 9f, 9.5f, 10f).ToString("0.#") + " m. Every " + Sec(At(r, 28f, 26.5f, 25f, 23.5f, 22f)) + ".",
                 apply = r => { },
@@ -192,6 +198,24 @@ namespace StarlitTides
             },
             new Card
             {
+                id = "moon_mirror", name = "Moon Mirror", kind = CardKind.Ability, rarity = Rarity.Rare, active = true, maxRank = 5, glyph = "MM", color = C(0.72f, 0.85f, 1f),
+                describe = r => "Cast just before an attack lands to turn it back (" + At(r, 0.3f, 0.325f, 0.35f, 0.375f, 0.4f).ToString("0.###") + " s window). Not for rocks. Every " + Sec(At(r, 36f, 34f, 32f, 30f, 28f)) + ", half that if it works.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "dark_lantern", name = "Dark Lantern", kind = CardKind.Ability, rarity = Rarity.Rare, active = true, maxRank = 5, glyph = "DL", color = C(0.5f, 0.58f, 1f),
+                describe = r => "Shut your lantern for " + Sec2(At(r, 2.5f, 2.75f, 3f, 3.25f, 3.5f)) + ". Attacks go for where you were last seen, but orbs give no light. Every " + Sec(At(r, 38f, 36f, 34f, 32f, 30f)) + ".",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "little_mimic", name = "Little Mimic", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "LM", color = C(0.95f, 0.5f, 0.8f),
+                describe = r => "A tame mimic learns the active ability you just used. At the next trouble it repeats it at " + Pct(At(r, 0.5f, 0.55f, 0.6f, 0.65f, 0.7f)) + " strength. Every " + Sec(At(r, 40f, 37.5f, 35f, 32.5f, 30f)) + ".",
+                apply = r => { },
+            },
+            new Card
+            {
                 id = "bubble_shield", name = "Bubble Shield", kind = CardKind.Ability, rarity = Rarity.Legendary, maxRank = 5, glyph = "BS", color = C(0.45f, 0.75f, 1f),
                 describe = r => "A bubble blocks one hit of any kind, then grows back in " + Sec(At(r, 110f, 101f, 92f, 83f, 75f)) + ".",
                 apply = r => { },
@@ -200,6 +224,12 @@ namespace StarlitTides
             {
                 id = "whale_leap", name = "Whale Leap", kind = CardKind.Ability, rarity = Rarity.Legendary, active = true, maxRank = 5, glyph = "WL", color = C(0.55f, 0.8f, 1f),
                 describe = r => "A whale carries you over everything for " + Sec2(At(r, 3f, 3.15f, 3.3f, 3.45f, 3.6f)) + ". No orbs up there. Every " + Sec(At(r, 45f, 42.5f, 40f, 38f, 36f)) + ".",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "tide_memory", name = "Tide Memory", kind = CardKind.Ability, rarity = Rarity.Legendary, active = true, maxRank = 5, glyph = "TM", color = C(0.72f, 0.6f, 1f),
+                describe = r => "Go back to where you were 3 s ago, and win back the light hits cost you since. Every " + Sec(At(r, 90f, 84f, 78f, 71f, 65f)) + ".",
                 apply = r => { },
             },
 
@@ -340,6 +370,13 @@ namespace StarlitTides
             },
             new Card
             {
+                id = "bottled_dawn", name = "Bottled Dawn", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "BD", color = C(1f, 0.72f, 0.5f),
+                requiresAbility = "bottled_light", requiresBlessing = "steady_hands",
+                describe = r => "The bottle keeps all the light that orbs spill, and holds 30%.",
+                apply = r => { },
+            },
+            new Card
+            {
                 id = "supernova", name = "Supernova", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "SN", color = C(1f, 0.9f, 0.6f),
                 requiresAbility = "lantern_flare", requiresBlessing = "deep_lantern",
                 describe = r => "Lantern Flare reaches 18 m, throws harder, and a second wave follows the first.",
@@ -389,6 +426,27 @@ namespace StarlitTides
             },
             new Card
             {
+                id = "eclipse", name = "Eclipse", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "EC", color = C(1f, 0.85f, 0.65f),
+                requiresAbility = "moon_mirror", requiresBlessing = "night_eyes",
+                describe = r => "A 0.5 s window, and the mirror stands one more second after a parry. Every 22 s, half that if it works.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "midnight_sail", name = "Midnight Sail", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "MI", color = C(0.55f, 0.5f, 1f),
+                requiresAbility = "dark_lantern", requiresBlessing = "swift_sail",
+                describe = r => "The lantern stays shut for 4.5 s, and orbs still give their light. Every 20 s.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "perfect_mimic", name = "Perfect Mimic", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "PM", color = C(1f, 0.6f, 0.9f),
+                requiresAbility = "little_mimic", requiresBlessing = "lucky_current",
+                describe = r => "The mimic repeats your active abilities at full strength. Every 24 s.",
+                apply = r => { },
+            },
+            new Card
+            {
                 id = "nautilus_shell", name = "Nautilus Shell", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "NS", color = C(1f, 0.8f, 0.85f),
                 requiresAbility = "bubble_shield", requiresBlessing = "thick_paper",
                 describe = r => "The bubble blocks two hits, and each grows back in 55 s.",
@@ -399,6 +457,13 @@ namespace StarlitTides
                 id = "sky_whale", name = "Sky Whale", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "SW", color = C(0.65f, 0.85f, 1f),
                 requiresAbility = "whale_leap", requiresBlessing = "echo_lantern",
                 describe = r => "The whale flies for 5 s and gathers the orbs it passes over. Every 32 s.",
+                apply = r => { },
+            },
+            new Card
+            {
+                id = "turning_tide", name = "Turning Tide", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "TT", color = C(0.8f, 0.65f, 1f),
+                requiresAbility = "tide_memory", requiresBlessing = "plankton_sense",
+                describe = r => "Go back 5 s instead of 3, and win back what hits cost you in that time. Every 50 s.",
                 apply = r => { },
             },
         };
@@ -566,8 +631,9 @@ namespace StarlitTides
             return open.OrderBy(c => (int)c.rarity).ToList();
         }
 
-        /// <summary>Three (or 'count') different cards to choose from, laid out from Common to Mythic. No bargains.</summary>
-        public static List<Card> Offer(int count, int level)
+        /// <summary>Three (or 'count') different cards to choose from, laid out from Common to Mythic. No bargains.
+        /// 'avoid': the offer being drawn again (Blank Page), whose cards don't come back, ready evolutions apart.</summary>
+        public static List<Card> Offer(int count, int level, List<Card> avoid = null)
         {
             var offer = new List<Card>();
 
@@ -575,21 +641,24 @@ namespace StarlitTides
             foreach (Card c in Cards.All)
                 if (c.kind == CardKind.Evolution && Rank(c) == 0 && EvolutionReady(c)) { offer.Add(c); break; }
 
-            // Candidates, by tier. Upgrades of held cards are twice as likely, so builds come together.
+            // Candidates, by tier. Upgrades of held cards are 3 times as likely, so builds come together.
             var pool = new List<Card>();
             var weights = new List<float>();
             foreach (Card c in Cards.All)
             {
                 if (c.kind == CardKind.Evolution || c.kind == CardKind.Route || c.kind == CardKind.Gift || c.kind == CardKind.Bargain) continue;
                 int r = Rank(c);
-                if (r >= c.maxRank) continue;
+                if (r >= c.maxRank || (avoid != null && avoid.Contains(c))) continue;
                 if (r == 0 && level < Rarities.Unlock(c.rarity)) continue;
-                if (r == 0 && c.id == "starcall" && HeldIn(CardKind.Ability).Count == 0) continue;   // it needs another ability to feed
-                float w = r > 0 ? 2f : 1f;
+                if (r == 0 && c.id == "starcall" && HeldIn(CardKind.Ability).All(a => a.id == "bottled_light")) continue;   // it needs an ability with a recharge to feed
+                if (r == 0 && c.id == "little_mimic" && !HeldIn(CardKind.Ability).Any(a => a.active)) continue;   // and the mimic one to copy
+                float w = r > 0 ? 3f : 1f;
                 if (c.kind == CardKind.Ability) w *= 1.15f;
                 pool.Add(c);
                 weights.Add(w);
             }
+
+            if (avoid != null && offer.Count + pool.Count < count) return Offer(count, level);   // too few others left
 
             bool needAbility = HeldIn(CardKind.Ability).Count == 0;   // until you have an ability, every offer includes one
             int guard = 0;

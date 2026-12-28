@@ -102,7 +102,7 @@ To run it in the iOS Simulator on an Apple silicon Mac, pass `-iosSimulator` ins
 This is for phones only: Mac and PC need no recording (see [rendering.md](rendering.md)). Phones prepare the game's GPU code behind the loading screen at first launch (`LoadingScreen`), from the recordings in `Assets/_StarlitTides/Resources/GpuCode`. Record them again after changing shaders, materials, quality settings or render passes. An old recording breaks nothing, but the setups it misses are made when they are first drawn, which can pause the game for a moment.
 
 1. Make a simulator build with `-iosSimulator -diagnostics` and install it in the iOS Simulator. Use a test install: the recorder changes the saved quality. (Recording on a real iPhone gave an empty file; recordings from the simulator work on the iPhone.)
-2. Start it once for each preset (`High`, `Medium`, `Low`) with the environment variable `STARLIT_RECORD_GPU`. It goes through the menus, every zone, sea event and boss by itself, saves a file and quits after about 2.5 minutes.
+2. Start it once for each preset (`High`, `Medium`, `Low`) with the environment variable `STARLIT_RECORD_GPU`. It goes through the menus, every zone, new creature, sea event, boss, boat skin and ability by itself, saves a file and quits after about 4 minutes. The three presets can be recorded at once, each in its own simulator.
 
    ```bash
    SIMCTL_CHILD_STARLIT_RECORD_GPU=High xcrun simctl launch booted APP_ID

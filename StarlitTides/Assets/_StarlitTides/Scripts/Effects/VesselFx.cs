@@ -40,7 +40,8 @@ namespace StarlitTides
         static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
         MaterialPropertyBlock block;
         LightMeter meter;
-        float level = 1f, petalTime;
+        float level = 1f, petalTime, rousedUntil, roused;
+        Vector3 calmScale, calmAt;
         bool begun;
 
         void Start() { Begin(); }
@@ -49,6 +50,8 @@ namespace StarlitTides
         {
             if (begun) return;
             begun = true;
+            calmScale = transform.localScale;
+            calmAt = transform.localPosition;
             int i = 0;
             BoatController boat = GetComponentInParent<BoatController>();
             if (boat == null && previewCamera == null) boat = BoatController.Instance;
@@ -84,6 +87,24 @@ namespace StarlitTides
             BeginLegend();
         }
 
+        /// <summary>The Dragon Wakes: it swells up in a blaze of its own dash effects, and stays so for 'seconds'.</summary>
+        public void Rouse(float seconds)
+        {
+            rousedUntil = Time.time + seconds;
+            StartDash(Vector3.forward);
+        }
+
+        // A roused dragon is a fifth larger; its waterline stays where it was.
+        void Swell()
+        {
+            float want = Time.time < rousedUntil ? 1f : 0f;
+            if (roused == want) return;
+            roused = Mathf.MoveTowards(roused, want, Time.deltaTime / 0.35f);
+            float grow = 1f + 0.2f * UiKit.EaseOutBack(roused);
+            transform.localScale = calmScale * grow;
+            transform.localPosition = calmAt + Vector3.down * (0.17f * calmScale.y * (grow - 1f));
+        }
+
         void OnDestroy() { OnDestroyLegend(); OnDestroyLights(); }
 
         static bool InLantern(Transform t)
@@ -110,7 +131,7 @@ namespace StarlitTides
             float want = LanternLevel(t) + (skinId == "wayfarer" ? DashPulse * 1.4f : 0f);   // the spirit lantern flares on a dash
             level = Mathf.Lerp(level, want, Application.isPlaying ? 1f - Mathf.Exp(-Time.deltaTime * 12f) : 1f);
             UpdateLantern();
-            if (Application.isPlaying) UpdateLegend(dt);
+            if (Application.isPlaying) { Swell(); UpdateLegend(dt); }
             float flare = 1f + DashPulse * 0.9f;                    // a dash makes the motes and glows flare
             spinAngle += dt * (18f + DashPulse * 320f);
             petalTime += dt * (1f + DashPulse * 5f);                 // a dash whirls the petals

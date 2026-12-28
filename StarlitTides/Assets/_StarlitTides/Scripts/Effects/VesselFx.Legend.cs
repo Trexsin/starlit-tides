@@ -7,13 +7,16 @@
 //                       from its jaws (the most of all: it is the Mythic)
 //
 //   on dash   Wayfarer  the spirit lantern flares and lets go a swirl of fireflies
-//             Sakura    a gust of petals: the blossom whirls and petals scatter
+//             Sakura    a gust of petals: the blossom whirls and petals scatter (its trail of petals: VesselFx.Petals)
 //             Indigo    a spray of blue-white water off the bow
 //             Phoenix   the wings beat twice and catch fire (VesselFx.Motion), flame
 //                       feathers stream back, cinders, an orange flash
 //             Crane     one deep wingbeat trailing frost, ice shards, a puff of snow
 //             Wanderer  see-through ghosts of the ship are left along the dash and fade,
 //                       ghost streaks and soul wisps (the "Flying Dutchman" dash)
+//             Night     "Afterburner": the engine's shutters spin up, the fins fold back and
+//             Blade     a straight blue-to-pink plume with standing shock diamonds stabs out
+//                       behind, longer than the boat, shooting ions (VesselFx.Engine)
 //             Wyrm      "Starfall Surge": the dragon turns comet. A pillar of starlight
 //                       stands up through it, its jaws blaze into a comet's head, its
 //                       aurora wings give one great downbeat shedding stardust, aurora
@@ -156,11 +159,19 @@ namespace StarlitTides
                     }
                     SetupSurge();
                     break;
+                case "nightblade":
+                    flashColor = new Color(0.65f, 0.4f, 1f);
+                    Ambient("FX Neon Wake", stern, sternBox, 0f, new Color(1.5f, 0.6f, 1.8f),
+                        Grad(new Color(1f, 0.3f, 0.75f), new Color(0.35f, 0.9f, 1f)), 20f, new Vector2(0.6f, 1.2f), new Vector2(0.05f, 0.12f), new Vector2(0.02f, 0.2f), 0.15f, true);
+                    SetupEngine();
+                    echoCount = GhostCount;                      // (left behind in Bullet Time only)
+                    break;
                 case "sakura":
                     burstB = Burst("FX Petal Gust", 0f, new Color(2.2f, 1.1f, 1.5f), Grad(new Color(1f, 0.85f, 0.92f), new Color(1f, 0.55f, 0.72f), new Color(0.95f, 0.4f, 0.6f)), new Vector2(0.9f, 1.5f), new Vector2(0.06f, 0.12f), false);
                     burstACount = 0;
                     burstBCount = 46;
                     burstSpeed = 1.6f;
+                    SetupPetalTrail();
                     break;
                 case "indigo":
                     burstB = Burst("FX Spray", 0f, new Color(1.2f, 1.6f, 2.4f), Grad(Color.white, new Color(0.6f, 0.75f, 1f), new Color(0.35f, 0.5f, 1f)), new Vector2(0.4f, 0.8f), new Vector2(0.05f, 0.11f), false);
@@ -183,7 +194,7 @@ namespace StarlitTides
 
             var lg = new GameObject("FX Dash Flash") { layer = gameObject.layer };
             lg.transform.SetParent(fxRoot, false);
-            lg.transform.localPosition = c + Vector3.up * s.y * 0.2f;
+            lg.transform.localPosition = skinId == "nightblade" ? new Vector3(c.x, c.y + s.y * 0.35f, body.min.z - 0.7f) : c + Vector3.up * s.y * 0.2f;
             flash = lg.AddComponent<Light>();
             flash.type = LightType.Point;
             flash.color = flashColor;
@@ -239,6 +250,8 @@ namespace StarlitTides
             foreach (Echo e in echoes) if (e.root != null) Destroy(e.root.gameObject);
             echoes.Clear();
             OnDestroyMotion();
+            DestroyPetalTrail();
+            DestroyEngine();
         }
 
         // ------------------------------------------------------------------ particle systems
@@ -392,10 +405,11 @@ namespace StarlitTides
             if (!hasDash) return;
             dashAt = Now;
             dashDir = dir;
-            echoesLeft = echoes.Count;
+            echoesLeft = skinId == "nightblade" ? 0 : echoes.Count;
             echoNext = 0;
             nextEchoAt = dashAt;
             EmitBurst();
+            DropLeaves(26, -dir * 1.5f + Vector3.up * 0.8f, 2.4f);
             StartSurge();
         }
 
@@ -479,6 +493,7 @@ namespace StarlitTides
             {
                 case "phoenix": return i == 0 ? new Color(2.6f, 1.1f, 0.3f) : new Color(2.2f, 0.6f, 0.2f);
                 case "crane": return i == 0 ? new Color(1.1f, 1.7f, 2.8f) : new Color(1.6f, 1.9f, 2.4f);
+                case "nightblade": return i % 2 == 0 ? new Color(0.1f, 0.75f, 1.1f) : new Color(1.05f, 0.12f, 0.7f);
                 case "wanderer": return i == 0 ? new Color(0.4f, 2.4f, 1.3f) : new Color(0.3f, 1.8f, 1.6f);
                 default:
                 {
@@ -530,6 +545,8 @@ namespace StarlitTides
 
             UpdateMotion(dt);
             UpdateSurge(dt);
+            UpdateEngine(dt);
+            UpdatePetalTrail(dt);
 
             // trails drift back with the sea
             Vector3 drift = WakeDrift();
