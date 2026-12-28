@@ -5,8 +5,8 @@
 // apps no command line). Use a test install: it sets that preset.
 //   SIMCTL_CHILD_STARLIT_RECORD_GPU=High xcrun simctl launch booted ...
 // Record in the iOS Simulator: on a real iPhone the file came out empty, and the simulator's works there.
-// It shows the menus, every zone, each zone's sea events and boss, and the other screens
-// (~2.5 minutes), saves Documents/iOS_High.graphicsstate (Android_High on Android) and quits.
+// It shows the menus, every zone with its newcomer, sea events and boss, every boat skin and form,
+// every ability, and the other screens (~4 minutes), saves Documents/iOS_High.graphicsstate (Android_High on Android) and quits.
 // docs/building.md has the whole recipe.
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || STARLIT_DIAG
@@ -68,17 +68,39 @@ namespace StarlitTides
 
             ui.Show(UIManager.Screen.None);
             GameManager.Instance.StartRun();
-            int taken = 0;
-            foreach (Card c in new List<Card>(Cards.All)) if (c.kind == CardKind.Ability && taken < 4) { RunCards.Take(c); taken++; }
             VoyageDirector voyage = VoyageDirector.Instance;
+            var abilities = new List<Card>();
+            foreach (Card c in Cards.All) if (c.kind == CardKind.Ability || c.kind == CardKind.Evolution) abilities.Add(c);
+            var looks = new List<(BoatSkin skin, int form)>();
+            foreach (BoatSkin s in BoatSkins.All)
+                for (int f = 1; f <= (SkinForms.Of(s) != null ? SkinForms.Highest : 1); f++) looks.Add((s, f));
             for (int z = 0; z < voyage.zones.Length; z++)
             {
                 voyage.DebugJumpToZone(z);
-                yield return Wait(6f);
+                // A share of the abilities and boats in each zone, so all of them are seen by the last one.
+                RunCards.Clear();
+                for (int i = z; i < abilities.Count; i += voyage.zones.Length) RunCards.Take(abilities[i]);
+                yield return Wait(3f);
+                if (EncounterDirector.Instance != null) EncounterDirector.Instance.DebugStart(EncounterKind.MoonTerns + z % 7);
+                for (int i = z; i < looks.Count; i += voyage.zones.Length)
+                {
+                    BoatSkins.Wear(looks[i].skin, looks[i].form);
+                    yield return Wait(1f);
+                    PressEverything();
+                    yield return Wait(1.5f);
+                }
+                yield return Wait(4f);
                 if (SeaEventDirector.Instance != null)
                     for (int e = 0; e < (z == 0 ? SeaEventDirector.Instance.DebugCount(voyage.Current.name) : z == voyage.zones.Length - 1 ? 3 : 2); e++) { SeaEventDirector.Instance.DebugStart(voyage.Current.name, e); yield return Wait(3.5f); }
                 if (BossDirector.Instance != null) { BossDirector.Instance.DebugStart(z); yield return Wait(8f); BossDirector.Instance.DebugArm(); }
                 Debug.Log("[Starlit GPU] " + voyage.Current.name + ": " + trace.totalGraphicsStateCount + " setups");
+            }
+            // The wave the Indigo rides (Wave Ride), which needs a voyage in that skin's form.
+            GameObject wave = Resources.Load<GameObject>("BoatSkins/indigo_ridden_wave");
+            if (wave != null && BoatController.Instance != null)
+            {
+                Destroy(Instantiate(wave, BoatController.Instance.transform.position + Vector3.forward * 6f, Quaternion.identity), 1f);
+                yield return Wait(1f);
             }
             if (CardPickView.Instance != null)
             {
@@ -96,6 +118,13 @@ namespace StarlitTides
             Debug.Log("[Starlit GPU] " + (saved ? "saved " : "COULD NOT SAVE ") + file + ": " + trace.variantCount + " shader variants, " + trace.totalGraphicsStateCount + " setups");
             yield return new WaitForSecondsRealtime(1f);
             Application.Quit();
+        }
+
+        // A dash and every ability key, as if touched in the next frame.
+        static void PressEverything()
+        {
+            TouchControls.DashFrame = Time.frameCount + 1;
+            for (int i = 0; i < TouchControls.AbilityFrame.Length; i++) TouchControls.AbilityFrame[i] = Time.frameCount + 1;
         }
 
         // Keeps the boat alight, and takes the first card if a level-up or a route choice stops the voyage.
