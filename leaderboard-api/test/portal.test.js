@@ -67,9 +67,11 @@ test('sums it up, and every filter works', async () => {
   const all = await read('view=summary&tz=Asia/Dhaka');
   assert.deepEqual([all.totals.runs, all.totals.players, all.totals.best, all.totals.posted], [3, 2, 1000, 2]);
   assert.deepEqual(all.platforms.map((p) => p.key).sort(), ['Android', 'Unknown', 'iOS']);
-  assert.deepEqual(all.sunk, [{ key: 'Orca', runs: 1 }]);
+  assert.deepEqual(all.sunk, [{ key: 'Orca', zone: 1, runs: 1 }]);
   assert.equal((await read('view=summary&tz=Nowhere/Land')).totals.runs, 3);
-  assert.deepEqual((await read('view=summary&platform=Windows')).totals, { runs: 0, players: 0, played: 0, median: 0, best: 0, metres: 0, posted: 0, sailing: 0 });
+  assert.deepEqual([...new Set(Object.values((await read('view=summary&platform=Windows')).totals))], [0]);
+  assert.equal(all.insights[0].id, 'too-few');
+  assert.equal(all.before, null);
 
   const day = 86_400_000;
   for (const [query, count] of [[`since=${Date.now() - day}`, 3], [`until=${Date.now() - day}`, 0], ['platform=iOS', 1], ['version=0.2.0', 2], ['status=sunk', 3], ['mode=pact', 1],
@@ -92,12 +94,31 @@ test('a crashed run is closed without losing what was reported', async () => {
   assert.deepEqual([row.id, row.score, row.duration], [id('4'), 600, 40]);
 });
 
+test('a run brings its story, and a crash is told from a player who left', async () => {
+  const story = { log: ['0|zone|Lantern Bay|1', '20|card|Moonbeam|1', '31|hit|Rock|12', '40|zone|Glow Reef|2'], light: [100, 90, 71], lightEvery: 5, abilities: ['Moonbeam 4'], fps: 58, fpsLow: 41, input: 'Touch', language: 'German' };
+  await post('/api/log', run({ id: id('5'), player: id('c'), duration: 45, distance: 1600, score: 2500, zone: 2, cards: 'Moonbeam 1', story }));
+  await post('/api/log', run({ id: id('5'), player: id('c'), duration: 30, outcome: 'left', leftBy: 'crash' }));   // sent on the next launch, from an older save
+
+  const saved = await read(`view=run&id=${id('5')}`);
+  assert.deepEqual([saved.status, saved.left_by, saved.duration, saved.fps, saved.nth, saved.story.log.length], ['left', 'crash', 45, 58, 1, 4]);
+  assert.equal((await fetch(`${base}/api/portal?view=run&id=nope`, { headers: { cookie } })).status, 404);
+  for (const [query, count] of [['left=crash', 1], ['card=Moonbeam', 1], ['card=Moon', 0], ['card=%25', 0], ['device=iPhone15,2&left=crash', 1], [`player=${id('c')}&first=1`, 1]])
+    assert.equal((await read(`view=runs&${query}`)).total, count, query);
+
+  const s = await read(`view=summary&player=${id('c')}&since=${Date.now() - 86_400_000}&by=hour&clean=1`);
+  assert.deepEqual([s.totals.crashed, s.totals.left, s.totals.told, s.before.runs, s.hidden], [1, 0, 1, 0, 0]);
+  assert.deepEqual(s.crossings, [{ zone: 1, runs: 1, took: 40 }]);
+  assert.deepEqual(s.hits, [{ key: 'Rock', hits: 1, runs: 1, light: 12 }]);
+  assert.deepEqual(s.abilities, [{ key: 'Moonbeam', runs: 1, times: 4 }]);
+  assert.match(s.days[0].key, /^\d{4}-\d\d-\d\d \d\d$/);
+});
+
 test('CSV cells cannot run as formulas', async () => {
   const csv = toCsv([{ id: '1', device: '=HYPERLINK("x")', name: 'a,b', level: null }]);
   assert.match(csv, /"'=HYPERLINK\(""x""\)"/);
   const file = await fetch(base + '/api/portal?view=csv', { headers: { cookie } });
   assert.match(file.headers.get('content-type'), /text\/csv/);
-  assert.equal((await file.text()).trim().split('\r\n').length, 6);
+  assert.equal((await file.text()).trim().split('\r\n').length, 7);
 });
 
 test('filters only ever become values', () => {
