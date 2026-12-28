@@ -1,0 +1,69 @@
+"""Sakura Drift, Form II and III: a royal barge. One long hull, bow and stern swept high, carved in layers of cherry petals with light between them."""
+import sys,time,copy,multiprocessing as mp
+from fox import *
+PALS=copy.deepcopy(PALF)
+PALS['skin']=dict(a=['#f04c88','#ff7aa8','#ffa6c4','#ffd0de'],b=['#f04c88','#ff7aa8','#ffa6c4','#ffd0de'],smooth=.4,glow=(.7,1.0))      # the light under the petals
+PALS['membrane']=dict(a=['#ee7aa2','#ffd0de','#fffcfa','#ffffff'],b=['#e0568c','#ff9cbe','#ffdce6','#fffafa'],smooth=.55,glow=(.62,1.5))   # petals: white above, pink toward the water
+PALS['fin']=dict(a=['#f07ca4','#ffc0d4','#fff0f4','#ffffff'],b=['#d8407e','#f884ac','#ffb8ce','#ffe8ee'],smooth=.5,glow=(.50,1.4)); PALS['scale']=dict(a=['#c8a0b0','#f2dce4','#ffffff','#ffffff'],smooth=.86,glow=(.10,1.5))                                               # white lacquer
+PALS['belly']=dict(a=['#9a4460','#cc7490','#eaa6b6','#fbd4d8'],smooth=.6,glow=(.14,1.4))                                               # the deck
+class Hull:
+    def __init__(h,full):
+        P=[(0,4.35,-5.05),(0,3.55,-4.68),(0,2.65,-4.12),(0,1.95,-3.40),(0,1.48,-2.50),(0,1.25,-1.35),(0,1.18,0),(0,1.25,1.45),(0,1.58,2.75),(0,2.20,3.75),(0,3.05,4.42),(0,3.95,4.80)] if full else [(0,3.15,-4.45),(0,2.55,-4.05),(0,1.95,-3.42),(0,1.50,-2.55),(0,1.24,-1.40),(0,1.18,0),(0,1.24,1.4),(0,1.52,2.6),(0,2.08,3.5),(0,2.85,4.05)]
+        h.n=240; h.C,h.L=spline(P,h.n); h.T=nrm(np.gradient(h.C,axis=0)); h.U=np.cross(h.T,A(1,0,0)); h.U*=np.sign(h.U[h.n//2,1]); s=np.linspace(0,1,h.n)
+        q=np.abs(2*s-1); h.w=(1.42 if full else 1.28)*np.where(s<.5,np.maximum(1-q**1.55,0)**1.45,np.maximum(1-q**2.0,0)**1.10)+.13*(1-q**6)+.015; h.d=(1.22 if full else 1.14)*np.maximum(1-q**1.7,0)**1.05+.22*(1-q**5)+.015
+    def at(h,s,a,off=0.):                          # s along the boat (0 stern, 1 bow), a from the keel (0) to the rail (1), signed by side
+        s=np.clip(np.asarray(s,float),0,1)*(h.n-1); i=np.minimum(s.astype(int),h.n-2); k=(s-i)[...,None]; g=lambda X:X[i]*(1-k)+X[i+1]*k
+        C,T,U=g(h.C),nrm(g(h.T)),nrm(g(h.U)); w,d=g(h.w[:,None])[...,0],g(h.d[:,None])[...,0]; x=np.sign(a)*np.abs(a)*np.pi/2; e=.82
+        sx,cx=np.sin(x),np.cos(x); X=np.sign(sx)*np.abs(sx)**e; Y=np.abs(cx)**e
+        return C+A(1,0,0)*(X*(w+off))[...,None]-U*(Y*(d+off))[...,None],T,U
+    def nor(h,s,a):
+        e=1e-3; p=h.at(s+e,a)[0]-h.at(s-e,a)[0]; q=h.at(s,a+e)[0]-h.at(s,a-e)[0]; N=nrm(np.cross(p,q)); o=h.at(s,a)[0]-h.at(s,0*a)[0]; c=h.at(s,a,.05)[0]-h.at(s,a)[0]; return N*np.where((N*c).sum(-1,keepdims=True)<0,-1,1)
+def scale(m,h,s0,a0,ls,wa,lift,f,tone,rows=9,cols=9):
+    """One carved petal lying on the hull: rooted toward the bow, its notched tip toward the stern and standing off the hull."""
+    y=np.linspace(0,1,rows)[:,None]; q=np.linspace(-1,1,cols)[None]; prof=np.sin(np.pi*np.clip(.16+y*.72,0,1))**.7; ln=y*(1-.15*np.exp(-q*q/.05)*y**6-.10*np.abs(q)**3*y**4)
+    s=s0-ls*ln; a=a0+wa*prof*q; P=h.at(s,a)[0]; N=h.nor(np.clip(s,.004,.996),a); up=.020+lift*y**1.45+.045*(1-q**2)*np.sin(np.pi*y)+.035*np.abs(q)**2*y; V=P+N*up[...,None]
+    n=nrm(np.cross(np.gradient(V,axis=0),np.gradient(V,axis=1))); n*=np.sign((n*N).sum(-1,keepdims=True).mean()); edge=np.maximum(np.abs(q)**5,y**7*np.ones_like(q)); vein=.05*np.cos(q*17)*(1-y)
+    m.add(V.reshape(-1,3),grid(rows,cols),uv((tone*(.42+.58*y**.8)+vein+.16*edge).ravel(),'membrane',f),n.reshape(-1,3))
+    # a thin back so the lifted edge has body
+    m.add((V-N*.022).reshape(-1,3),grid(rows,cols),uv((.30+.25*y*np.ones_like(q)).ravel(),'membrane',.8),-n.reshape(-1,3))
+def build(full):
+    rng=np.random.default_rng(4); m=Mesh(); tl=Mesh(); h=Hull(full)
+    # the lit core, and the hollow inside
+    S=np.linspace(.004,.996,150)[:,None]; a=np.linspace(-1,1,41)[None]; V=h.at(S+0*a,a+0*S)[0]; N=h.nor(S+0*a,a+0*S); m.add(V.reshape(-1,3),grid(150,41),uv((.90-.10*np.cos(a*np.pi*7)**8+0*S).ravel(),'membrane',(np.clip(1.1-1.7*np.abs(a),0,1)*np.ones_like(S)).ravel()),N.reshape(-1,3))
+    P,T,U=h.at(S+0*a,a+0*S,-.10); C=h.at(S,0*S)[0]; top=h.at(S,1+0*S)[0]; dk=.64*np.interp(S[:,0],np.linspace(0,1,h.n),h.d); y=((P-(h.at(S,0*S)[0]+h.U[(S[:,0]*(h.n-1)).astype(int)][:,None]*dk[:,None,None]))*U).sum(-1); P=P+U*np.maximum(-y,0)[...,None]
+    plank=.09*(np.abs(((P[...,0]*4.2)%1)-.5)<.44)-.06; flat=y<0; m.add(P.reshape(-1,3),grid(150,41),uv((np.where(flat,.62+plank,.80)).ravel(),'belly',0),np.where(flat[...,None],U,-N).reshape(-1,3))
+    # the rail: a thick lacquer line that runs from tip to tip and draws the whole shape in one stroke
+    for x in (-1,1):
+        s=np.linspace(.004,.996,150); R=h.at(s,x+0*s,.03)[0]+h.at(s,x+0*s)[2]*.05; tube(m,R[::3],lambda u:.052+.050*np.sin(np.pi*u)**.5,'scale',lambda u,a:.62+.30*np.cos(a),n=150,sides=10); tube(m,(R-h.at(s,x+0*s)[2]*.13+A(x*.02,0,0))[::3],lambda u:.022+0*u,'skin',lambda u,a:.7+0*u,n=120,sides=6)
+    # petals, rank over rank from the bow back to the stern, so they lie like water running along the hull
+    # ranks of large petals from the bow to the stern; toward the stern they stand further open, like a robe
+    HP=h.at(np.linspace(.004,.996,90)[:,None]+0*np.linspace(0,1,25),np.linspace(0,1,25)[None]+0*np.linspace(0,1,90)[:,None])[0].reshape(-1,3)
+    # long petals, each as long as the boat, nested one outside the other; their ends rise and open like a flower from both tips
+    #        half length, beam, spread of the tips, rail height, rise at the stern, rise at the bow, depth of the root
+    for k,(Z,X,xe,Y,Rs,Rb,yb) in enumerate([(4.10,1.66,.80,1.14,2.45,1.55,.16),(3.60,2.15,1.70,.96,2.05,1.25,.12),(3.00,2.62,2.55,.74,1.55,.90,.10)] if full else [(3.40,1.50,.80,1.04,1.55,1.00,.15),(2.80,1.90,1.55,.82,1.15,.70,.11)]):
+        t=np.linspace(-1,1,97)[:,None]; v=np.linspace(0,1,21)[None]; q=np.abs(t); R=np.where(t<0,Rs,Rb); zc=-.35
+        for x in (-1,1):
+            tx=X*(1-q**2.6)**.9*1.+xe*q**2.2; ty=Y+R*q**2.7; tz=zc+Z*t*(1+.05*q**4)
+            bx=.42*(1-q**2)+xe*.94*q**2.6; by=yb+(Y+R*.93-yb)*q**4.2; bz=zc+Z*t*.97
+            mx=np.maximum(tx,bx)*(1.10-.06*q); my=yb+.10+(ty-yb-.10)*(.12+.5*q**3); mz=(tz+bz)/2
+            Q=lambda b,m_,tt:(1-v)**2*b+2*v*(1-v)*m_+v**2*tt
+            lip=.16*v**5*(1-q**6); X0,Y0,Z0=Q(bx,mx,tx)+lip,Q(by,my,ty)-.35*lip,Q(bz,mz,tz); near=((Y0.reshape(-1,1)-HP[None,:,1])**2+(Z0.reshape(-1,1)-HP[None,:,2])**2).argmin(1).reshape(Y0.shape); X0=np.maximum(X0,HP[near,0]+.05+.07*k); V=np.stack([x*X0,Y0,Z0],-1); nn=nrm(np.cross(np.gradient(V,axis=0),np.gradient(V,axis=1))); o=A(x,-.35,0); nn*=np.sign((nn[40]*o).sum(-1).mean())
+            rib=.07*np.cos(v*np.pi*10)**6*(v>.05)*(v<.9); pk=np.clip(1.05-1.45*v-.6*q**3,0,1)
+            tl.add(V.reshape(-1,3),grid(97,21),uv((.92-rib-.10*(1-v)+0*q).ravel(),'membrane',(pk+0*q).ravel()),nn.reshape(-1,3)); tl.add((V-nn*.035).reshape(-1,3),grid(97,21),uv((.80-rib+.12*v-.45*(1-v)**2+0*q).ravel(),'membrane',np.clip(.9-.8*v+0*q,0,1).ravel()),-nn.reshape(-1,3))
+            tube(tl,V[::4,-1]-nn[::4,-1]*.017,lambda u:.030*np.sin(np.pi*np.clip(u,.02,.98))**.4,'scale',lambda u,a:.85+.1*np.cos(a),n=110,sides=7)
+            # a drift of blossom inlaid along each petal, thick at the stern and thinning toward the bow
+            for i in range(int((30 if full else 24)*(1-.22*k))):
+                u=rng.random()**1.7; ti=int(6+u*70); vi=int(np.clip(12+4*np.sin(ti*.11+k*2)+rng.normal(0,1.6),5,18)); flower(tl,V[ti,vi]+nn[ti,vi]*.018,nn[ti,vi],(.24-.12*u)*(.75+.5*rng.random()),rng.random()*6,.10+.45*rng.random())
+    # one great blossom laid into the deck
+    c=h.at(np.array(.52),np.array(0.))[0]; dd=.64*np.interp(.52,np.linspace(0,1,h.n),h.d); flower(m,c+A(0,dd+.03,0),A(0,1,0),.62 if full else .52,.3,.25)
+    # a slender petal finishes each tip
+    for s0,sg,l in ((0,-1,(.80 if full else .60)),(-1,1,(.60 if full else .48))):
+        c=h.C[s0]; t=nrm(h.T[s0])*sg; U=nrm(h.U[s0])
+        for g,o,k in ((0,.0,1.),): (petal(tl,c-t*.16,t,U,l,.0,.80,.16,.30),petal(tl,c-t*.16-U*.03,t,-U,l,.0,.80,-.16,.30))
+    for i in range(34 if full else 14): p=A(rng.normal(0,.9),rng.uniform(.9,4.2 if full else 3.),-3.6-2.4*rng.random()); petal(tl,p,nrm(rng.normal(size=3)),nrm(A(0,1,-.4)+rng.normal(0,.5,3)),.17+.07*rng.random(),rng.random(),.35)
+    for g in (m,tl): g.V=[v-A(0,.42,0) for v in g.V]
+    return m.get(),tl.get(),A(0,.9,-.6)
+def go(s):
+    t=time.time(); B.PAL[s]=PALS; *p,pearl=build(s=='barge3'); V=np.vstack([q[0] for q in p]); print(s,'tris',[len(q[3]) for q in p],V.min(0).round(2),V.max(0).round(2),'nan',np.isnan(V).sum(),round(time.time()-t,1),flush=True); B.export(s,p,pearl)
+if __name__=='__main__':
+    ps=[mp.get_context('fork').Process(target=go,args=(s,)) for s in ('barge2','barge3')]; [p.start() for p in ps]; [p.join() for p in ps]; sys.exit(any(p.exitcode for p in ps))

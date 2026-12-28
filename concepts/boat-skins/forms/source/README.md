@@ -1,0 +1,14 @@
+# Form II and Form III designs for the Wayfarer, the Wyrm and the Indigo Tide (2026-12-28)
+
+Concepts. The Lantern Ship (Wayfarer), Storm (Wyrm), and Side Boat and Twin Hulls (Indigo, forms II and III) were picked and built into the game; the rest are not in it.
+
+- `forms.py` sculpts the dragons (gold, storm, moon; 2 and 3). It needs `dk.py`, `heads.py`, `body.py`.
+- `WayfarerForge.Forms.cs` builds the paper boats (swan, lotus, fest; 2 and 3) on the other `WayfarerForge*.cs` files. `wayfarer3_out3_*.png` is the gold wave pattern on the Form III hulls.
+- `DragonForge.cs` and `WayfarerForge*.cs` go in a scratch copy's `Scripts/Editor`; `BoatShot.cs` goes in `Assets/_Verify/Editor`. `run.sh` bakes and photographs. Paths inside point at the old scratch folder.
+- `IndigoForge.cs` builds the Indigo Tide forms (wave, koi, fan; 2 and 3) on the game's own `indigo.prefab`, with the helpers in `WayfarerForge.cs`; run `BakeIndigo` with `IG=wave2,koi3,...`. `indigo_tex.py` paints its textures. Sizes in the photos: `Growth` wave2 1.12, wave3 1.15, koi2 1.28, koi3 1.2, fan2 1.2, fan3 1.05.
+- `sheet.py <shots> <out> [indigo]` makes the labelled sheets.
+- Indigo round 2 (`0_indigo_round2.jpg`, D Flowing Silk and E Mended Porcelain; round 1 was rejected): `BakeIndigo2` in `IndigoForge.cs` with `IG=silk2,silk3,gold2,gold3`, textures from `indigo_tex2.py`, cloth shader `StarlitSilk.shader`. `Growth` in the photos: silk2 1.25, silk3 1.22, gold2 1.25, gold3 1.2. Pass `2` as the 4th word of `sheet.py` for this round, `1` for round 1.
+- Indigo round 3 (`0_indigo_round3.jpg`: F Silk Shawl, G Silk Canopy, H Curtain Sail; round 2 was rejected but its hanging silk kept, shorter): `BakeIndigo3` with `IG=prow2,prow3,canopy2,canopy3,noren2,noren3`, curtain textures from `indigo_tex3.py`, `sheet.py` 4th word `3`. `Growth` 1.2 for all six.
+- Indigo round 4 (`0_indigo_round4.jpg`: J Fan Silk, K Stern Silk, L Both; every part of the base boat kept, silk painted from its own hull and fan pictures): `BakeIndigo4` with `IG=rim2,rim3,dress2,dress3,set2,set3`, textures from `indigo_tex4.py`, the default round of `sheet.py`. The plain-light pictures come from `IgShot.cs`. `Growth` 1.25 (II) and 1.27 (III).
+- Indigo round 5 (`0_indigo_round5.jpg`, final forms only: M Parasol, N Nautilus, O Twin Hulls, P Curl Sail; new silhouettes that borrow the porcelain, waves and gold): `BakeIndigo5` with `IG=parasol3,shell3,twin3,claw3`, textures from `indigo_tex5.py`, sheet from `sheet5.py`. `Growth` 1.22, twin 1.18.
+- Indigo Twin Hulls, the picked shape (`0_indigo_twin_hulls.jpg`): `BakeIndigo6` with `IG=2,3,ridden_wave` (Side Boat, Twin Hulls and the wave of Wave Ride, as in the game: `0_indigo_built.jpg`) or `duosmall2` (the Form II idea not picked), textures from `indigo_tex6.py` (also needs `indigo_tex2.py`, `indigo_tex4.py`), sheet from `sheet6.py`. `Growth` in the game 1.17 (II) and 1.1 (III). About 88-92k triangles.
