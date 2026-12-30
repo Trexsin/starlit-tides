@@ -8,7 +8,7 @@
 //                level, XP and blessings beside it (XpHud)
 //   top-centre   voyage progress (VoyageHud), the combo under it (ComboHud)
 //   top-right    score, best, then Starburst
-//   centre       pop-ups on a soft dark streak, the zone banner
+//   centre       the zone banner; the small words beside the boat
 //   bottom       abilities and dash (XpHud); a quiet photo-mode hint, right
 //
 // Text gets a soft shadow so it reads on the bright sunset sky as well as at
@@ -91,7 +91,7 @@ namespace StarlitTides
                 c.rectTransform.anchoredPosition = new Vector2(2f, -25f);
                 caption.SetAsLastSibling();
             }
-            if (hud.damageText != null) { UiKit.Shadow(hud.damageText); hud.damageText.transform.SetAsLastSibling(); }
+            if (hud.damageText != null) { hud.damageText.font = UiKit.BodyFont; hud.damageText.fontSharedMaterial = UiKit.BodyFont.material; hud.damageText.fontSize = 32f; hud.damageText.fontStyle = FontStyles.Bold; UiKit.Shadow(hud.damageText); hud.damageText.transform.SetAsLastSibling(); }
 
             // ---------------------------------------------------------------- score, best
             Vector2 topRight = new Vector2(1f, 1f);
@@ -152,15 +152,16 @@ namespace StarlitTides
                 }
             }
 
-            // ---------------------------------------------------------------- pop-ups and the zone banner
+            // ---------------------------------------------------------------- the words beside the boat and the zone banner
             if (hud.popupText != null)
             {
-                hud.popupText.fontSize = 44f;
-                hud.popupText.characterSpacing = 4f;
-                hud.popupText.rectTransform.anchoredPosition = new Vector2(0f, 196f);
-                Image back = UiKit.Image("Popup Backing", canvas, UiKit.Glow, new Color(0.02f, 0.015f, 0.06f, 0f), centre, new Vector2(0f, 196f), new Vector2(1100f, 150f));
-                back.transform.SetSiblingIndex(hud.popupText.transform.GetSiblingIndex());
-                hud.popupBacking = back;
+                hud.popupText.font = UiKit.BodyFont;
+                hud.popupText.fontSharedMaterial = UiKit.BodyFont.material;
+                hud.popupText.fontSize = 30f;
+                hud.popupText.fontStyle = FontStyles.Bold;
+                hud.popupText.characterSpacing = 0f;
+                hud.popupText.textWrappingMode = TextWrappingModes.NoWrap;
+                UiKit.Shadow(hud.popupText);
             }
             if (hud.zoneTitle != null)
             {

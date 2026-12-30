@@ -51802,7 +51802,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StarlitTides.CameraAspectFit
   referenceVerticalFov: 52
-  minVerticalFov: 36
+  minVerticalFov: 49
   maxVerticalFov: 62
   dashFovKick: 4
   kickSharpness: 10

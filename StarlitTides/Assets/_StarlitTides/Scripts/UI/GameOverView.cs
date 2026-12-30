@@ -21,12 +21,28 @@ namespace StarlitTides
 
         bool submitted;
         bool submitting;
+        CaptainWheel wheel;
+        GameObject nameLabel;
 
         void Awake()
         {
             submitButton.onClick.AddListener(Submit);
             // Only the characters the leaderboard accepts (letters, numbers, space, _ . -).
             nameInput.onValidateInput = (text, index, c) => NameChar(c) ? c : '\0';
+        }
+
+        // The wheel goes under the name box, where the reply to a sent score used to be. The reply now
+        // takes the place of the line above the box.
+        void BuildWheel()
+        {
+            RectTransform status = statusText.rectTransform;
+            Transform label = status.parent.Find("Name Label");
+            if (label != null)
+            {
+                nameLabel = label.gameObject;
+                status.anchoredPosition = ((RectTransform)label).anchoredPosition;
+            }
+            wheel = CaptainWheel.Build(status.parent, new Vector2(0.5f, 0f), new Vector2(-304f, 47f), 1.12f);
         }
 
         static bool NameChar(char c)
@@ -49,6 +65,7 @@ namespace StarlitTides
             StarlitInput.TextFieldFocused = nameInput.isFocused;
             bool banned = RunReporter.BanNotice != null;
             submitButton.interactable = !submitted && !submitting && !banned && nameInput.text.Trim().Length > 0;
+            if (nameLabel != null) nameLabel.SetActive(statusText.text.Length == 0);
             // (the server's answer about this run can come in while the screen is already open)
             if (banned && !submitting && statusText.text.Length == 0) statusText.text = "<color=#FF8A8A>" + RunReporter.BanNotice + "</color>";
         }
@@ -65,6 +82,9 @@ namespace StarlitTides
             if (scores == null) return;
             HighScoreManager.RunStats run = scores.LastRun;
 
+            if (wheel == null) BuildWheel();
+            wheel.TurnThroughRun(CaptainLevel.RunEarned, CaptainLevel.Xp);
+
             newBestText.gameObject.SetActive(scores.LastRunWasBest);
 
             StringBuilder s = new StringBuilder();
@@ -78,6 +98,7 @@ namespace StarlitTides
             if (DailyVoyage.IsDailyRun || TidePact.RunLevel > 0)
                 s.AppendLine("<color=#7FE8FF>VOYAGE</color><pos=55%>" + (DailyVoyage.IsDailyRun ? "Daily " + DailyVoyage.Label(DailyVoyage.RunSeed) : "Open sea") + (TidePact.RunLevel > 0 ? "  <color=#FF8C73>Pact " + TidePact.RunLevel + "</color>" : ""));
             s.AppendLine("<color=#F2E6FF>PEARLS</color><pos=55%>+" + Pearls.RunEarned + "   <size=75%><color=#8FA3C7>" + Pearls.Total + " in the harbour</color></size>");
+            if (CaptainLevel.News.Length > 0) s.AppendLine("<size=80%><color=#FFD27A>" + CaptainLevel.News + "</color></size>");
             if (SkinForms.News.Length > 0) s.AppendLine("<size=80%><color=#FFD27A>" + SkinForms.News + "</color></size>");
             // The run ended in a zone the harbour isn't ready for: say so, and what it takes.
             int missing = Harbour.RunShortfall;

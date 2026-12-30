@@ -18,7 +18,8 @@ namespace StarlitTides
     {
         public override string Title { get { return "Rogue Wave"; } }
         public override Prize Prize { get { return Prize.Ward; } }
-        public override string Hint { get { return "A wall of water is coming. Find the gap, or dash through"; } }
+        public override string Hint { get { return "Find the gap, or dash through!"; } }
+        public override bool Danger { get { return true; } }
         public override Color Tint { get { return new Color(1f, 0.72f, 0.5f); } }
 
         const float Surge = 11f;                 // how much faster than the tide the walls roll in (was 6)
@@ -46,8 +47,11 @@ namespace StarlitTides
                 if (AudioManager.Instance != null)
                     AudioManager.Instance.PlayCue(AudioManager.SeaCue.WaveSweep, new Vector3(0f, 0f, SeaEventDirector.BoatZ + 60f), 1f);
 
-                if (wall > 0) gap = Mathf.Clamp(gap + GameRandom.Encounter.Range(-3, 4), 0, segments - 2);
                 float z = SeaEventDirector.SpawnZ - 10f;
+                int last = gap, most = segments - 2;
+                if (wall > 0) gap += GameRandom.Encounter.Range(-3, 4);
+                gap = OrbPlacement.OpenSlot(gap, wall > 0 ? Mathf.Max(0, last - 3) : 0, wall > 0 ? Mathf.Min(most, last + 3) : most,
+                                            -lane * 0.5f + width, width, width * 2f, z, Surge);   // (never where a rock will be)
                 for (int i = 0; i < segments; i++)
                 {
                     if (i == gap || i == gap + 1) continue;   // a two-segment gap
@@ -64,7 +68,7 @@ namespace StarlitTides
             }
             yield return Heave(3f, 0f);
             yield return SeaEventDirector.Wait(3f);
-            d.PaySurvived(0.15f, 1000f, "Rode out the wave");
+            d.PaySurvived(0.15f, 1000f);
         }
 
         static IEnumerator Heave(float seconds, float to)
@@ -92,7 +96,7 @@ namespace StarlitTides
         public override string Title { get { return "Bait Ball"; } }
         public override Prize Prize { get { return Prize.Card; } }
         public override int Gather { get { return 12; } }
-        public override string Hint { get { return "Dolphins are feeding. Grab the orbs around the fish, dodge the hunters"; } }
+        public override string Hint { get { return "Grab the orbs, dodge the dolphins!"; } }
         public override Color Tint { get { return new Color(0.7f, 0.92f, 1f); } }
 
         static readonly Color Fish = new Color(1.3f, 1.7f, 2.3f), FishGlint = new Color(2.4f, 2.2f, 1.6f);

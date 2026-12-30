@@ -1044,9 +1044,7 @@ namespace StarlitTides
             setState = SetState.Running;
             DropPending();   // only the set piece from here (its own spots stay)
 
-            string hex = ColorUtility.ToHtmlStringRGB(current.tint);
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#" + hex + ">" + current.title.ToUpper() + "</color>");
-            if (VoyageHud.Instance != null) VoyageHud.Instance.SetObjective(current.hint, current.tint, 7f);
+            LittleStar.Say(LittleStar.Mood.Danger, current.hint);
             if (OnSetPieceStarted != null) OnSetPieceStarted(current.title);
         }
 
@@ -1055,8 +1053,7 @@ namespace StarlitTides
             setState = SetState.None;
             if (current == null) return;
             if (OnSetPieceFinished != null) OnSetPieceFinished(setHits == 0);
-            SeaEventDirector.Pay(SeaEventDirector.HitShare(setHits), 0.15f, 1500f, SeaEventDirector.EventXp,
-                setHits == 0 ? "<color=#FFD27A>" + current.title.ToUpper() + " CLEARED</color>" : current.title + " passed");
+            SeaEventDirector.Pay(SeaEventDirector.HitShare(setHits), 0.15f, 1500f, SeaEventDirector.EventXp);
             current = null;
         }
 
@@ -1121,19 +1118,19 @@ namespace StarlitTides
         {
             switch (Mathf.Clamp(zone, 0, 6))
             {
-                case 0: return new SetPiece { title = "Old Harbour", hint = "Thread the old moorings", tint = new Color(1f, 0.78f, 0.45f), palette = PaletteFor(0),
+                case 0: return new SetPiece { title = "Old Harbour", hint = "Weave through the posts!", tint = new Color(1f, 0.78f, 0.45f), palette = PaletteFor(0),
                                               rooms = new[] { Form.Slalom, Form.Doors, Form.Lagoon, Form.ZigZag } };
-                case 1: return new SetPiece { title = "Coral Maze", hint = "Find the way through the reef", tint = new Color(1f, 0.55f, 0.85f), palette = PaletteFor(1),
+                case 1: return new SetPiece { title = "Coral Maze", hint = "Find the way through!", tint = new Color(1f, 0.55f, 0.85f), palette = PaletteFor(1),
                                               rooms = new[] { Form.Fork, Form.Lagoon, Form.Slalom, Form.ZigZag } };
-                case 2: return new SetPiece { title = "Sunken Temple", hint = "Watch the water: the ruins wake as you pass", tint = new Color(1f, 0.82f, 0.5f), palette = TemplePalette(false),
+                case 2: return new SetPiece { title = "Sunken Temple", hint = "Careful, the ruins move!", tint = new Color(1f, 0.82f, 0.5f), palette = TemplePalette(false),
                                               rooms = new[] { Form.Arch, Form.Rising, Form.Topple, Form.Turnstile, Form.RuneGates, Form.Arch } };
-                case 3: return new SetPiece { title = "Ice Field", hint = "The floes are moving", tint = new Color(0.7f, 0.9f, 1f), palette = PaletteFor(3),
+                case 3: return new SetPiece { title = "Ice Field", hint = "Careful, the ice moves!", tint = new Color(0.7f, 0.9f, 1f), palette = PaletteFor(3),
                                               rooms = new[] { Form.Crossing, Form.ZigZag, Form.Doors, Form.Fork } };
-                case 4: return new SetPiece { title = "Ship Graveyard", hint = "Masts are coming down", tint = new Color(1f, 0.6f, 0.45f), palette = PaletteFor(4),
+                case 4: return new SetPiece { title = "Ship Graveyard", hint = "Watch for falling masts!", tint = new Color(1f, 0.6f, 0.45f), palette = PaletteFor(4),
                                               rooms = new[] { Form.Topple, Form.Crossing, Form.Fork, Form.Topple, Form.ZigZag } };
-                case 6: return new SetPiece { title = "Forest of Arms", hint = "The arms are waking. Watch the suckers' light", tint = new Color(1f, 0.42f, 0.85f), palette = PaletteFor(6),
+                case 6: return new SetPiece { title = "Forest of Arms", hint = "Careful, the arms wake up!", tint = new Color(1f, 0.42f, 0.85f), palette = PaletteFor(6),
                                               rooms = new[] { Form.Arch, Form.Rising, Form.Topple, Form.Turnstile, Form.RuneGates, Form.Doors, Form.Arch } };
-                default: return new SetPiece { title = "Temple of the Deep", hint = "The old stones remember the tide", tint = new Color(0.8f, 0.6f, 1f), palette = TemplePalette(true),
+                default: return new SetPiece { title = "Temple of the Deep", hint = "Careful, the stones move!", tint = new Color(0.8f, 0.6f, 1f), palette = TemplePalette(true),
                                                rooms = new[] { Form.Arch, Form.RuneGates, Form.Rising, Form.Turnstile, Form.Topple, Form.Lagoon, Form.Arch } };
             }
         }

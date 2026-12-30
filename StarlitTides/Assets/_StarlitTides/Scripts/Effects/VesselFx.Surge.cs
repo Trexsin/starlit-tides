@@ -3,9 +3,9 @@
 // The Celestial Wyrm turns comet for a heartbeat:
 //
 //   0.00 s  a pillar of starlight stands up through the dragon, its jaws flare into a
-//           comet's head and its aurora wings give one great downbeat (VesselFx.Motion)
-//   0.00 s  aurora ribbons stream from both wing tips, the tail and the head, drawing the
-//   -0.6 s  dash across the sea (cyan and violet off the wings, gold off the head); the sea
+//           comet's head and its wings give one great downbeat (VesselFx.Motion)
+//   0.00 s  ribbons of light stream from both wing tips, the tail and the head, drawing the
+//   -0.6 s  dash across the sea (in its form's own colours: DragonColours); the sea
 //           carries them away astern as they fade
 //   0.15 s  stars fall from the sky round the path, each a long streak of light, and burst
 //   -1.1 s  into a fountain of sparks where it strikes the water
@@ -78,15 +78,14 @@ namespace StarlitTides
                 }
             }
 
-            Color cyan = new Color(0.45f, 1.5f, 2.6f), violet = new Color(1.3f, 0.55f, 2.4f), gold = new Color(2.6f, 1.8f, 0.7f);
             float L = surgeLen;
-            ribbons.Add(NewRibbon(root.transform, "FX Ribbon Wing L", cyan, violet, 0.13f * L));
-            ribbons.Add(NewRibbon(root.transform, "FX Ribbon Wing R", cyan, violet, 0.13f * L));
-            ribbons.Add(NewRibbon(root.transform, "FX Ribbon Tail", violet, cyan, 0.08f * L));
-            ribbons.Add(NewRibbon(root.transform, "FX Ribbon Head", gold, violet, 0.07f * L));
+            ribbons.Add(NewRibbon(root.transform, "FX Ribbon Wing L", dragonA, dragonB, 0.13f * L));
+            ribbons.Add(NewRibbon(root.transform, "FX Ribbon Wing R", dragonA, dragonB, 0.13f * L));
+            ribbons.Add(NewRibbon(root.transform, "FX Ribbon Tail", dragonB, dragonA, 0.08f * L));
+            ribbons.Add(NewRibbon(root.transform, "FX Ribbon Head", dragonA, dragonB, 0.07f * L));
 
             // the falling stars: long streaks, no drag, gone the moment they reach the sea
-            meteors = NewSystem("FX Falling Stars", root.transform, Vector3.zero, 0f, new Color(2.8f, 2.8f, 3.6f), Stars(), true, 40);
+            meteors = NewSystem("FX Falling Stars", root.transform, Vector3.zero, 0f, dragonA * 1.35f, Stars(), true, 40);
             var mm = meteors.main;
             mm.startSize = new ParticleSystem.MinMaxCurve(0.06f * L, 0.1f * L);
             var mem = meteors.emission; mem.enabled = false;
@@ -103,7 +102,7 @@ namespace StarlitTides
             meteors.Play();
 
             // where they strike: a fountain of sparks, up and falling back
-            sparks = NewSystem("FX Star Sparks", root.transform, Vector3.zero, 2f, new Color(2.2f, 2.2f, 3.2f), Stars(), true, 360);
+            sparks = NewSystem("FX Star Sparks", root.transform, Vector3.zero, 2f, dragonA * 1.1f, Stars(), true, 360);
             var sm = sparks.main;
             sm.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.9f);
             sm.startSize = new ParticleSystem.MinMaxCurve(0.05f * L, 0.11f * L);
@@ -116,7 +115,7 @@ namespace StarlitTides
             sparks.Play();
 
             // the comet's head at the jaws: a star flare and a soft glow, placed by hand
-            cometCore = NewSystem("FX Comet Head", root.transform, Vector3.zero, 2f, new Color(2.4f, 2.1f, 1.6f), Stars(), false, 4);
+            cometCore = NewSystem("FX Comet Head", root.transform, Vector3.zero, 2f, dragonA, Stars(), false, 4);
             var cm = cometCore.main; cm.startLifetime = 100f;
             var ccol = cometCore.colorOverLifetime; ccol.enabled = false;
             var cem = cometCore.emission; cem.enabled = false;
@@ -128,7 +127,7 @@ namespace StarlitTides
             pg.transform.SetParent(root.transform, false);
             pg.AddComponent<MeshFilter>().sharedMesh = PillarMesh();
             MeshRenderer pr = pg.AddComponent<MeshRenderer>();
-            pillarMat = new Material(BoatSkinFx.FxMaterial(3f, new Color(1.6f, 2f, 3.4f))) { name = "Star Pillar" };
+            pillarMat = new Material(BoatSkinFx.FxMaterial(3f, dragonB)) { name = "Star Pillar" };
             pr.sharedMaterial = pillarMat;
             pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             pr.receiveShadows = false;
@@ -142,7 +141,7 @@ namespace StarlitTides
             ng.transform.SetParent(root.transform, false);
             ng.AddComponent<MeshFilter>().sharedMesh = NovaMesh();
             MeshRenderer nr = ng.AddComponent<MeshRenderer>();
-            novaMat = new Material(BoatSkinFx.FxMaterial(1f, new Color(1.4f, 1.7f, 3f))) { name = "Nova" };
+            novaMat = new Material(BoatSkinFx.FxMaterial(1f, dragonB * 0.9f)) { name = "Nova" };
             novaMat.SetFloat(ThicknessId, 0.05f);
             nr.sharedMaterial = novaMat;
             nr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -313,7 +312,7 @@ namespace StarlitTides
                 Vector3 at = fxRoot.InverseTransformPoint(mouth.position);
                 Color w = new Color(1f, 0.95f, 0.85f, Mathf.Clamp01(pulse * 1.3f));
                 cometParts[c++] = new ParticleSystem.Particle { position = at, startSize = 0.26f * surgeLen * pulse, startColor = w, rotation = t * 90f, startLifetime = 100f, remainingLifetime = 100f };
-                cometParts[c++] = new ParticleSystem.Particle { position = at, startSize = 0.16f * surgeLen * pulse, startColor = new Color(0.6f, 0.85f, 1f, w.a), rotation = 45f - t * 60f, startLifetime = 100f, remainingLifetime = 100f };
+                cometParts[c++] = new ParticleSystem.Particle { position = at, startSize = 0.16f * surgeLen * pulse, startColor = new Color(1f, 0.85f, 0.6f, w.a), rotation = 45f - t * 60f, startLifetime = 100f, remainingLifetime = 100f };
             }
             cometCore.SetParticles(cometParts, c);
             if (surging && t > RibbonEmit + RibbonLife + 0.6f && impacts.Count == 0 && meteorsLeft == 0) surging = false;

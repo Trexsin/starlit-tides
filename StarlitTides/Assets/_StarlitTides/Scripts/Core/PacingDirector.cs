@@ -246,17 +246,11 @@ namespace StarlitTides
         void Announce(Beat beat)
         {
             if (OnBeatStarted != null) OnBeatStarted(beat);
-            HudView hud = HudView.Instance;
             VoyageDirector voyage = VoyageDirector.Instance;
             // Lantern Bay keeps its beats quiet: its "hunt" is a few dolphins.
-            if (hud == null || voyage == null || voyage.Stage == 0) return;
-            switch (beat)
-            {
-                case Beat.Hunt: hud.PopupIfQuiet("The hunters are gathering", 2f); break;
-                case Beat.Swarm: hud.PopupIfQuiet("<color=#FF9A7A>The sea is swarming</color>", 1f); break;
-                case Beat.Approach: hud.PopupIfQuiet("Calm water ahead", 2f); break;
-                case Beat.Breather: hud.PopupIfQuiet("The sea settles for a moment", 2f); break;
-            }
+            if (voyage == null || voyage.Stage == 0) return;
+            if (beat == Beat.Hunt) LittleStar.Lesson(LittleStar.Mood.Danger, "Hunters are coming!");
+            else if (beat == Beat.Swarm) LittleStar.Lesson(LittleStar.Mood.Danger, "Watch out, lots of them now!");
         }
     }
 }

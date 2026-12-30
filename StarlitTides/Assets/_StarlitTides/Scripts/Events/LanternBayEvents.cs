@@ -20,7 +20,7 @@ namespace StarlitTides
         public override string Title { get { return "Lantern Festival"; } }
         public override Prize Prize { get { return Prize.Starburst; } }
         public override int Gather { get { return 12; } }
-        public override string Hint { get { return "The village sets its lanterns free. Catch the light they drop"; } }
+        public override string Hint { get { return "Catch the falling light!"; } }
         public override Color Tint { get { return new Color(1f, 0.78f, 0.45f); } }
 
         class Lantern { public EventProps.Prop prop; public float dropZ, phase; public bool drops; }
@@ -80,7 +80,7 @@ namespace StarlitTides
     {
         public override string Title { get { return "Sea Fog"; } }
         public override Prize Prize { get { return Prize.Ward; } }
-        public override string Hint { get { return "Fog rolls in from the bay. Follow the lights, watch for the rocks' rings"; } }
+        public override string Hint { get { return "Follow the lights!"; } }
         public override Color Tint { get { return new Color(0.75f, 0.85f, 1f); } }
 
         readonly HashSet<Obstacle> marked = new HashSet<Obstacle>();
@@ -107,7 +107,7 @@ namespace StarlitTides
                 }
                 yield return null;
             }
-            d.PaySurvived(0.15f, 800f, "Through the fog");
+            d.PaySurvived(0.15f, 800f);
         }
 
         // A ring lights up under each hazard as it comes out of the fog.

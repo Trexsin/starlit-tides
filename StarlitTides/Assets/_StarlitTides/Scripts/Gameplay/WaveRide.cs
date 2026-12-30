@@ -43,7 +43,7 @@ namespace StarlitTides
             sprayTimer = 0f;
             if (SpeedFx.Instance != null) SpeedFx.Instance.AddKick(1.5f);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.BigSplash, boat.transform.position, 0.6f);
-            if (!told && HudView.Instance != null) HudView.Instance.Popup("WAVE RIDE");
+            if (!told && HudView.Instance != null) HudView.Instance.Popup("Wave ride");
             told = true;
         }
 

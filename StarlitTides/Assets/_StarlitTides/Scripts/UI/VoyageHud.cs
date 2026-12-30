@@ -1,16 +1,15 @@
 // VoyageHud: the zone you're in, how far you've sailed this run, and whether the dark is rising.
 //
 //              GLOW REEF  •  1.2 km
-//                objective line (activities, the rising dark, the pull of the deep)
+//                    7 / 12            a small count, only while something is being counted
 //
 // Only the distance covered is shown, never how much of the zone is left.
 // (The progress bar with its par ghost is still built, hidden: showProgressBar.)
-// Past par the dark starts rising and the objective line says so. In a zone the harbour
-// isn't ready for (Harbour.RunShortfall) it says how many pearls are missing.
-// Events can put a line under the bar with SetObjective(); activities have
-// their own line below it (SetActivity), since one can outlast several events.
-// During a boss fight a Calm meter appears under the objective line (SetBoss,
-// SetCalm, ClearBoss) and the activity line moves down below it.
+// What to do is LittleStar's to say; here there is no more than a number: sea events use SetCount(),
+// activities SetActivity() on a line of their own, since one can outlast several events.
+// When light fades faster (past par the dark rises; in a zone the harbour isn't ready for the deep pulls,
+// Harbour.RunShortfall) the plate's edge glows violet and LittleStar says why, once a zone.
+// During a boss fight a thin bar fills as the boss grows calm (SetBoss, SetCalm, ClearBoss).
 //
 // Added at runtime under the HUD canvas, top centre (clear of the boat), on a
 // glass plate with the rest of the HUD's look (UiKit).
@@ -28,19 +27,17 @@ namespace StarlitTides
         const float Width = 520f;
         /// <summary>The old zone progress bar (boat, par ghost, end mark). Off: it gave away how much zone is left.</summary>
         static readonly bool ShowProgressBar = false;
-        static readonly Color Muted = new Color(0.56f, 0.64f, 0.78f);
         static readonly Color Gold = new Color(1f, 0.82f, 0.5f);
         static readonly Color Fill = new Color(0.62f, 0.86f, 1f);
         static readonly Color Dark = new Color(0.62f, 0.38f, 1f);
 
         RectTransform root, boat, ghost, end;
         Image track, fill, boatGlow, ghostGlow, endGlow;
-        TextMeshProUGUI zoneText, distanceText, objectiveText, activityText, bossText, calmText;
+        TextMeshProUGUI zoneText, distanceText, countText, activityText;
         RectTransform bossRoot;
-        Image calmFill, calmTrack;
+        Image calmFill, calmTrack, plateEdge;
         CanvasGroup bossGroup;
         bool bossOn;
-        string bossTitle = "";
         Color bossTint = Color.white;
         float calm, calmShown;
         const float CalmWidth = 300f;
@@ -50,39 +47,35 @@ namespace StarlitTides
 
         // Last values written to the texts, so a string is only built when something changes.
         string zoneShown;
-        int distanceShown = -1, darkSecondsShown = -1, calmPercentShown = -1, missingShown = -1;
-        bool deepOn;   // the objective line is showing the pull of the deep
-
-        string objective = "";
-        Color objectiveColor = Color.white;
-        float objectiveUntil = -1f;
+        int distanceShown = -1;
+        int darkTold = -1, deepTold = -1;   // the stage LittleStar last spoke of it in
+        float edgeGlow;
 
         void Awake() { Instance = this; }
         void OnDestroy() { if (Instance == this) Instance = null; }
 
-        /// <summary>Shows a line under the progress bar (a timer, a count). Empty clears it.
-        /// With seconds > 0 it clears itself after that long.</summary>
-        public void SetObjective(string text, Color color, float seconds = 0f)
+        /// <summary>The small count of a sea event: "7 / 12". Empty hides it.</summary>
+        public void SetCount(string text, Color color)
         {
-            objective = text ?? "";
-            objectiveColor = color;
-            objectiveUntil = seconds > 0f ? Time.unscaledTime + seconds : -1f;
+            if (countText == null) return;
+            countText.text = text ?? "";
+            countText.color = Bright(color);
         }
 
-        public void SetObjective(string text) { SetObjective(text, Color.white); }
+        static Color Bright(Color c) { c = Color.Lerp(c, Color.white, 0.35f); c.a = 1f; return c; }
 
-        /// <summary>The activity line (under the objective): "GATES 3/7". Empty hides it.</summary>
+        /// <summary>The small count of an activity: "3 / 7". Empty hides it.</summary>
         public void SetActivity(string text, Color color)
         {
             if (activityText == null) return;
             activityText.text = text ?? "";
-            activityText.color = color;
+            activityText.color = Bright(color);
         }
 
-        /// <summary>Shows the Calm meter for a boss fight.</summary>
-        public void SetBoss(string title, Color tint)
+        /// <summary>Shows the calm bar for a boss fight.</summary>
+        public void SetBoss(Color tint)
         {
-            bossOn = true; bossTitle = title ?? ""; bossTint = tint;
+            bossOn = true; bossTint = tint;
             calm = calmShown = 0f;
         }
 
@@ -145,58 +138,34 @@ namespace StarlitTides
                 distanceText.text = (distance / 10f).ToString("0.0") + " km";
             }
 
-            if (objectiveUntil > 0f && Time.unscaledTime > objectiveUntil) { objective = ""; objectiveUntil = -1f; }
-            if (voyage.OverPar > 0f && string.IsNullOrEmpty(objective))
+            // Light is fading faster: the plate's edge glows violet, and LittleStar says why once a zone.
+            bool late = voyage.OverPar > 0f, deep = !bossOn && Harbour.DeepPull > 0f;
+            edgeGlow = Mathf.MoveTowards(edgeGlow, late || deep ? 1f : 0f, Time.unscaledDeltaTime);
+            plateEdge.color = Color.Lerp(new Color(1f, 1f, 1f, 0.1f), new Color(Dark.r, Dark.g, Dark.b, 0.6f + 0.35f * pulse), edgeGlow);
+            if (voyage.ZoneTime < 1f) darkTold = deepTold = -1;
+            if (game == null || !game.IsPlaying || BossCinematic.Playing) return;
+            if (deep && deepTold != voyage.Stage && voyage.ZoneTime > 7f && !LittleStar.Talking)
             {
-                int darkSeconds = Mathf.Max(0, Mathf.FloorToInt(voyage.OverPar));
-                if (darkSeconds != darkSecondsShown)
-                {
-                    darkSecondsShown = darkSeconds;
-                    objectiveText.text = "THE DARK IS RISING  +" + VoyageDirector.FormatTime(voyage.OverPar);
-                }
-                Color oc = Dark; oc.a = 0.75f + 0.25f * pulse;
-                objectiveText.color = oc;
+                deepTold = voyage.Stage;
+                int missing = Harbour.RunShortfall;   // (a Daily Voyage: no pearls would help)
+                LittleStar.Say(LittleStar.Mood.Danger, "Your light fades faster here!" + (missing > 0 ? "\nSpend " + missing + (missing == 1 ? " pearl" : " pearls") + " at the harbour" : ""), 0, "deep");
             }
-            else if (string.IsNullOrEmpty(objective) && !bossOn && Harbour.DeepPull > 0f)
+            if (late && darkTold != voyage.Stage && !LittleStar.Talking)
             {
-                darkSecondsShown = -1;
-                int missing = Harbour.RunShortfall;
-                if (missing != missingShown || !deepOn)
-                {
-                    missingShown = missing;
-                    objectiveText.text = "THE DEEP PULLS AT YOUR LANTERN" + (missing > 0 ? "   HARBOUR NEEDS " + missing + (missing == 1 ? " PEARL" : " PEARLS") : "");   // (a Daily Voyage: no pearls would help)
-                }
-                deepOn = true;
-                Color dc = Dark; dc.a = 0.65f + 0.2f * pulse;
-                objectiveText.color = dc;
-                return;
+                darkTold = voyage.Stage;
+                LittleStar.Say(LittleStar.Mood.Danger, "Hurry, it's getting dark!");
             }
-            else
-            {
-                darkSecondsShown = -1;
-                objectiveText.text = objective;
-                objectiveText.color = objectiveColor;
-            }
-            deepOn = false;
         }
 
         void UpdateBoss(float pulse)
         {
             bossGroup.alpha = Mathf.MoveTowards(bossGroup.alpha, bossOn ? 1f : 0f, Time.unscaledDeltaTime * 3f);
-            activityText.rectTransform.anchoredPosition = new Vector2(0f, bossOn ? -76f : -42f);
+            activityText.rectTransform.anchoredPosition = new Vector2(0f, bossOn || countText.text.Length > 0 ? -42f : -12f);
             if (bossGroup.alpha <= 0f) return;
             calmShown = Mathf.MoveTowards(calmShown, calm, Time.unscaledDeltaTime * 0.8f);
             calmFill.fillAmount = calmShown;
             Color c = bossTint; c.a = 1f;
             calmFill.color = Color.Lerp(c, Color.white, calmShown >= 1f ? pulse * 0.5f : 0f);
-            bossText.text = bossTitle;
-            bossText.color = Color.Lerp(c, Color.white, 0.35f);
-            int calmPercent = Mathf.RoundToInt(calmShown * 100f);
-            if (calmPercent != calmPercentShown)
-            {
-                calmPercentShown = calmPercent;
-                calmText.text = "CALM " + calmPercent + "%";
-            }
         }
 
         bool TryBuild()
@@ -219,7 +188,7 @@ namespace StarlitTides
             Picture("Shade", root, UiKit.Glow, new Color(0.02f, 0.01f, 0.06f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -26f), new Vector2(ShowProgressBar ? Width + 900f : 900f, 210f));
             float plateW = ShowProgressBar ? Width + 420f : 440f;
             Image plate = UiKit.Image("Plate", root, UiKit.Pill, new Color(0.02f, 0.03f, 0.08f, 0.62f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(plateW, 40f), true, 0.8f);
-            UiKit.Image("Plate Edge", root, UiKit.OutlineThin, new Color(1f, 1f, 1f, 0.1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(plateW, 40f), true, 0.5f);
+            plateEdge = UiKit.Image("Plate Edge", root, UiKit.OutlineThin, new Color(1f, 1f, 1f, 0.1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(plateW, 40f), true, 0.5f);
             plate.raycastTarget = false;
 
             Vector2 left = new Vector2(0f, 0.5f);
@@ -255,17 +224,17 @@ namespace StarlitTides
             Picture("Core", boat, UiKit.Sparkle, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18, 18));
             bar.gameObject.SetActive(ShowProgressBar);
 
-            objectiveText = Label("Objective", root, "", titleFont, 18, Color.white, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -14f), new Vector2(900, 28));
-            UiKit.Shadow(objectiveText);
-            objectiveText.rectTransform.pivot = new Vector2(0.5f, 1f);
-            objectiveText.characterSpacing = 3f;
-            activityText = Label("Activity", root, "", titleFont, 18, Color.white, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -42f), new Vector2(900, 28));
+            countText = Label("Count", root, "", bodyFont, 24, Color.white, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -12f), new Vector2(900, 30));
+            UiKit.Shadow(countText);
+            countText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            countText.fontStyle = FontStyles.Bold;
+            activityText = Label("Activity", root, "", bodyFont, 24, Color.white, TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0f, -42f), new Vector2(900, 28));
             UiKit.Shadow(activityText);
             activityText.rectTransform.pivot = new Vector2(0.5f, 1f);
-            activityText.characterSpacing = 3f;
+            activityText.fontStyle = FontStyles.Bold;
 
-            // The boss's Calm meter: NAME [=====-----] CALM 40%
-            bossRoot = Rect("Boss", root, new Vector2(0.5f, 0f), new Vector2(0f, -56f), new Vector2(CalmWidth, 20f));
+            // The boss's calm bar
+            bossRoot = Rect("Boss", root, new Vector2(0.5f, 0f), new Vector2(0f, -22f), new Vector2(CalmWidth, 20f));
             bossGroup = bossRoot.gameObject.AddComponent<CanvasGroup>();
             bossGroup.alpha = 0f;
             Vector2 bl = new Vector2(0f, 0.5f);
@@ -276,11 +245,6 @@ namespace StarlitTides
             calmFill.type = Image.Type.Filled;
             calmFill.fillMethod = Image.FillMethod.Horizontal;
             calmFill.fillAmount = 0f;
-            bossText = Label("Name", bossRoot, "", titleFont, 17, Gold, TextAlignmentOptions.Right, bl, new Vector2(-14f, 0f), new Vector2(320, 24));
-            bossText.rectTransform.pivot = new Vector2(1f, 0.5f);
-            bossText.characterSpacing = 4f;
-            calmText = Label("Calm", bossRoot, "", bodyFont, 16, Muted, TextAlignmentOptions.Left, new Vector2(1f, 0.5f), new Vector2(14f, 0f), new Vector2(160, 24));
-            calmText.rectTransform.pivot = new Vector2(0f, 0.5f);
             return true;
         }
 

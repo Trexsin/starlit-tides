@@ -28,8 +28,8 @@
 //          will strike along glows and ripples, slides to follow you, locks,
 //          and then lashes down. Two or three lashes, quicker each time.
 // Both ask the AttackDirector for a turn (darts have their own small pool so
-// a bloom feels alive) and use its aim. A burst of light stuns a jelly: it
-// dims, sinks away and leaves an orb.
+// a bloom feels alive; in Glow Reef they take turns) and use its aim. A burst
+// of light stuns a jelly: it dims, sinks away and leaves an orb.
 
 using UnityEngine;
 
@@ -392,7 +392,10 @@ namespace StarlitTides
                     extraDrift = current;
                     attackCooldown -= dt;
                     float dz = pos.z - b.z, dx = Mathf.Abs(pos.x - b.x);
-                    int pool = director != null ? director.MaxStrikers + 2 : 3;
+                    // Glow Reef teaches the sting: no more jellies at once than the zone's other hunters (one).
+                    VoyageDirector voyage = VoyageDirector.Instance;
+                    bool reef = voyage != null && voyage.ZoneIndex == 1;
+                    int pool = director != null ? director.MaxStrikers + (reef ? 0 : 2) : 3;
                     darting.RemoveAll(j => j == null || !j.isActiveAndEnabled);
                     if (playing && attacksLeft > 0 && attackCooldown <= 0f && dz > 1.5f && dz < 16f && dx < 11f
                         && darting.Count < pool && Time.time - lastDart > 0.25f && director != null)

@@ -1,7 +1,7 @@
 // SeaPrizes: what a sea event or an activity is played for.
 //
-// Every event names its prize on the banner and under the zone's name, and pays it on top of the
-// usual light, points and XP when it is done well (SeaEventDirector.WinPrize):
+// Every event has one, paid on top of the usual light, points and XP when it is done well
+// (SeaEventDirector.WinPrize). LittleStar holds it up and says what it does:
 //
 //   Card       a whole level: the card screen opens
 //   Pearl      one pearl for the harbour
@@ -54,15 +54,19 @@ namespace StarlitTides
             }
         }
 
-        /// <summary>What it does, for the moment it is won.</summary>
+        /// <summary>What it does, for the moment it is won (LittleStar holds it up).</summary>
         static string Says(Prize p)
         {
             switch (p)
             {
-                case Prize.Recharge: return "every ability is ready";
-                case Prize.Ward: return "the next hit is taken for you";
-                case Prize.Bright: return "orbs give 40% more light for a minute";
-                case Prize.Calm: return "light fades 40% slower for a minute";
+                case Prize.Card: return "You won a free card!";
+                case Prize.Pearl: return "You won a pearl!";
+                case Prize.Starburst: return "Starburst! Double points!";
+                case Prize.Recharge: return "Your abilities are ready!";
+                case Prize.Ward: return "This blocks the next hit!";
+                case Prize.Fill: return "Your light is full!";
+                case Prize.Bright: return "Orbs give more light now!";
+                case Prize.Calm: return "Your light lasts longer now!";
                 default: return "";
             }
         }
@@ -115,9 +119,7 @@ namespace StarlitTides
             if (p == Prize.Recharge && (abilities == null || !abilities.AnyRecharging(null))) p = Prize.Ward;
             if (p == Prize.Fill && (meter == null || meter.Value > meter.MaxValue * 0.9f)) p = Prize.Ward;
 
-            // (the popup first: a pearl or a card adds its own line to it)
-            string says = Says(p);
-            if (HudView.Instance != null) HudView.Instance.Popup(Coloured(p) + (says.Length > 0 ? "  <size=55%>" + says + "</size>" : ""));
+            LittleStar.Gift(Tint(p), Says(p));
             switch (p)
             {
                 case Prize.Card: ActivityDirector.BonusXp(1f); break;
@@ -166,7 +168,7 @@ namespace StarlitTides
                 if (brightOver || calmOver)
                 {
                     RunCards.Rebuild();
-                    if (HudView.Instance != null) HudView.Instance.PopupIfQuiet(brightOver ? "The orbs dim again" : "The flame burns as before");
+                    if (HudView.Instance != null) HudView.Instance.PopupIfQuiet("Boost over");
                 }
             }
 
@@ -203,7 +205,7 @@ namespace StarlitTides
                 AbilityFx.Sparks(p + Vector3.up * 0.8f, 26, c, 7f, 0.55f, 0.2f);
             }
             if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.2f, 0.3f);
-            if (HudView.Instance != null) HudView.Instance.Popup("THE WARD TOOK IT");
+            if (HudView.Instance != null) HudView.Instance.Popup("Blocked");
             return true;
         }
     }

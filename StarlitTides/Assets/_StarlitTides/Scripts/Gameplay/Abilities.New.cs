@@ -170,7 +170,7 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = Evolved ? 11f : R(18f, 16.5f, 15f, 13.5f, 12f);
+            cooldown = Evolved ? 9f : R(14f, 13f, 12f, 10.5f, 9f);
             if (playing) wait -= dt * Haste;
             foreach (Boat d in boats)
             {
@@ -267,7 +267,7 @@ namespace StarlitTides
             AbilityFx.Sparks(p + Vector3.up * 0.4f, 34, Paper * 0.7f, 6f, 0.8f, 0.26f);
             AbilityFx.Motes(p, 14, Paper * 0.4f, 1.2f, 1.4f, 0.3f);
             AbilitySystem.Ripple(p, 2.5f, 1.3f, 0.7f);
-            if (HudView.Instance != null) HudView.Instance.Popup("FOOLED");
+            if (HudView.Instance != null) HudView.Instance.Popup("Fooled");
         }
 
         /// <summary>The folded paper boat, for anything else that needs one.</summary>
@@ -403,7 +403,7 @@ namespace StarlitTides
                 AbilitySystem.Ripple(at, 3f, 1.3f, 0.8f);
                 ally.EndCharm();
                 allies.Remove(ally);
-                if (HudView.Instance != null) HudView.Instance.Popup("<color=#D2A8FF>YOUR ALLY TOOK IT</color>");
+                if (HudView.Instance != null) HudView.Instance.Popup("<color=#D2A8FF>Blocked</color>");
                 return true;
             }
             return false;
@@ -470,7 +470,7 @@ namespace StarlitTides
 
         void Give(BoatController boat)
         {
-            if (boat.lightMeter != null) boat.lightMeter.Add(Evolved ? 0.15f : R(0.06f, 0.065f, 0.07f, 0.075f, 0.08f));
+            if (boat.lightMeter != null) boat.lightMeter.Add(Evolved ? 0.22f : R(0.1f, 0.115f, 0.13f, 0.145f, 0.16f));
             Vector3 b = boat.transform.position;
             AbilitySystem.Ripple(b, Petals * 1.3f, 1.3f, 0.9f);
             AbilityFx.Flare(b + Vector3.up * 0.9f, 6f, Heart * 0.8f, 0.4f);
@@ -596,7 +596,7 @@ namespace StarlitTides
 
         public override void Tick(float dt, bool playing, BoatController boat)
         {
-            cooldown = Evolved ? 32f : R(45f, 42.5f, 40f, 38f, 36f);
+            cooldown = Evolved ? 25f : R(42f, 39f, 36f, 33f, 30f);
             if (playing)
             {
                 wait -= dt * Haste;

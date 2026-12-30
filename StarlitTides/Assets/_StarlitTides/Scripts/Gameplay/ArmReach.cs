@@ -185,7 +185,7 @@ namespace StarlitTides
             boat.Grab(basePos, HoldTime, 3.5f);
             holdLeft = HoldTime;
             step = Step.Hold;
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#FF6A50>GRABBED!</color>  Dash to tear free");
+            LittleStar.Say(LittleStar.Mood.Danger, "Dash to break free!", 2);
             return true;
         }
 

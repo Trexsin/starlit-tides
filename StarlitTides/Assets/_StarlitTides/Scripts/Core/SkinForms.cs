@@ -5,6 +5,9 @@
 //   Wayfarer        XP +5 / 10%                                  Blank Page         draw new cards, 1 / 2 a voyage (LevelSystem)
 //   Indigo Tide     hits cost -8 / 12%                           Wave Ride          a dash forward rides a wave, 2 / 3 seconds (WaveRide)
 //   Night Blade     dash back 6 / 10% sooner, near misses +1 / 1.5% light  Bullet Time  the sea slows as an attack lands, 1.2 / 1.6 seconds (BulletTime)
+//   Phoenix         orb light +6 / 9%, recharge  +6 / 9%         From the Ashes     once a voyage: catch 5 / 4 orbs to be reborn (FromTheAshes)
+//   Crane           warning +8 / 12%, hits cost -8 / 12%         Ice Road           4 / 6 seconds of ice no creature attacks on (IceRoad)
+//   Wanderer        light fades -6 / 9%, creature hits -8 / 12%  Kraken's Debt      an arm drags 1 / 2 hunters under for good (KrakensDebt)
 //   Celestial Wyrm  max light, warning +8 / 12%, recharge +6 / 9%  The Dragon Wakes  6 / 8 seconds of storm (DragonWakes)
 //
 // A form is earned, never bought: zones cleared in the skin and the form's quests, and the rarer
@@ -116,9 +119,93 @@ namespace StarlitTides
             },
             new Path
             {
+                skin = "phoenix",
+                vessels = new[] { "BoatSkins/phoenix_2", "BoatSkins/phoenix_3" },
+                epithets = new[] { "Black wings, and a tail of red fire", "Every feather edged in flame" },
+                ability = "From the Ashes",
+                describe = f => "Light gone? Catch " + (f >= 3 ? "4" : "5") + " orbs to be reborn, once a voyage",
+                stat = f => f >= 3 ? "+9% light from orbs, +9% recharge" : "+6% light from orbs, +6% recharge",
+                apply = f =>
+                {
+                    RunModifiers.OrbLightMul *= f >= 3 ? 1.09f : 1.06f;
+                    RunModifiers.AbilityHaste *= f >= 3 ? 1.09f : 1.06f;
+                },
+                // (it lives close to the dark and comes back from it; then it has to die to rise)
+                awaken = new[]
+                {
+                    Q("rekindle", On.Rekindle, 3, "Rekindled", "Go from under 25% light to over 60%, 3 times"),
+                    Q("lastlight", On.DimCalm, 1, "By the Last Light", "Calm a guardian with under 20% light"),
+                    Best("blaze", On.Combo, 25, "Blaze", "Reach a 25 combo"),
+                },
+                ascend = new[]
+                {
+                    Q("rise", On.Reborn, 5, "Rise Again", "Be reborn From the Ashes 5 times"),
+                    Q("fire", On.CleanRun, 5, "Untouched Flame", "Reach a guardian without a hit, 5 times"),
+                    Best("dawn", On.Zone, 6, "Dawn over the Deep", "Reach the sixth zone"),
+                },
+                button = new Card { id = FromTheAshes.CardId, name = "From the Ashes", kind = CardKind.Gift, rarity = Rarity.Legendary, active = false, glyph = "FA", color = new Color(1f, 0.3f, 0.18f) },
+            },
+            new Path
+            {
+                skin = "crane",
+                vessels = new[] { "BoatSkins/crane_2", "BoatSkins/crane_3" },
+                epithets = new[] { "In white, with a veil of frost", "The Snow Crane, veiled from crown to tail" },
+                ability = "Ice Road",
+                describe = f => (f >= 3 ? "6" : "4") + " seconds of ice: no creature attacks you on it",
+                stat = f => f >= 3 ? "+12% attack warning, hits cost 12% less light" : "+8% attack warning, hits cost 8% less light",
+                apply = f =>
+                {
+                    RunModifiers.TelegraphMul *= f >= 3 ? 1.12f : 1.08f;
+                    RunModifiers.DamageTakenMul *= f >= 3 ? 0.88f : 0.92f;
+                },
+                // (calm and unhurried; then its own road through the deep)
+                awaken = new[]
+                {
+                    Q("stillness", On.CleanMinute, 10, "Stillness", "Sail a full minute without a hit, 10 times"),
+                    Q("feather", On.NearMiss, 80, "By a Feather", "Slip past 80 dangers"),
+                    Best("dance", On.Combo, 20, "The Crane's Dance", "Reach a 20 combo"),
+                },
+                ascend = new[]
+                {
+                    Q("road", On.Crossing, 40, "The White Road", "Cross 40 Ice Roads without a hit"),
+                    Q("grace", On.Flawless, 4, "Grace", "Calm 4 guardians without a hit"),
+                    Best("winter", On.Zone, 6, "Winter's End", "Reach the sixth zone"),
+                },
+                button = new Card { id = IceRoad.CardId, name = "Ice Road", kind = CardKind.Gift, rarity = Rarity.Legendary, active = true, glyph = "IR", color = new Color(0.6f, 0.85f, 1f) },
+            },
+            new Path
+            {
+                skin = "wanderer",
+                vessels = new[] { "BoatSkins/wanderer_2", "BoatSkins/wanderer_3" },
+                epithets = new[] { "A galleon again, ghost light in every window", "The kraken's own ship, hung with kelp" },
+                ability = "Kraken's Debt",
+                describe = f => f >= 3 ? "Two arms of the kraken drag two hunters under" : "An arm of the kraken drags one hunter under",
+                stat = f => f >= 3 ? "Light fades 9% slower, creature hits cost 12% less" : "Light fades 6% slower, creature hits cost 8% less",
+                apply = f =>
+                {
+                    RunModifiers.DrainMul *= f >= 3 ? 0.91f : 0.94f;
+                    RunModifiers.CreatureDamageMul *= f >= 3 ? 0.88f : 0.92f;
+                },
+                // (a wreck made whole from what the sea gives up; then the kraken's debt, back where it sank)
+                awaken = new[]
+                {
+                    Q("salvage", On.Activity, 6, "Salvage", "Finish 6 sea activities"),
+                    Q("reckoning", On.NearMiss, 90, "Dead Reckoning", "Slip past 90 dangers"),
+                    Best("fathoms", On.Zone, 5, "Full Fathom Five", "Reach the fifth zone"),
+                },
+                ascend = new[]
+                {
+                    Q("debt", On.Drag, 40, "Paid in Full", "Have Kraken's Debt drag 40 hunters under"),
+                    Q("afloat", On.Flawless, 4, "Still Afloat", "Calm 4 guardians without a hit"),
+                    Best("hollow", On.Zone, 7, "Back to the Hollow", "Reach Kraken Hollow"),
+                },
+                button = new Card { id = KrakensDebt.CardId, name = "Kraken's Debt", kind = CardKind.Gift, rarity = Rarity.Legendary, active = true, glyph = "KD", color = new Color(0.35f, 1f, 0.6f) },
+            },
+            new Path
+            {
                 skin = "wyrm",
                 vessels = new[] { "BoatSkins/wyrm_2", "BoatSkins/wyrm_3" },
-                epithets = new[] { "The storm gathers in its scales", "Four wings, and the storm itself" },
+                epithets = new[] { "The Elder, in a mane and antlers of gold", "The King, gold-crowned, its wings on fire" },
                 ability = "The Dragon Wakes",
                 describe = f => (f >= 3 ? "8" : "6") + " seconds: hunters flee, loose rocks shatter, orbs fly in",
                 stat = f => f >= 3 ? "+12% max light and warning, +9% recharge" : "+8% max light and warning, +6% recharge",
@@ -131,7 +218,7 @@ namespace StarlitTides
                 // (it has to be worthy of the storm; then it has to rule the sea with it)
                 awaken = new[]
                 {
-                    Best("breath", On.Combo, 40, "One Long Breath", "Reach a 40 combo"),
+                    Best("breath", On.Combo, 30, "One Long Breath", "Reach a 30 combo"),
                     Q("stormborn", On.StormReach, 3, "Storm-born", "Clear Storm Reach 3 times"),
                     Q("worthy", On.Flawless, 5, "Worthy", "Calm 5 guardians without a hit"),
                 },
@@ -142,7 +229,7 @@ namespace StarlitTides
                     Q("scales", On.CleanZone, 5, "Unmarked Scales", "Clear 5 zones, guardian and all, without a hit"),
                     Q("crown", On.Kraken, 1, "Crown of the Deep", "Calm the Kraken"),
                 },
-                button = new Card { id = DragonWakes.CardId, name = "The Dragon Wakes", kind = CardKind.Gift, rarity = Rarity.Mythic, active = true, glyph = "DW", color = new Color(0.45f, 0.7f, 1f) },
+                button = new Card { id = DragonWakes.CardId, name = "The Dragon Wakes", kind = CardKind.Gift, rarity = Rarity.Mythic, active = true, glyph = "DW", color = new Color(1f, 0.72f, 0.3f) },
             },
         };
 
@@ -172,6 +259,22 @@ namespace StarlitTides
             if (form == earned) PlayerPrefs.DeleteKey(LookKey(s)); else PlayerPrefs.SetInt(LookKey(s), form);
             PlayerPrefs.Save();
             if (BoatSkins.IsEquipped(s)) BoatSkins.Wear(s);
+        }
+
+        // A form just earned is new until the Shipyard has shown it.
+        static string SeenKey(BoatSkin s) { return "ST_BoatFormSeen_" + s.id; }
+
+        /// <summary>Its highest form was earned and hasn't been looked at in the Shipyard yet.</summary>
+        public static bool IsNew(BoatSkin s) { return Of(s) != null && BoatSkins.Owns(s) && Earned(s) > PlayerPrefs.GetInt(SeenKey(s), 1); }
+
+        /// <summary>How many boats have a new form to look at.</summary>
+        public static int NewForms { get { int n = 0; foreach (BoatSkin s in BoatSkins.All) if (IsNew(s)) n++; return n; } }
+
+        public static void MarkSeen(BoatSkin s)
+        {
+            if (!IsNew(s)) return;
+            PlayerPrefs.SetInt(SeenKey(s), Earned(s));
+            PlayerPrefs.Save();
         }
 
         /// <summary>The baked vessel of a form (Resources path).</summary>
@@ -225,6 +328,7 @@ namespace StarlitTides
                 foreach (Quest q in Quests(s, f)) SaveVault.SetInt(QuestKey(s, q), f <= form ? q.target : 0);
             SaveVault.Save();
             PlayerPrefs.DeleteKey(LookKey(s));
+            PlayerPrefs.DeleteKey(SeenKey(s));
             if (BoatSkins.IsEquipped(s)) BoatSkins.Wear(s);
         }
     }

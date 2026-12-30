@@ -438,6 +438,7 @@ namespace StarlitTides
                 new[] { "Steer", "W", "A", "S", "D", "or", "ARROWS" },
                 new[] { "Dash", "SPACE" },
                 new[] { "Active abilities", "Q", "E", "F", "C", "V" },
+                new[] { "Look around the ship", "DRAG", "or", "2 FINGERS" },
                 new[] { "Pause", "ESC" },
                 new[] { "Choose a card", "1", "2", "3", "or", "CLICK" },
                 new[] { "Photo mode", "P" },
@@ -461,6 +462,7 @@ namespace StarlitTides
                 new[] { "Dash", "BIG BUTTON" },
                 new[] { "Active abilities", "PICTURE BUTTONS" },
                 new[] { "Slow down", "SMALL BUTTON" },
+                new[] { "Look around the ship", "SWIPE ON THE RIGHT" },
                 new[] { "Pause", "TOP RIGHT" },
                 new[] { "Choose a card", "TAP IT" },
                 new[] { "Arrow buttons instead", "SETTINGS" },
@@ -487,8 +489,8 @@ namespace StarlitTides
             UiKit.Image("Rule", panel, UiKit.FadeSide, UiKit.Alpha(Gold, 0.2f), C, new Vector2(0, 170), new Vector2(660, 2));
             for (int r = 0; r < rows.Length; r++)
             {
-                float y = 136f - r * 47f;
-                if (r % 2 == 0) UiKit.Image("Stripe", panel, UiKit.RoundedSmall, new Color(1f, 1f, 1f, 0.025f), C, new Vector2(0, y), new Vector2(690, 44), true);
+                float y = 138f - r * 42f;   // nine rows fit
+                if (r % 2 == 0) UiKit.Image("Stripe", panel, UiKit.RoundedSmall, new Color(1f, 1f, 1f, 0.025f), C, new Vector2(0, y), new Vector2(690, 40), true);
                 UiKit.Text("Action", panel, rows[r][0], false, 20, Ink, TextAlignmentOptions.Left, C, new Vector2(-180, y), new Vector2(310, 40));
                 float x = 0f;
                 for (int i = 1; i < rows[r].Length; i++)
@@ -699,7 +701,7 @@ namespace StarlitTides
             InfoTile(root, new Vector2(0, -180), "log_activities", new Color(0.55f, 1f, 0.75f), "CHALLENGES & EVENTS",
                      "Sail into a beacon of light to take on a challenge for score and XP. Sea events change the waters for a while.");
             InfoTile(root, new Vector2(540, -180), "pearl", new Color(1f, 0.92f, 0.85f), "HARBOUR & PEARLS",
-                     "Spend pearls in the " + Kb("Harbour") + " (main menu). Deeper zones drain your lantern faster until enough is invested there.");
+                     "Every run raises your Captain Level, which opens upgrades in the " + Kb("Harbour") + ". Pearls buy them, and deeper zones need pearls invested.");
         }
 
         void InfoTile(Transform root, Vector2 at, string icon, Color tint, string title, string body)

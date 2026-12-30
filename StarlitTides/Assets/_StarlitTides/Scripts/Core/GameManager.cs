@@ -96,11 +96,16 @@ namespace StarlitTides
         }
 
         // Closed while the revive was on offer: the run counts as it stands.
-        void OnApplicationQuit() { if (choosing) EndRun(); }
+        void OnApplicationQuit()
+        {
+            CaptainLevel.Bank();
+            if (choosing) EndRun();
+        }
 
         // A phone call or the home button mid-run: come back to the pause menu, not to a crash.
         void OnApplicationPause(bool paused)
         {
+            if (paused) CaptainLevel.Bank();   // phones may close the game while it is away
             if (paused && Application.isMobilePlatform && State == GameState.Playing) Pause();
         }
 
@@ -158,6 +163,7 @@ namespace StarlitTides
             GameRandom.BeginRun();
             RouteChoice.Clear();
             Pearls.BeginRun();
+            CaptainLevel.BeginRun();
             SkinForms.BeginRun();
             RunModifiers.Reset();
             if (lightMeter != null) lightMeter.ResetMeter();
@@ -198,6 +204,7 @@ namespace StarlitTides
 
         public void Restart()
         {
+            CaptainLevel.LeaveRun();
             Time.timeScale = 1f;
             int sceneIndex = SceneManager.GetActiveScene().buildIndex;
             if (sceneIndex < 0) sceneIndex = 0;

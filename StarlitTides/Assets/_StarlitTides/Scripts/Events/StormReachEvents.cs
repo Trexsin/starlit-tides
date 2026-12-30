@@ -18,7 +18,8 @@ namespace StarlitTides
     {
         public override string Title { get { return "Lightning"; } }
         public override Prize Prize { get { return Prize.Recharge; } }
-        public override string Hint { get { return "The storm is aiming at you. Steer out of the rings"; } }
+        public override string Hint { get { return "Get out of the rings!"; } }
+        public override bool Danger { get { return true; } }
         public override Color Tint { get { return new Color(0.8f, 0.85f, 1f); } }
 
         const float Radius = 3.2f;
@@ -61,7 +62,7 @@ namespace StarlitTides
                 }
                 yield return null;
             }
-            d.PaySurvived(0.16f, 1100f, "The storm missed");
+            d.PaySurvived(0.16f, 1100f);
         }
 
         static void Hit(SeaEventDirector d, Vector3 at)
@@ -80,7 +81,7 @@ namespace StarlitTides
         public override bool HoldsEncounters { get { return false; } }   // the hunters keep coming
         public override string Title { get { return "Giant Swells"; } }
         public override Prize Prize { get { return Prize.Calm; } }
-        public override string Hint { get { return "Huge swells lift the sea. Ride the crests for their orbs"; } }
+        public override string Hint { get { return "Ride the wave tops for orbs!"; } }
         public override Color Tint { get { return new Color(0.6f, 0.8f, 1f); } }
 
         public override IEnumerator Run(SeaEventDirector d)
@@ -103,7 +104,7 @@ namespace StarlitTides
                 yield return Ease(ocean, 0.15f, 2.5f);
             }
             yield return Ease(ocean, 0f, 2f);
-            d.PaySurvived(0.16f, 1100f, "Rode the swells");
+            d.PaySurvived(0.16f, 1100f);
         }
 
         static IEnumerator Ease(OceanController ocean, float to, float seconds)

@@ -17,12 +17,13 @@
 //             Night     "Afterburner": the engine's shutters spin up, the fins fold back and
 //             Blade     a straight blue-to-pink plume with standing shock diamonds stabs out
 //                       behind, longer than the boat, shooting ions (VesselFx.Engine)
-//             Wyrm      "Starfall Surge": the dragon turns comet. A pillar of starlight
+//             Wyrm      "Starfall Surge", in the colours of its form (pearl, gold, fire):
+//                       the dragon turns comet. A pillar of starlight
 //                       stands up through it, its jaws blaze into a comet's head, its
-//                       aurora wings give one great downbeat shedding stardust, aurora
-//                       ribbons stream from wing tips, tail and head along the dash, and
+//                       wings give one great downbeat shedding stardust, ribbons of light
+//                       stream from wing tips, tail and head along the dash, and
 //                       stars fall from the sky round its path, bursting into sparks on
-//                       the sea (VesselFx.Surge); star streaks, starbursts, an aurora flash
+//                       the sea (VesselFx.Surge); star streaks, starbursts, a flash
 //
 // The Shipyard preview shows a dash every few seconds, so it can be seen before buying.
 // Every particle is a soft round dot or a star flare (StarlitAbilityFx), never a square,
@@ -103,16 +104,16 @@ namespace StarlitTides
             switch (skinId)
             {
                 case "phoenix":
-                    flashColor = new Color(1f, 0.55f, 0.2f);
-                    Ambient("FX Embers", c + Vector3.up * s.y * 0.1f, Vector3.Scale(s, new Vector3(0.8f, 0.5f, 0.7f)), 0f, new Color(2.6f, 1.1f, 0.3f),
-                        Grad(new Color(1f, 0.9f, 0.5f), new Color(1f, 0.45f, 0.12f), new Color(1f, 0.25f, 0.1f)), 34f, new Vector2(1f, 2f), new Vector2(0.07f, 0.17f), new Vector2(0.5f, 1.2f), 0.3f, true);
-                    Ambient("FX Cinder Wake", stern, sternBox, 0f, new Color(2.4f, 0.9f, 0.25f),
-                        Grad(new Color(1f, 0.75f, 0.3f), new Color(1f, 0.35f, 0.1f)), 24f, new Vector2(0.8f, 1.4f), new Vector2(0.08f, 0.18f), new Vector2(0.05f, 0.25f), 0.2f, true);
-                    burstA = Burst("FX Flame Feathers", 0f, new Color(2.8f, 1.2f, 0.35f), Grad(new Color(1f, 0.9f, 0.5f), new Color(1f, 0.35f, 0.1f)), new Vector2(0.35f, 0.6f), new Vector2(0.12f, 0.22f), true);
-                    burstB = Burst("FX Cinders", 0f, new Color(2.6f, 1f, 0.3f), Grad(new Color(1f, 0.75f, 0.3f), new Color(1f, 0.4f, 0.12f)), new Vector2(0.8f, 1.3f), new Vector2(0.06f, 0.12f), false);
+                    flashColor = new Color(1f, 0.3f, 0.2f);
+                    Ambient("FX Embers", c + Vector3.up * s.y * 0.1f, Vector3.Scale(s, new Vector3(0.8f, 0.5f, 0.7f)), 0f, new Color(2.8f, 0.5f, 0.25f),
+                        Grad(new Color(1f, 0.7f, 0.5f), new Color(1f, 0.2f, 0.12f), new Color(0.8f, 0.06f, 0.06f)), 34f, new Vector2(1f, 2f), new Vector2(0.07f, 0.17f), new Vector2(0.5f, 1.2f), 0.3f, true);
+                    Ambient("FX Cinder Wake", stern, sternBox, 0f, new Color(2.6f, 0.4f, 0.22f),
+                        Grad(new Color(1f, 0.45f, 0.3f), new Color(0.9f, 0.1f, 0.08f)), 24f, new Vector2(0.8f, 1.4f), new Vector2(0.08f, 0.18f), new Vector2(0.05f, 0.25f), 0.2f, true);
+                    burstA = Burst("FX Flame Feathers", 0f, new Color(3f, 0.55f, 0.28f), Grad(new Color(1f, 0.7f, 0.5f), new Color(0.9f, 0.1f, 0.08f)), new Vector2(0.35f, 0.6f), new Vector2(0.12f, 0.22f), true);
+                    burstB = Burst("FX Cinders", 0f, new Color(2.8f, 0.45f, 0.25f), Grad(new Color(1f, 0.45f, 0.3f), new Color(0.9f, 0.12f, 0.08f)), new Vector2(0.8f, 1.3f), new Vector2(0.06f, 0.12f), false);
                     if (SetupWings(2f, 0.72f, 30f))
                     {
-                        bodyFx = Burst("FX Wing Fire", 0f, new Color(2.8f, 1.15f, 0.3f), Grad(new Color(1f, 0.92f, 0.55f), new Color(1f, 0.5f, 0.12f), new Color(1f, 0.25f, 0.08f)), new Vector2(0.35f, 0.65f), new Vector2(0.2f, 0.42f), false);
+                        bodyFx = Burst("FX Wing Fire", 0f, new Color(3f, 0.55f, 0.28f), Grad(new Color(1f, 0.72f, 0.55f), new Color(1f, 0.2f, 0.12f), new Color(0.8f, 0.06f, 0.06f)), new Vector2(0.35f, 0.65f), new Vector2(0.2f, 0.42f), false);
                         bodyRate = 420;
                     }
                     break;
@@ -141,20 +142,21 @@ namespace StarlitTides
                     echoCount = 2;
                     break;
                 case "wyrm":
-                    flashColor = new Color(0.7f, 0.7f, 1f);
-                    Ambient("FX Starfire", new Vector3(c.x, c.y - s.y * 0.1f, c.z), Vector3.Scale(s, new Vector3(0.8f, 0.6f, 0.85f)), 0f, new Color(1.8f, 1.8f, 2.4f),
+                    DragonColours();
+                    flashColor = Color.Lerp(Color.white, dragonB / dragonB.maxColorComponent, 0.6f);
+                    Ambient("FX Starfire", new Vector3(c.x, c.y - s.y * 0.1f, c.z), Vector3.Scale(s, new Vector3(0.8f, 0.6f, 0.85f)), 0f, dragonA * 0.85f,
                         Stars(), 42f, new Vector2(1.6f, 3f), new Vector2(0.05f, 0.13f), new Vector2(0.15f, 0.4f), 0.2f, true);
-                    Ambient("FX Star Wake", stern, new Vector3(s.x * 0.8f, 0.1f, s.z * 0.22f), 2f, new Color(1.6f, 1.6f, 2.4f),
+                    Ambient("FX Star Wake", stern, new Vector3(s.x * 0.8f, 0.1f, s.z * 0.22f), 2f, dragonA * 0.8f,
                         Stars(), 30f, new Vector2(0.9f, 1.6f), new Vector2(0.15f, 0.32f), new Vector2(0f, 0.08f), 0f, true);
-                    burstA = Burst("FX Star Streaks", 0f, new Color(1.8f, 1.6f, 2.6f), Stars(), new Vector2(0.35f, 0.65f), new Vector2(0.1f, 0.2f), true);
-                    burstB = Burst("FX Starbursts", 2f, new Color(1.3f, 1.2f, 1.9f), Stars(), new Vector2(0.45f, 0.8f), new Vector2(0.22f, 0.4f), false);
+                    burstA = Burst("FX Star Streaks", 0f, dragonB, Stars(), new Vector2(0.35f, 0.65f), new Vector2(0.1f, 0.2f), true);
+                    burstB = Burst("FX Starbursts", 2f, dragonB * 0.65f, Stars(), new Vector2(0.45f, 0.8f), new Vector2(0.22f, 0.4f), false);
                     if (mouth != null) breath = Breath();
                     burstACount = 44;
                     burstBCount = 18;
                     burstSpeed = 1.7f;
                     if (SetupWings(1f, 0.95f, 32f) || SetupSerpent())
                     {
-                        bodyFx = Burst("FX Stardust", 0f, new Color(1.6f, 1.6f, 2.6f), Stars(), new Vector2(0.5f, 1f), new Vector2(0.08f, 0.18f), false);
+                        bodyFx = Burst("FX Stardust", 0f, dragonB * 0.9f, Stars(), new Vector2(0.5f, 1f), new Vector2(0.08f, 0.18f), false);
                         bodyRate = 320;
                     }
                     SetupSurge();
@@ -265,9 +267,23 @@ namespace StarlitTides
             return g;
         }
 
-        static Gradient Stars()
+        // The dragon's light, brightest first: pearl and moon-gold, then gold, then gold and fire. Each
+        // form keeps the last one's colour and adds its own, as its body does.
+        Color dragonA = Color.white, dragonB = Color.white;
+
+        void DragonColours()
         {
-            return Grad(new Color(0.55f, 0.9f, 1f), new Color(0.75f, 0.55f, 1f), new Color(1f, 0.82f, 0.45f), new Color(0.9f, 0.92f, 1f));
+            Color pearl = new Color(1.5f, 1.45f, 1.6f), moon = new Color(1.8f, 1.5f, 1.1f), gold = new Color(2.6f, 1.75f, 0.65f), fire = new Color(2.8f, 0.85f, 0.18f);
+            dragonA = form >= 3 ? gold : form == 2 ? moon : pearl;
+            dragonB = form >= 3 ? fire : form == 2 ? gold : moon;
+        }
+
+        Gradient Stars()
+        {
+            Color white = new Color(1f, 0.98f, 0.95f), gold = new Color(1f, 0.8f, 0.4f);
+            if (form >= 3) return Grad(gold, new Color(1f, 0.5f, 0.15f), white, gold);
+            if (form == 2) return Grad(white, gold, new Color(1f, 0.9f, 0.65f), white);
+            return Grad(white, new Color(1f, 0.88f, 0.92f), new Color(1f, 0.93f, 0.75f), white);
         }
 
         ParticleSystem NewSystem(string name, Transform parent, Vector3 at, float mode, Color hdr, Gradient colors, bool world, int max)
@@ -491,7 +507,7 @@ namespace StarlitTides
         {
             switch (skinId)
             {
-                case "phoenix": return i == 0 ? new Color(2.6f, 1.1f, 0.3f) : new Color(2.2f, 0.6f, 0.2f);
+                case "phoenix": return i == 0 ? new Color(2.8f, 0.5f, 0.25f) : new Color(2f, 0.2f, 0.18f);
                 case "crane": return i == 0 ? new Color(1.1f, 1.7f, 2.8f) : new Color(1.6f, 1.9f, 2.4f);
                 case "nightblade": return i % 2 == 0 ? new Color(0.1f, 0.75f, 1.1f) : new Color(1.05f, 0.12f, 0.7f);
                 case "wanderer": return i == 0 ? new Color(0.4f, 2.4f, 1.3f) : new Color(0.3f, 1.8f, 1.6f);

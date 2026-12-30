@@ -48,7 +48,7 @@ namespace StarlitTides
             RunEarned += n;
             SaveVault.SetInt(Key, Total + n);
             SaveVault.Save();   // a few times a run at most, so a crash never loses them
-            if (HudView.Instance != null) HudView.Instance.PopupAppend("<color=#F2E6FF>+" + n + (n == 1 ? " PEARL" : " PEARLS") + "</color>");
+            if (HudView.Instance != null) HudView.Instance.PopupAppend("<color=#F2E6FF>+" + n + (n == 1 ? " pearl" : " pearls") + "</color>");
             if (OnChanged != null) OnChanged();
             return n;
         }

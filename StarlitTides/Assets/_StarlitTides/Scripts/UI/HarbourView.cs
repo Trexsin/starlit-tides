@@ -5,7 +5,7 @@
 //                  grows upward, tier I at the bottom to the capstone star at the top.
 //                  Each upgrade is a medallion whose ring fills as it levels; lines
 //                  between tiers light up as they are bought. A spine on the left shows
-//                  the tier gates (pearls invested, Harbour), and a detail card on the
+//                  the Captain Level each tier starts at, and a detail card on the
 //                  right shows the selected upgrade: now / next and a BUY button.
 //   CAPTAIN'S LOG  a summary card (entries logged as a ring, pearls still in the log,
 //                  CLAIM ALL) next to the goals that pay pearls once (VoyageLog)
@@ -103,11 +103,12 @@ namespace StarlitTides
         }
 
         Canvas canvas;
+        CaptainWheel wheel;   // the Captain Level, in the footer
         GameObject corner, panelRoot, refundButton;
         RectTransform content, purseIcon, badge;
         CanvasGroup group;
-        Image spot, cornerGlow, logBadge, refundEdge;
-        TextMeshProUGUI cornerSub, badgeText, pearlsText, rankText, rankNote, detail, hint, pactNote, pactSummary, logBadgeText, refundText;
+        Image spot, cornerGlow, logBadge, formBadge, refundEdge;
+        TextMeshProUGUI cornerSub, badgeText, pearlsText, rankText, rankNote, detail, hint, pactNote, pactSummary, logBadgeText, formBadgeText, refundText;
         readonly List<Node> nodes = new List<Node>();
         readonly List<Link> links = new List<Link>();
         readonly List<Image> wingFill = new List<Image>();
@@ -207,9 +208,10 @@ namespace StarlitTides
             open = true;
             openTime = Time.unscaledTime;
             panelRoot.SetActive(true);
+            wheel.Set(CaptainLevel.Xp);
             SetMenuInput(false);
-            // Something waiting in the log: show it first.
-            SetTab(VoyageLog.Claimable > 0 ? 1 : tab, false);
+            // A boat's new form, or something waiting in the log: show it first.
+            SetTab(SkinForms.NewForms > 0 ? 3 : VoyageLog.Claimable > 0 ? 1 : tab, false);
             Refresh();
             if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(AudioManager.Ui.Open);
         }
@@ -271,6 +273,7 @@ namespace StarlitTides
         void UpdateHint()
         {
             if (Application.isMobilePlatform) { hint.text = ""; return; }   // no keys on a phone
+            hint.rectTransform.anchoredPosition = new Vector2(tab == 3 ? 80f : 0f, -476f);   // (the Shipyard's line is long: clear of the wheel)
             string tabs = Gamepad.current != null ? "LB / RB" : "Q / E";
             const string sep = "<color=#3A4560>    |    </color>";
             if (tab == 0) hint.text = Kb(tabs) + "  tabs" + sep + Kb("ENTER") + "  buy" + sep + Kb("R") + "  refund all" + sep + Kb("ESC") + "  leave";
@@ -372,28 +375,21 @@ namespace StarlitTides
         {
             if (canvas == null) return;
             int total = Pearls.Total, invested = Harbour.Invested, rank = Harbour.Rank, pact = TidePact.Level;
-            int ready = Harbour.Affordable + VoyageLog.Claimable;
+            int newForms = SkinForms.NewForms, ready = Harbour.Affordable + VoyageLog.Claimable + newForms;
 
             // Corner button.
             string setup = (DailyVoyage.Enabled ? "  <color=#FFD27A>DAILY</color>" : "") + (pact > 0 ? "  <color=#FF8C73>PACT " + pact + "</color>" : "");
-            cornerSub.text = total + (total == 1 ? " pearl" : " pearls") + setup;
+            cornerSub.text = newForms > 0 ? "<color=#FFD27A>New boat form!</color>" : total + (total == 1 ? " pearl" : " pearls") + setup;
             badge.gameObject.SetActive(ready > 0);
             badgeText.text = ready.ToString();
 
             // Header.
             pearlsText.text = total.ToString();
-            rankText.text = Harbour.RankNames[rank - 1].ToUpper() + "   <color=#5C6B88>·</color>   <color=#8FA3C7>RANK " + Roman[rank - 1] + "</color>";
-            int gateTop = Harbour.TierGate[Harbour.TierGate.Length - 1], all = Harbour.TotalCost;
-            if (invested < gateTop)
-            {
-                int nextGate = Harbour.TierGate[rank];
-                rankNote.text = invested + " pearls invested   <color=#8FA3C7>·</color>   <color=#F2E6FF>" + (nextGate - invested) + " more</color> opens tier " + Roman[rank];
-            }
-            else
-            {
-                rankNote.text = invested >= all ? "<color=#FFD27A>HARBOUR MASTER</color>   every upgrade is yours"
-                                                : "Every tier is open   <color=#8FA3C7>·</color>   " + invested + " / " + all + " toward Harbour Master";
-            }
+            int captain = CaptainLevel.Level, all = Harbour.TotalCost;
+            rankText.text = Harbour.RankNames[rank - 1].ToUpper();
+            if (open) wheel.TurnTo(CaptainLevel.Xp);
+            rankNote.text = invested >= all ? "<color=#FFD27A>HARBOUR MASTER</color>   every upgrade is yours"
+                                            : invested + " / " + all + " pearls toward Harbour Master";
 
             // How far the boat can sail with this harbour: the reason to invest.
             int sailsTo = Harbour.ReadyZone(invested);
@@ -405,21 +401,21 @@ namespace StarlitTides
                               + more + (more == 1 ? " more pearl" : " more pearls") + "</color> for " + sea[sailsTo + 1].name + "   <color=#8FA3C7>·</color>   " + invested + " invested";
             }
 
-            // Spine: one gem per tier gate.
+            // Spine: one gem per tier, lit once the Captain Level opens something in it.
             for (int t = 0; t < 4; t++)
             {
-                bool reached = invested >= Harbour.TierGate[t];
+                bool reached = captain >= Harbour.TierLevel[t];
                 spineGem[t].color = reached ? Gold : UiKit.Alpha(Muted, 0.35f);
                 spineNumeral[t].color = reached ? Gold : UiKit.Alpha(Muted, 0.6f);
-                spineNote[t].text = reached ? "" : Harbour.TierGate[t].ToString();
+                spineNote[t].text = reached ? "" : "LV " + Harbour.TierLevel[t];
             }
-            // The gold line runs down between gates as pearls are invested.
+            // The gold line runs down between the gems as the captain gains XP.
             float climb = TierY[0];
             for (int t = 1; t < 4; t++)
             {
-                int lo = Harbour.TierGate[t - 1], hi = Harbour.TierGate[t];
-                if (invested >= hi) { climb = TierY[t]; continue; }
-                climb = Mathf.Lerp(TierY[t - 1], TierY[t], Mathf.Clamp01((invested - lo) / (float)Mathf.Max(1, hi - lo)));
+                int lo = CaptainLevel.XpAt(Harbour.TierLevel[t - 1]), hi = CaptainLevel.XpAt(Harbour.TierLevel[t]);
+                if (CaptainLevel.Xp >= hi) { climb = TierY[t]; continue; }
+                climb = Mathf.Lerp(TierY[t - 1], TierY[t], Mathf.Clamp01((CaptainLevel.Xp - lo) / (float)Mathf.Max(1, hi - lo)));
                 break;
             }
             spineFill.rectTransform.sizeDelta = new Vector2(3f, Mathf.Max(0f, TierY[0] - climb));
@@ -467,6 +463,8 @@ namespace StarlitTides
             claimAllEdge.color = UiKit.Alpha(claimable > 0 ? Gold : Muted, claimable > 0 ? 0f : 0.25f);
             logBadge.gameObject.SetActive(claimable > 0);
             logBadgeText.text = claimable.ToString();
+            formBadge.gameObject.SetActive(newForms > 0);
+            formBadgeText.text = newForms.ToString();
 
             // Tide pact + daily.
             for (int i = 0; i < 3; i++)
@@ -528,8 +526,8 @@ namespace StarlitTides
             }
             else if (!isOpen)
             {
-                n.cost.text = "LOCKED";
-                n.cost.color = UiKit.Alpha(Muted, 0.45f);
+                n.cost.text = "LEVEL " + n.up.opensAt;
+                n.cost.color = UiKit.Alpha(Muted, 0.7f);
                 n.costDot.enabled = false;
             }
             else
@@ -574,7 +572,7 @@ namespace StarlitTides
             shown = n;
             Harbour.Upgrade u = n.up;
             Color wing = WingColor[(int)u.wing];
-            int level = Harbour.Level(u), cost = Harbour.NextCost(u), total = Pearls.Total, invested = Harbour.Invested;
+            int level = Harbour.Level(u), cost = Harbour.NextCost(u), total = Pearls.Total;
             bool isOpen = Harbour.IsOpen(u), cap = u.tier == 4;
 
             dWash.color = UiKit.Alpha(wing, 0.009f);
@@ -628,12 +626,11 @@ namespace StarlitTides
             }
             else if (!isOpen)
             {
-                int gate = Harbour.TierGate[u.tier - 1];
                 buyBg.color = ChipDark;
                 buyEdge.color = UiKit.Alpha(Muted, 0.25f);
-                buyText.text = "TIER " + Roman[u.tier - 1] + " LOCKED";
+                buyText.text = "OPENS AT LEVEL " + u.opensAt;
                 buyText.color = UiKit.Alpha(Muted, 0.75f);
-                buyNote.text = "Opens at " + gate + " pearls invested   ·   " + (gate - invested) + " to go";
+                buyNote.text = "You are Captain Level " + CaptainLevel.Level + "   ·   " + (CaptainLevel.XpAt(u.opensAt) - CaptainLevel.Xp).ToString("N0") + " XP to go";
             }
             else if (total >= cost)
             {
@@ -837,7 +834,7 @@ namespace StarlitTides
         // Painted medallions (tools/harbour_icons/generate_harbour_icons.py -> Resources/HarbourIcons).
         static readonly Dictionary<string, Sprite> iconCache = new Dictionary<string, Sprite>();
 
-        static Sprite Icon(string name)
+        internal static Sprite Icon(string name)
         {
             Sprite sprite;
             if (iconCache.TryGetValue(name, out sprite)) return sprite;
@@ -986,7 +983,7 @@ namespace StarlitTides
 
         void BuildHeader()
         {
-            // Left: title, rank and the next tier gate. Right: the purse and the close button.
+            // Left: title, rank and how far the boat can sail. Right: the purse and the close button.
             TextMeshProUGUI title = UiKit.Text("Heading", content, "THE HARBOUR", true, 42, Gold, TextAlignmentOptions.Left, C, new Vector2(-520, 446), new Vector2(600, 58), 10f);
             if (UiKit.TitleGlow != null) title.fontSharedMaterial = UiKit.TitleGlow;
             rankText = UiKit.Text("Rank", content, "", true, 19, UiKit.Alpha(Gold, 0.85f), TextAlignmentOptions.Left, C, new Vector2(-480, 400), new Vector2(680, 28), 4f);
@@ -1045,12 +1042,13 @@ namespace StarlitTides
                 b.transition = Selectable.Transition.None;
                 b.navigation = new Navigation { mode = Navigation.Mode.None };
                 b.onClick.AddListener(() => SetTab(captured, true));
-                if (i == 1)
+                if (i == 1 || i == 3)
                 {
                     RectTransform badgeRt = UiKit.Rect("Badge", rt, new Vector2(1f, 1f), new Vector2(-4, -4), new Vector2(24, 24));
-                    logBadge = UiKit.Image("Dot", badgeRt, UiKit.Circle, Coral, C, Vector2.zero, new Vector2(24, 24));
-                    logBadgeText = UiKit.Text("Count", logBadge.rectTransform, "", true, 14, new Color(0.1f, 0.03f, 0.03f), TextAlignmentOptions.Center, C, new Vector2(0, 1), new Vector2(24, 24));
-                    Bold(logBadgeText);
+                    Image dot = UiKit.Image("Dot", badgeRt, UiKit.Circle, Coral, C, Vector2.zero, new Vector2(24, 24));
+                    TextMeshProUGUI count = UiKit.Text("Count", dot.rectTransform, "", true, 14, new Color(0.1f, 0.03f, 0.03f), TextAlignmentOptions.Center, C, new Vector2(0, 1), new Vector2(24, 24));
+                    Bold(count);
+                    if (i == 1) { logBadge = dot; logBadgeText = count; } else { formBadge = dot; formBadgeText = count; }
                 }
             }
         }
@@ -1455,6 +1453,8 @@ namespace StarlitTides
             detail.fontSizeMin = 14f;
             detail.fontSizeMax = 19f;
             hint = UiKit.Text("Hint", content, "", false, 16, UiKit.Alpha(Muted, 0.85f), TextAlignmentOptions.Center, C, new Vector2(0, -476), new Vector2(1240, 24));
+
+            wheel = CaptainWheel.Build(content, C, new Vector2(-824, -464), 0.9f);
 
             RectTransform rt = UiKit.Rect("Refund", content, C, new Vector2(752, -462), new Vector2(172, 40));
             refundButton = rt.gameObject;

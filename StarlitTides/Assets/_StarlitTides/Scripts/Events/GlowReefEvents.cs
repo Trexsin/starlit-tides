@@ -20,7 +20,7 @@ namespace StarlitTides
         public override string Title { get { return "Coral Spawning"; } }
         public override Prize Prize { get { return Prize.Bright; } }
         public override int Gather { get { return 14; } }
-        public override string Hint { get { return "The reef is spawning. Its plumes reveal hidden orbs"; } }
+        public override string Hint { get { return "Look for orbs in the glow!"; } }
         public override Color Tint { get { return new Color(1f, 0.62f, 0.86f); } }
 
         static readonly Color Spawn1 = new Color(2.2f, 0.9f, 1.8f), Spawn2 = new Color(1.6f, 1.9f, 2.2f);
@@ -120,7 +120,8 @@ namespace StarlitTides
     {
         public override string Title { get { return "Jelly Swarm"; } }
         public override Prize Prize { get { return Prize.Recharge; } }
-        public override string Hint { get { return "A swarm drifts across the lane. Find each band's gap"; } }
+        public override string Hint { get { return "Find the gaps!"; } }
+        public override bool Danger { get { return true; } }
         public override Color Tint { get { return new Color(0.75f, 0.7f, 1f); } }
 
         public override IEnumerator Run(SeaEventDirector d)
@@ -138,12 +139,15 @@ namespace StarlitTides
                 float travel = (SeaEventDirector.SpawnZ - SeaEventDirector.BoatZ) / SeaEventDirector.Tide;
                 float upstream = -drift * travel;
                 if (band > 0) gapX = Mathf.Clamp(gapX + GameRandom.Encounter.Range(-10f, 10f), -SeaEventDirector.Lane * 0.6f, SeaEventDirector.Lane * 0.6f);
+                // (where the boat will meet it; with the throttle or the brake on, the row has slid less or more by then)
+                gapX = OrbPlacement.OpenGap(gapX, SeaEventDirector.SpawnZ + 3.5f, 6.5f, 6f, SeaEventDirector.Lane * 0.6f, Mathf.Abs(upstream) * 0.3f);
                 float gap = gapX + upstream;
                 float minX = -SeaEventDirector.Lane - 3f + Mathf.Min(0f, upstream), maxX = SeaEventDirector.Lane + 3f + Mathf.Max(0f, upstream);
                 for (float x = minX; x <= maxX; x += 2.7f)
                 {
-                    if (Mathf.Abs(x - gap) < 3.4f) continue;
-                    Vector3 p = new Vector3(x + GameRandom.Encounter.Range(-0.6f, 0.6f), 0f, SeaEventDirector.SpawnZ + GameRandom.Encounter.Range(0f, 7f));
+                    float at = x + GameRandom.Encounter.Range(-0.6f, 0.6f);
+                    if (Mathf.Abs(at - gap) < 3.4f) continue;
+                    Vector3 p = new Vector3(at, 0f, SeaEventDirector.SpawnZ + GameRandom.Encounter.Range(0f, 7f));
                     Jellyfish j = SeaEventDirector.Spawn<Jellyfish>(enc.moonJelly, p);
                     if (j == null) continue;
                     j.BeginDrift(new Vector3(drift, 0f, 0f));
@@ -164,7 +168,7 @@ namespace StarlitTides
                 if (!any) break;
                 yield return null;
             }
-            d.PaySurvived(0.14f, 1000f, "Untouched by the swarm");
+            d.PaySurvived(0.14f, 1000f);
         }
 
         // The jellies ride the current and the orb doesn't, so how far the gap slides before it arrives depends on

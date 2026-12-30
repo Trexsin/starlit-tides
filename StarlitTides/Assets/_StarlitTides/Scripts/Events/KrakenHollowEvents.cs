@@ -22,11 +22,11 @@ namespace StarlitTides
     {
         public override string Title { get { return "Argonaut Drift"; } }
         public override Prize Prize { get { return Prize.Pearl; } }
-        public override string Hint { get { return "Argonauts carry pearls of light. Brush past to take them"; } }
+        public override string Hint { get { return "Take the pearls they carry!"; } }
         public override Color Tint { get { return new Color(1f, 0.9f, 0.72f); } }
         public override bool SeaLashes { get { return false; } }   // a gift: nothing strikes
         const int Full = 10;
-        public override string Progress(SeaEventDirector d) { return Mathf.Min(taken, Full) + " / " + Full + " pearls of light"; }
+        public override string Progress(SeaEventDirector d) { return Mathf.Min(taken, Full) + " / " + Full; }
 
         readonly List<ArgonautDrifter> argonauts = new List<ArgonautDrifter>();
         readonly HashSet<Orb> pearls = new HashSet<Orb>();
@@ -49,8 +49,7 @@ namespace StarlitTides
             yield return SeaEventDirector.Wait(3f);
             if (taken >= Full) d.WinPrize();
             if (taken > 0)
-                SeaEventDirector.Pay(Mathf.Clamp01(taken / (float)Full), 0.15f, 1200f, SeaEventDirector.EventXp,
-                                     "<color=#FFE6B8>" + taken + (taken == 1 ? " argonaut pearl" : " argonaut pearls") + "</color>");
+                SeaEventDirector.Pay(Mathf.Clamp01(taken / (float)Full), 0.15f, 1200f, SeaEventDirector.EventXp);
         }
 
         // A loose flotilla drifting in, each argonaut holding a pearl.
@@ -101,7 +100,8 @@ namespace StarlitTides
     {
         public override string Title { get { return "Ink Tide"; } }
         public override Prize Prize { get { return Prize.Card; } }
-        public override string Hint { get { return "Ink hides the sea. Watch for the red paths. Every orb gives double light"; } }
+        public override string Hint { get { return "Stay off the red paths!"; } }
+        public override bool Danger { get { return true; } }
         public override Color Tint { get { return new Color(0.78f, 0.6f, 1f); } }
 
         static readonly Color InkFog = new Color(0.07f, 0.025f, 0.13f);
@@ -137,7 +137,7 @@ namespace StarlitTides
                 yield return null;
             }
             yield return SeaEventDirector.Wait(1.5f);
-            d.PaySurvived(0.18f, 1200f, "Through the ink untouched");
+            d.PaySurvived(0.18f, 1200f);
         }
 
         static void Double(Orb orb)
@@ -168,7 +168,8 @@ namespace StarlitTides
     {
         public override string Title { get { return "The Watcher"; } }
         public override Prize Prize { get { return Prize.Card; } }
-        public override string Hint { get { return "Stay out of its gaze. Linger and an arm strikes"; } }
+        public override string Hint { get { return "Stay out of its light!"; } }
+        public override bool Danger { get { return true; } }
         public override Color Tint { get { return new Color(1f, 0.82f, 0.5f); } }
 
         const float Duration = 25f, Dwell = 0.8f, GazeHalf = 2.4f, Distance = 175f, EyeAbove = 9f, Scale = 5.5f;
@@ -312,13 +313,13 @@ namespace StarlitTides
                     float bx = SeaEventDirector.BoatX;
                     Octopus o = OctopusCreatures.Spawn(Octopus.Kind.Reacher, new Vector3(bx, 0f, SeaEventDirector.SpawnZ));
                     if (o != null) { o.BeginStrikeAt(bx); arms.Add(o); }
-                    if (HudView.Instance != null) HudView.Instance.Popup("<color=#FF6A50>IT SEES YOU</color>");
+                    LittleStar.Say(LittleStar.Mood.Danger, "It sees you! Move!", 2);
                 }
                 yield return null;
             }
             Hide();
             yield return SeaEventDirector.Wait(2f);
-            d.PaySurvived(0.18f, 1200f, "Unseen by the Watcher");
+            d.PaySurvived(0.18f, 1200f);
         }
 
         static void Hide()

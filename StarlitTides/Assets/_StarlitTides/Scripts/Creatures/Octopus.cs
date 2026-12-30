@@ -659,7 +659,7 @@ namespace StarlitTides
             SetFlash(1f);
             if (model != null) model.Mood = 0f;
             Splash(boat.transform.position);
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#FF6A50>GRABBED!</color>  Dash to tear free");
+            LittleStar.Say(LittleStar.Mood.Danger, "Dash to break free!", 2);
         }
 
         void TickCling(float dt, BoatController boat, bool playing)
@@ -1003,7 +1003,7 @@ namespace StarlitTides
             grabLeft = HoldTime;
             line.Clear();
             Splash(b);
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#FF6A50>SEIZED!</color>  Dash to tear free");
+            LittleStar.Say(LittleStar.Mood.Danger, "Dash to break free!", 2);
             return true;
         }
 

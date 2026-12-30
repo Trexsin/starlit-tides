@@ -15,6 +15,9 @@ namespace StarlitTides
     {
         /// <summary>Fish in one curtain.</summary>
         public const int Count = 24;
+        // Size of a fish by the boat against its model (2 m long, 4 m across the wings). Far off they are drawn at
+        // full size, or the row and its gap couldn't be made out in time.
+        const float Size = 0.62f, SmallWithin = 14f, FullBeyond = 34f;
         const float Spacing = 1.75f, Half = 26f, RiseAhead = 62f, HitX = 1.05f, HitZ = 1f;
 
         float gapWidth, gapAtBoat, speed;   // speed: along the row, + is to the right
@@ -80,6 +83,7 @@ namespace StarlitTides
             float dir = Mathf.Sign(speed);
             bool hit = false;
             float t = Time.time;
+            Vector3 size = Vector3.one * Mathf.Lerp(Size, 1f, Mathf.InverseLerp(SmallWithin, FullBeyond, p.z - b.z));
             for (int i = 0; i < fish.Length; i++)
             {
                 float x = Mathf.Repeat(gap + gapWidth * 0.5f + step * i + Half, Half * 2f) - Half;
@@ -88,13 +92,14 @@ namespace StarlitTides
                 float edge = Mathf.Clamp01((Half - Mathf.Abs(x)) / 2.5f);   // they leap out at one side and dive at the other
                 // Each skims and soars in its own time: tail in the water at the bottom of its glide, a metre and a half up at the top.
                 float hop = t * (2.3f + 0.35f * Mathf.Sin(i * 7.7f)) + i * 2.4f, sin = Mathf.Sin(hop), rise = Mathf.SmoothStep(0f, 1f, up[i]) * edge;
-                float y = Mathf.Lerp(-1.6f, 0.95f + 0.6f * sin, rise);
+                float y = Mathf.Lerp(-1.6f, 0.8f + 0.6f * sin, rise);
                 Vector3 at = new Vector3(x, 0f, p.z + 0.55f * Mathf.Sin(i * 2.4f));
                 bool shown = y > -1.5f, under = y < 0.1f;
                 float sea = Water(at);
                 y += sea;
                 if (fish[i].gameObject.activeSelf != shown) fish[i].gameObject.SetActive(shown);
                 if (!shown) continue;
+                fish[i].localScale = size;
                 // Nose up as it breaks out and climbs, down as it falls; it banks a little toward where it drifts.
                 float leaving = rise < 0.95f && !down ? 26f * (1f - rise) : 0f;
                 fish[i].SetPositionAndRotation(new Vector3(x, y, at.z), Quaternion.Euler(-24f * Mathf.Cos(hop) * rise - leaving + (down ? 38f * (1f - up[i] * 0.5f) : 0f), dir * (100f + 9f * Mathf.Sin(hop * 0.43f)), 15f * Mathf.Sin(hop * 0.61f + i)));
@@ -111,7 +116,7 @@ namespace StarlitTides
                 if (flying && t > nextSplash && sin < -0.86f && edge > 0.5f && p.z < b.z + 45f)
                 {
                     nextSplash = t + 0.07f;
-                    SplashFx.Spray(new Vector3(x - dir * 0.6f, sea + 0.1f, at.z), new Vector3(-dir * 1.5f, 2.2f, 0f), 0.7f, 0.13f, 3);
+                    SplashFx.Spray(new Vector3(x - dir * 0.6f * Size, sea + 0.1f, at.z), new Vector3(-dir * 1.5f, 2.2f, 0f), 0.7f, 0.13f, 3);
                 }
             }
             if (hit && Sailing && !boat.IsAirborne) boat.TakeHit(this);

@@ -61,6 +61,9 @@ namespace StarlitTides
             Add(new DragonWakes(this));
             Add(new WaveRide(this));
             Add(new BulletTime(this));
+            Add(new IceRoad(this));
+            Add(new KrakensDebt(this));
+            Add(ashes = new FromTheAshes(this));
             Add(new Breakwater(this));
             Add(new MoonMirror(this));
             Add(new SirenSong(this));
@@ -80,6 +83,7 @@ namespace StarlitTides
             Add(mimic = new LittleMimic(this));
         }
 
+        FromTheAshes ashes;
         LittleMimic mimic;
         BottledLight bottled;
         /// <summary>An orb brought 'light' more than the lantern can hold (Bottled Light keeps some of it).</summary>
@@ -105,7 +109,7 @@ namespace StarlitTides
             VoyageDirector.OnZoneStarted += HandleZone;
             BoatController.OnDash += HandleDash;
             BoatController.BlockHit = TryBlock;
-            LightMeter.Relight = SecondWind;
+            LightMeter.Relight = Relight;
         }
 
         void OnDisable()
@@ -115,7 +119,7 @@ namespace StarlitTides
             GameManager.OnRunStarted -= ResetSecondWind;
             VoyageDirector.OnZoneStarted -= HandleZone;
             BoatController.OnDash -= HandleDash;
-            if (LightMeter.Relight == SecondWind) LightMeter.Relight = null;
+            if (LightMeter.Relight == Relight) LightMeter.Relight = null;
             if (BoatController.BlockHit == TryBlock) BoatController.BlockHit = null;
         }
 
@@ -149,6 +153,7 @@ namespace StarlitTides
                 hurtMeter = meter;
                 if (meter != null) meter.OnDamaged += HandleHurt;
             }
+            if (playing && meter != null) SkinForms.Watch(Time.deltaTime, meter);
             if (playing && boat != null) ReadKeys();
             foreach (Ability a in abilities)
             {
@@ -216,6 +221,15 @@ namespace StarlitTides
         void ResetSecondWind() { secondWindUsed = false; }
         void HandleZone(VoyageDirector.Zone zone, int voyage) { secondWindUsed = false; }
 
+        // The light has run out: Second Wind if it is held and unspent, else the phoenix's own fire.
+        float Relight()
+        {
+            float relit = SecondWind();
+            if (relit > 0f) return relit;
+            GameManager game = GameManager.Instance;
+            return game != null && game.IsPlaying && ashes.Catch(game.lightMeter) ? 0.01f : 0f;
+        }
+
         // Second Wind: once per zone the lantern relights instead of going out.
         float SecondWind()
         {
@@ -234,7 +248,7 @@ namespace StarlitTides
                 AbilitySystem.StunAround(p, 8f, 2f);
             }
             if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.35f, 0.5f);
-            if (HudView.Instance != null) HudView.Instance.Popup("SECOND WIND");
+            if (HudView.Instance != null) HudView.Instance.Popup("Second wind");
             return 0.3f;
         }
 

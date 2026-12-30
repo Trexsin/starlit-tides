@@ -9,7 +9,9 @@
 //                MaxSpill; the lantern's own paper, just round the light, may glow brighter
 //   boat light   the light meter's light hangs 2.6 m over the deck, which is inside the
 //                rigging, wings and blossom of the taller vessels: it is moved up (and back)
-//                until it is clear of the vessel, and put back when the vessel is taken off
+//                until it is clear of the vessel, and put back when the vessel is taken off. (The Wanderer's
+//                galleons keep it over the deck, between the sails: clear of them it would hang behind the
+//                ship and wash the dark stern yellow)
 
 using System.Collections.Generic;
 using UnityEngine;
@@ -84,7 +86,7 @@ namespace StarlitTides
                 l.shadows = LightShadows.None;
             }
 
-            if (boatLight != null) PlaceBoatLight(pts);
+            if (boatLight != null) PlaceBoatLight(skinId == "wanderer" && form >= 2 ? new List<Vector3>() : pts);
         }
 
         void PlaceBoatLight(List<Vector3> pts)

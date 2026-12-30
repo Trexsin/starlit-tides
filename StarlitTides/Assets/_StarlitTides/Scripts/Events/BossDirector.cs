@@ -42,7 +42,7 @@ namespace StarlitTides
         public abstract string Title { get; }
         public abstract Color Tint { get; }
         public abstract int PhaseCount { get; }
-        /// <summary>The line under the progress bar while the phase runs.</summary>
+        /// <summary>What to do, in a few plain words, as the phase starts (LittleStar says it).</summary>
         public abstract string PhaseHint(int phase);
         /// <summary>How much of the Calm meter the phase is worth when survived without a hit.</summary>
         public abstract float PhaseCalm(int phase);
@@ -123,6 +123,8 @@ namespace StarlitTides
         public int Phase { get; private set; }
         public int HitsThisPhase { get; private set; }
         public int HitsThisBoss { get; private set; }
+        /// <summary>The light left when the last boss was calmed, before the calm sea refilled the lantern.</summary>
+        public float LightAtCalm { get; private set; }
         /// <summary>Full rounds of phases the boss has gone through without being calmed.</summary>
         public int Rage { get; private set; }
 
@@ -220,7 +222,7 @@ namespace StarlitTides
             VoyageDirector v = VoyageDirector.Instance;
             if (v != null) v.HoldProgress = true;
             if (DifficultyManager.Instance != null) DifficultyManager.Instance.FillerScale = bossFiller;
-            if (VoyageHud.Instance != null) VoyageHud.Instance.SetBoss(b.Title.ToUpper(), b.Tint);
+            if (VoyageHud.Instance != null) VoyageHud.Instance.SetBoss(b.Tint);
             if (OnBossStarted != null) OnBossStarted(b);
             fight = StartCoroutine(Fight(b));
         }
@@ -228,7 +230,7 @@ namespace StarlitTides
         IEnumerator Fight(Boss b)
         {
             yield return BossCinematic.Instance.Run(this, b);
-            Hint("Calm it: survive its attacks. Bosses shrug off stuns", 5f);
+            LittleStar.Lesson(LittleStar.Mood.Go, "Don't get hit, and it calms down!");
             if (b.Strikes) strikes = StartCoroutine(Strikes(b));
             VoyageDirector v = VoyageDirector.Instance;
             float loop = v != null && v.Voyage > 1 ? 0.85f : 1f;   // later voyages: a longer fight
@@ -241,13 +243,13 @@ namespace StarlitTides
                 if (round > 0)
                 {
                     Rage = round;
-                    if (HudView.Instance != null) HudView.Instance.Popup("<color=#FF6A5A>" + b.Title.ToUpper() + " IS ENRAGED</color>");
+                    LittleStar.Say(LittleStar.Mood.Danger, "Now it's angry!");
                 }
                 for (int i = 0; i < b.PhaseCount && Calm < 1f; i++)
                 {
                     Phase = i;
                     HitsThisPhase = 0;
-                    Hint(b.PhaseHint(i), 0f);
+                    LittleStar.Say(LittleStar.Mood.Danger, b.PhaseHint(i));
                     phaseRunning = true;
                     phaseRoutine = StartCoroutine(RunPhase(b, i));
                     while (phaseRunning && Calm < 1f) yield return null;
@@ -255,12 +257,11 @@ namespace StarlitTides
                     phaseRoutine = null;
                     if (Calm >= 1f) break;
                     float share = HitsThisPhase == 0 ? 1f : HitsThisPhase == 1 ? hitCalm : hitCalm * 0.5f;
-                    AddCalm(b.PhaseCalm(i) * calmScale * share * loop, HitsThisPhase == 0 ? "Untouched" : null);
+                    AddCalm(b.PhaseCalm(i) * calmScale * share * loop);
                     yield return SeaEventDirector.Wait(0.6f);
                 }
             }
             Calm = 1f;
-            Hint("", 0f);
             CalmMinions();
             yield return b.Outro(this);
             fight = null;
@@ -307,11 +308,11 @@ namespace StarlitTides
             VoyageDirector v = VoyageDirector.Instance;
             int stage = v != null ? v.Stage : 0;
             GameManager game = GameManager.Instance;
-            if (game != null && game.lightMeter != null) game.lightMeter.Add(1f);
+            if (game != null && game.lightMeter != null) { LightAtCalm = game.lightMeter.Value; game.lightMeter.Add(1f); }
             float points = 1500f * (1f + stage * 0.25f) * (HitsThisBoss == 0 ? 2f : 1f);
             if (ScoreManager.Instance != null) ScoreManager.Instance.AddBonus(points);
-            if (HudView.Instance != null)
-                HudView.Instance.Popup(b.Title.ToUpper() + " IS CALM  <color=#FFD27A>+" + Mathf.RoundToInt(points) + "</color>" + (HitsThisBoss == 0 ? "  FLAWLESS" : ""));
+            if (HudView.Instance != null) HudView.Instance.Popup("<color=#FFD27A>+" + Mathf.RoundToInt(points) + "</color>");
+            LittleStar.Say(LittleStar.Mood.Happy, HitsThisBoss == 0 ? "Perfect! It's calm now!" : "You did it! It's calm now!");
             Pearls.Earn(HitsThisBoss == 0 ? 2 : 1);
             ActivityDirector.BonusXp(0.5f);   // a calmed boss is worth half a level
             SeaEventDirector.Burst(new Vector3(SeaEventDirector.BoatX, 0.5f, SeaEventDirector.BoatZ));
@@ -330,7 +331,7 @@ namespace StarlitTides
             minions.Clear();
             Current = null;
             if (DifficultyManager.Instance != null) DifficultyManager.Instance.FillerScale = 1f;
-            if (VoyageHud.Instance != null) { VoyageHud.Instance.ClearBoss(); VoyageHud.Instance.SetObjective(""); }
+            if (VoyageHud.Instance != null) { VoyageHud.Instance.ClearBoss(); VoyageHud.Instance.SetCount("", Color.white); }
             VoyageDirector v = VoyageDirector.Instance;
             if (v != null) v.HoldProgress = false;   // the next frame, the zone ends
         }
@@ -346,14 +347,12 @@ namespace StarlitTides
             End();
         }
 
-        public void AddCalm(float amount, string why)
+        public void AddCalm(float amount)
         {
             if (!Busy || amount <= 0f) return;
             Calm = Mathf.Clamp01(Calm + amount);
             if (VoyageHud.Instance != null) VoyageHud.Instance.SetCalm(Calm);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCalmGain(Calm);
-            if (!string.IsNullOrEmpty(why) && HudView.Instance != null)
-                HudView.Instance.Popup(why + "  <color=#FFD27A>+" + Mathf.RoundToInt(amount * 100f) + "% calm</color>");
         }
 
         public void BossStunned()
@@ -361,7 +360,7 @@ namespace StarlitTides
             if (!Busy || Time.time - lastStun < stunCooldown) return;
             lastStun = Time.time;
             Current.Stunned(this);
-            AddCalm(stunCalm, "Stunned");
+            AddCalm(stunCalm);
         }
 
         // Anything the boss called in swims off peacefully once it's calm.
@@ -371,11 +370,6 @@ namespace StarlitTides
             foreach (Obstacle o in minions)
                 if (o != null && o.gameObject.activeInHierarchy && o.IsCreature) o.SendAway(boat);
             minions.Clear();
-        }
-
-        void Hint(string text, float seconds)
-        {
-            if (VoyageHud.Instance != null && Current != null) VoyageHud.Instance.SetObjective(text, Current.Tint, seconds);
         }
 
         /// <summary>Fights a zone's boss now, wherever the boat is (testing).</summary>

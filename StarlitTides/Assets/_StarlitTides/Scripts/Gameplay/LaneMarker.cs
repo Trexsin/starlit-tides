@@ -22,6 +22,7 @@ namespace StarlitTides
 
         protected override bool UsesWaveTilt { get { return rockAngle > 0f; } }
         protected override float OrbitalSway { get { return 0.8f; } }
+        protected override bool LingersBehind { get { return true; } }
 
         void Awake()
         {

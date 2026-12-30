@@ -103,7 +103,7 @@ namespace StarlitTides
             {
                 headStartPending = false;
                 ActivityDirector.BonusXp(1f);   // one full level: the card screen opens as usual
-                if (HudView.Instance != null) HudView.Instance.PopupAppend("HEAD START", 2f);
+                if (HudView.Instance != null) HudView.Instance.PopupAppend("Head start", 2f);
                 return;
             }
 
@@ -126,7 +126,7 @@ namespace StarlitTides
             {
                 RunCards.Take(card);
                 game.EndLevelUp();
-                if (HudView.Instance != null) HudView.Instance.Popup("<color=#FF8095>" + card.name.ToUpper() + "</color>");
+                if (HudView.Instance != null) HudView.Instance.Popup("<color=#FF8095>" + card.name + "</color>");
             }, game.EndLevelUp);
             return true;
         }
@@ -161,7 +161,7 @@ namespace StarlitTides
                 RunCards.Rebuild();
                 game.EndLevelUp();
                 if (Current != null && HudView.Instance != null)
-                    HudView.Instance.Popup(Current.name.ToUpper() + (Current.pearlMul > 1f ? "  <color=#F2E6FF>PEARLS x" + Current.pearlMul.ToString("0.##") + "</color>" : ""));
+                    HudView.Instance.Popup(Current.name + (Current.pearlMul > 1f ? "  <color=#F2E6FF>Pearls x" + Current.pearlMul.ToString("0.##") + "</color>" : ""));
             });
         }
 
@@ -209,7 +209,7 @@ namespace StarlitTides
             if (blessings.Count == 0) return;
             Card pick = blessings[GameRandom.Offers.Range(0, blessings.Count)];
             RunCards.Take(pick);
-            if (HudView.Instance != null) HudView.Instance.PopupAppend("KEEPSAKE  <color=#FFD27A>" + pick.name.ToUpper() + "</color>", 3f);
+            if (HudView.Instance != null) HudView.Instance.PopupAppend("<color=#FFD27A>" + pick.name + "</color>", 3f);
         }
     }
 }

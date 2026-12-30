@@ -5,7 +5,8 @@
 // one would seem nimbler. Each vessel is first scaled to fit the same box (FitLength long,
 // FitWidth wide, FitHeight above the water). The box alone isn't fair to every shape: a long
 // neck, a tail, spread wings or a tall mast use it up and leave a small body. So Growth then
-// evens out what the player sees, the area of the vessel's outline from the sailing camera.
+// evens out what the player sees from the sailing camera: the vessel's body counts in full and
+// what spreads outward from it (wings, outriggers) only a third, or a winged skin looks small.
 //
 // What counts is the vessel itself above the water: not its effects, not glows, and not
 // what hangs below the waterline. Flat sheets laid on the water (a baked wake glow) are
@@ -20,12 +21,16 @@ namespace StarlitTides
     {
         public const float FitLength = 3.6f, FitWidth = 3.0f, FitHeight = 2.6f;   // metres
 
-        // How much larger than the box each vessel is. The plain Wayfarer's outline (3.9 square metres
-        // from the sailing camera) is the measure; none grows past 4.7 m long, 3.4 m wide or 2.9 m high.
+        // How much larger than the box each vessel is. Measured at sea in square metres, body (within 1.1 m
+        // of the middle line) + 0.35 x the rest: 8.4 for a first form, 9.3 for a second, 10.2 for a third. None
+        // grows past 6 m wide or 5 m high there; the Emberwing's long tail stops it a little sooner, at 8 m long.
+        // The Drowned Wanderer is larger than that rule asks: its hull is narrow and dark, so it looked small. (Its forms are
+        // galleons with long bowsprits and tall masts, which use the box up: their numbers are high, their size is not.)
         static readonly Dictionary<string, float> Growth = new Dictionary<string, float>
         {
-            { "sakura", 0.98f }, { "indigo", 1.25f }, { "indigo_2", 1.17f }, { "indigo_3", 1.1f }, { "phoenix", 1.3f }, { "crane", 1.13f }, { "wanderer", 1.12f }, { "nightblade", 1.3f }, { "nightblade_2", 1.13f }, { "nightblade_3", 1.13f },
-            { "wyrm", 1.05f }, { "wyrm_2", 1.05f }, { "wyrm_3", 1.05f },
+            { "wayfarer", 1.15f }, { "wayfarer_2", 1.14f }, { "wayfarer_3", 1.11f },
+            { "sakura", 1.03f }, { "indigo", 1.62f }, { "indigo_2", 1.44f }, { "indigo_3", 1.36f }, { "phoenix", 1.62f }, { "crane", 1.42f }, { "wanderer", 1.50f }, { "wanderer_2", 1.84f }, { "wanderer_3", 2.32f }, { "nightblade", 1.35f }, { "nightblade_2", 1.36f }, { "nightblade_3", 1.47f },
+            { "phoenix_2", 1.30f }, { "phoenix_3", 1.28f }, { "crane_2", 1.23f }, { "crane_3", 1.38f }, { "wyrm", 1.28f }, { "wyrm_2", 1.36f }, { "wyrm_3", 1.43f },
         };
 
         /// <summary>How much larger than that every vessel is drawn on the sea (not in the Shipyard, which frames it).

@@ -18,7 +18,8 @@ namespace StarlitTides
     {
         public override string Title { get { return "Meteor Shower"; } }
         public override Prize Prize { get { return Prize.Starburst; } }
-        public override string Hint { get { return "Stars are falling. Dodge the rings, then grab the stardust"; } }
+        public override string Hint { get { return "Stay out of the rings!"; } }
+        public override bool Danger { get { return true; } }
         public override Color Tint { get { return new Color(1f, 0.85f, 0.5f); } }
 
         const float Radius = 2.7f;
@@ -26,7 +27,7 @@ namespace StarlitTides
 
         public override IEnumerator Run(SeaEventDirector d)
         {
-            float start = Time.time, next = 0.5f;
+            float start = Time.time, next = 0.5f;   // (seconds since the start)
             float lastX = SeaEventDirector.BoatX, velX = 0f;
             int beat = 0;
             System.Func<bool> live = () => d.Current == this;
@@ -43,10 +44,10 @@ namespace StarlitTides
                     if (beat % 4 == 0)
                     {
                         // A sweep: a row falls from one side to the other, all but a gap.
-                        float gap = Mathf.Clamp(SeaEventDirector.AimX(warn) + GameRandom.Encounter.Range(-6f, 6f), -SeaEventDirector.Lane + 3.5f, SeaEventDirector.Lane - 3.5f);
+                        float gap = SeaEventDirector.StarGap(SeaEventDirector.AimX(warn), 6f, 7f, Radius, warn + 0.2f, 0.07f);
                         SeaEventDirector.StarRow(d.Props, gap, 7f, Radius, Mark, warn + 0.2f, 0.07f, GameRandom.Encounter.Value < 0.5f ? 1f : -1f, 0.12f, live);
                         d.SpawnOrb(new Vector3(gap, 0f, SeaEventDirector.BoatZ + SeaEventDirector.Tide * (warn + 0.4f) + 4f), 1.5f);
-                        next = Time.time + 2.4f;
+                        next = Time.time - start + 2.4f;
                     }
                     else
                     {
@@ -58,13 +59,13 @@ namespace StarlitTides
                             float side = x > 0f ? -1f : 1f;
                             Fall(d, x + side * 5.4f, warn + 0.18f, live);
                         }
-                        next = Time.time + GameRandom.Encounter.Range(0.75f, 1.15f);
+                        next = Time.time - start + GameRandom.Encounter.Range(0.75f, 1.15f);
                     }
                 }
                 yield return null;
             }
             yield return SeaEventDirector.Wait(1.6f);
-            d.PaySurvived(0.17f, 1200f, "Not a scratch");
+            d.PaySurvived(0.17f, 1200f);
         }
 
         // One star onto a ring; the stardust it leaves is a little way on, if you dare to go and get it.
@@ -89,7 +90,7 @@ namespace StarlitTides
         public override string Title { get { return "New Moon"; } }
         public override Prize Prize { get { return Prize.Card; } }
         public override int Gather { get { return 14; } }
-        public override string Hint { get { return "Only your lantern lights the sea. Every orb gives double light"; } }
+        public override string Hint { get { return "Orbs give double light now!"; } }
         public override Color Tint { get { return new Color(0.7f, 0.7f, 1f); } }
 
         bool listening;

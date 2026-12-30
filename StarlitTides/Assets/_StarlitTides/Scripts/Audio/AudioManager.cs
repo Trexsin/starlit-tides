@@ -1533,6 +1533,8 @@ namespace StarlitTides
                 case "whale_leap": Play("whale_song", 1f); Play("undertow", 0.5f); break;
                 case WaveRide.CardId: Play("undertow", 0.7f, 1.25f); break;
                 case BulletTime.CardId: Play("undertow", 0.9f, 0.7f); break;
+                case IceRoad.CardId: Play("moon_mirror", 1f, 0.8f); Play("glow_trail", 0.7f, 1.2f); break;
+                case KrakensDebt.CardId: Play("arm_rise", 1f, 0.9f); Play("undertow", 0.8f, 0.8f); break;
                 case DragonWakes.CardId: Play("thunder", 1f, 0.8f); Play("whale_song", 0.9f, 0.6f); break;
             }
         }

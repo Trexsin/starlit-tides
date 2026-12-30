@@ -44,6 +44,8 @@ namespace StarlitTides
         public bool TouchArrows { get; private set; }
         /// <summary>Phones: short vibrations on dash, hits and card picks (Haptics). On by default.</summary>
         public bool Vibration { get; private set; }
+        /// <summary>Turn the view round the ship with the mouse, touchpad or a swipe (OrbitCamera). On by default.</summary>
+        public bool LookAround { get; private set; } = true;
 
         // The mix the game was tuned at, reached with the music and effects sliders at DefaultLevel.
         const float MusicMix = 0.55f, SfxMix = 0.8f, AmbienceMix = 0.6f;
@@ -314,6 +316,7 @@ namespace StarlitTides
             AutoAccelerate = PlayerPrefs.GetInt("ST_AutoAccelerate", Application.isMobilePlatform ? 1 : 0) == 1;
             TouchArrows = PlayerPrefs.GetInt("ST_TouchArrows", 0) == 1;
             Vibration = PlayerPrefs.GetInt("ST_Vibration", 1) == 1;
+            LookAround = PlayerPrefs.GetInt("ST_LookAround", 1) == 1;
             for (int i = 0; i < display.Length; i++) display[i] = Mathf.Clamp01(PlayerPrefs.GetFloat(DisplayKeys[i], DisplayNeutral));
             // Settings v2 (the sharper renderer): start everyone on High once.
             if (PlayerPrefs.GetInt("ST_SettingsVersion", 1) < 2)
@@ -476,6 +479,12 @@ namespace StarlitTides
             Vibration = value;
             PlayerPrefs.SetInt("ST_Vibration", value ? 1 : 0);
             if (value) Haptics.Play(Haptics.Kind.Medium);
+        }
+
+        public void SetLookAround(bool value)
+        {
+            LookAround = value;
+            PlayerPrefs.SetInt("ST_LookAround", value ? 1 : 0);
         }
 
         public void SetPlayIntro(bool value)

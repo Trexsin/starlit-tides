@@ -450,7 +450,7 @@ namespace StarlitTides
             float points = underParBonus * (1f + Mathf.Clamp01((par - time) / par) * 4f);
             if (ScoreManager.Instance != null) ScoreManager.Instance.AddBonus(points);
             if (HudView.Instance != null)
-                HudView.Instance.Popup("UNDER PAR  " + FormatTime(par - time) + "  <color=#FFD27A>+" + Mathf.RoundToInt(points) + "</color>");
+                HudView.Instance.Popup("Fast!  <color=#FFD27A>+" + Mathf.RoundToInt(points) + "</color>");
             Pearls.Earn(1);
         }
 

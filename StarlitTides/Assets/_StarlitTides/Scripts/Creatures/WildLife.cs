@@ -203,5 +203,6 @@ namespace StarlitTides
         public override void Shove(Vector3 from, float metres) { Stun(1f, from); }
 
         public override void SendAway(Vector3 from) { if (!Stunned) Leave(); }
+        public override void DragUnder(Vector3 from) { Stun(1.5f, from); }
     }
 }

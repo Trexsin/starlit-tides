@@ -66,9 +66,9 @@ namespace StarlitTides
         {
             switch (phase)
             {
-                case 0: return "The pod crosses. Slip between their leaps";
-                case 1: return "Bow riders! Watch for the leap across your path";
-                default: return "THE OLD BULL, the crowned one. Dodge his leaps";
+                case 0: return "Slip between their jumps!";
+                case 1: return "Watch for the jump across!";
+                default: return "Dodge the big one!";
             }
         }
 
@@ -214,6 +214,7 @@ namespace StarlitTides
         Vector3 pos, baseScale = Vector3.one;
         float distance = 34f, wantDistance = 34f, pulse, sink, wantSink, fade = 1f;
         bool lashing;
+        const float Near = 34f, Far = 64f;   // metres ahead: where she hovers, and where she calls her rows from
 
         public override bool Quiet { get { return lashing; } }
 
@@ -221,9 +222,9 @@ namespace StarlitTides
         {
             switch (phase)
             {
-                case 0: return "She calls a bloom. Find the gaps";
-                case 1: return "Tentacles! Be in the golden gap when the lights reach you";
-                default: return "Her bell sinks low. Keep clear of her sting!";
+                case 0: return "Find the gaps!";
+                case 1: return "Come through here!";
+                default: return "Stay away from her sting!";
             }
         }
 
@@ -296,16 +297,21 @@ namespace StarlitTides
         {
             EncounterDirector enc = EncounterDirector.Instance;
             if (enc == null || enc.moonJelly == null) yield break;
+            // She falls back first, so each row rises far enough ahead to look for its gap.
+            wantDistance = Far;
+            while (distance < Far - 1f) yield return null;
             var bloom = new List<Obstacle>();
             float gapX = Mathf.Clamp(SeaEventDirector.BoatX + GameRandom.Encounter.Range(-8f, 8f), -BossKit.Lane * 0.6f, BossKit.Lane * 0.6f);
             for (int band = 0; band < 3; band++)
             {
                 if (band > 0) gapX = Mathf.Clamp(gapX + GameRandom.Encounter.Range(-10f, 10f), -BossKit.Lane * 0.6f, BossKit.Lane * 0.6f);
                 float z = pos.z - 4f;   // they rise from beneath her
+                gapX = OrbPlacement.OpenGap(gapX, z + 2.5f, 5.5f, 6f, BossKit.Lane * 0.6f);   // (never where a rock already is)
                 for (float x = -BossKit.Lane - 2f; x <= BossKit.Lane + 2f; x += 2.7f)
                 {
-                    if (Mathf.Abs(x - gapX) < 3.1f) continue;
-                    Jellyfish j = d.Minion<Jellyfish>(enc.moonJelly, new Vector3(x + GameRandom.Encounter.Range(-0.6f, 0.6f), 0f, z + GameRandom.Encounter.Range(0f, 5f)));
+                    float at = x + GameRandom.Encounter.Range(-0.6f, 0.6f);
+                    if (Mathf.Abs(at - gapX) < 3.1f) continue;
+                    Jellyfish j = d.Minion<Jellyfish>(enc.moonJelly, new Vector3(at, 0f, z + GameRandom.Encounter.Range(0f, 5f)));
                     if (j == null) continue;
                     j.BeginDrift(Vector3.zero);
                     if (GameRandom.Encounter.Value < 0.6f) j.BeginSting();
@@ -316,7 +322,8 @@ namespace StarlitTides
                 SeaEventDirector.Ripple(pos, 8f, 2f, 1.5f);
                 yield return BossDirector.Pause(4f);
             }
-            yield return d.WaitGone(bloom, 12f);
+            wantDistance = Near;   // she follows her last row back in
+            yield return d.WaitGone(bloom, 15f);
         }
 
         // A row of lights drifts in to the boat's row; when it arrives the tentacles lash down everywhere but the gap.
@@ -324,8 +331,12 @@ namespace StarlitTides
         {
             float warn = BossDirector.Telegraph * 1.5f + 0.5f;
             float width = i < 2 ? 8.5f : 6f;
-            float gap = Mathf.Clamp(SeaEventDirector.BoatX + GameRandom.Encounter.Range(-10f, 10f), -BossKit.Lane + width * 0.5f, BossKit.Lane - width * 0.5f);
+            const float Reach = 10f;   // the furthest the gap may be from the boat: there is time to get there
+            float edge = BossKit.Lane - width * 0.5f, boatX = Mathf.Clamp(SeaEventDirector.BoatX, -edge, edge);
+            float gap = Mathf.Clamp(boatX + GameRandom.Encounter.Range(-Reach, Reach), -edge, edge);
             float z = SeaEventDirector.BoatZ + BossKit.Tide * warn;
+            // Never where a rock is, nor just in front of the row, where the boat waits for it.
+            gap = OrbPlacement.OpenGapNear(gap, z - 1f, 4f, Mathf.Max(-edge, boatX - Reach), Mathf.Min(edge, boatX + Reach));
             for (float x = -BossKit.Lane - 2f; x <= BossKit.Lane + 2f; x += 2f)
                 if (Mathf.Abs(x - gap) > width * 0.5f) d.Props.Glow(new Vector3(x, 0.25f, z), Lash, 0.5f, warn + 0.15f, Vector3.zero, 1.6f, 0.4f, PropShape.Shard);
             d.Props.Column(new Vector3(gap - width * 0.5f, 0f, z), Safe, 0.25f, 3f, warn + 0.3f);
@@ -334,6 +345,7 @@ namespace StarlitTides
             float start = Time.time;
             while (Time.time - start < warn)
             {
+                LittleStar.Guide(new Vector3(gap, 0f, z - BossKit.Tide * (Time.time - start)), PhaseHint(1), LittleStar.Mood.Go, true);
                 BossDirector.Warn(new Vector3(SeaEventDirector.BoatX, 0f, z - BossKit.Tide * (Time.time - start)), (Time.time - start) / warn, warn - (Time.time - start), Mathf.Max(0f, Mathf.Abs(SeaEventDirector.BoatX - gap) - width * 0.5f + 0.5f));
                 yield return null;
             }

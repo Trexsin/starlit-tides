@@ -17,10 +17,10 @@ namespace StarlitTides
     public class MoonlitMarket : RoamingEvent
     {
         public override string Title { get { return "Moonlit Market"; } }
-        public override string Hint { get { return "Sail into a stall to buy with your light, or pass between them"; } }
+        public override string Hint { get { return "Sail into a stall to buy!"; } }
         public override Color Tint { get { return new Color(1f, 0.8f, 0.55f); } }
         public override bool SeaLashes { get { return false; } }   // they are here to sell
-        public override string Progress(SeaEventDirector d) { return forSale; }
+        public override string Progress(SeaEventDirector d) { return null; }   // the boards over the stalls say it
 
         struct Ware { public Prize prize; public float price; public Ware(Prize p, float c) { prize = p; price = c; } }
         static readonly Ware[] Small = { new Ware(Prize.Ward, 0.12f), new Ware(Prize.Starburst, 0.1f), new Ware(Prize.Recharge, 0.12f), new Ware(Prize.Bright, 0.15f), new Ware(Prize.Calm, 0.15f) };
@@ -28,14 +28,13 @@ namespace StarlitTides
 
         const int Rows = 2;
         const float Spacing = 11f, Door = 3.4f, Keep = 0.06f;   // light you can't spend: the lantern stays lit
-        string forSale = "";
 
         class Stall { public Ware ware; public EventProps.Prop raft, good; public float x; }
 
         public override IEnumerator Run(SeaEventDirector d)
         {
             Filler(0.3f);
-            int bought = 0, fine = GameRandom.Encounter.Range(0, Fine.Length);
+            int fine = GameRandom.Encounter.Range(0, Fine.Length);
             var small = new List<Ware>(Small);
             for (int i = small.Count - 1; i >= 0; i--)
                 if (SeaPrizes.Offered(small[i].prize) != small[i].prize) small.RemoveAt(i);   // nothing that would be no use
@@ -49,7 +48,6 @@ namespace StarlitTides
                 float z = SeaEventDirector.SpawnZ + 22f;   // past the spawn row, so rocks can be kept out of the way
                 float centre = Rand(-3f, 3f);
                 var stalls = new List<Stall>();
-                forSale = "";
                 for (int i = 0; i < wares.Count; i++)
                 {
                     var s = new Stall { ware = wares[i], x = centre + (i - (wares.Count - 1) * 0.5f) * Spacing };
@@ -62,7 +60,6 @@ namespace StarlitTides
                     s.good = d.Glow(new Vector3(s.x, 2f, z - 0.9f), new Color(c.r * 1.8f, c.g * 1.8f, c.b * 1.8f), 0.95f, 0f, default(Vector3), 1.2f, 0.8f, SeaPrizes.Shape(s.ware.prize));
                     if (ObstacleCourse.Instance != null) ObstacleCourse.Instance.Reserve(new Vector3(s.x, 0f, z), 4f, 9f);
                     stalls.Add(s);
-                    forSale += (i > 0 ? "   •   " : "") + SeaPrizes.Coloured(s.ware.prize) + " " + Mathf.RoundToInt(s.ware.price * 100f) + "%";
                 }
                 Cue(AudioManager.SeaCue.RingFlash, new Vector3(centre, 0f, z), 0.4f);
 
@@ -75,32 +72,29 @@ namespace StarlitTides
                         {
                             if (Mathf.Abs(s.x - BoatX) > Door) continue;
                             traded = true;   // one try a row
-                            if (Buy(d, s)) bought++;
+                            Buy(d, s);
                             break;
                         }
                     yield return null;
                 }
-                forSale = row + 1 < Rows ? "more rafts are coming" : "the market drifts by";
                 yield return SeaEventDirector.Wait(1f);
             }
-            if (bought == 0) Say("The market drifts by");
         }
 
-        static bool Buy(SeaEventDirector d, Stall s)
+        static void Buy(SeaEventDirector d, Stall s)
         {
             GameManager game = GameManager.Instance;
             LightMeter meter = game != null ? game.lightMeter : null;
-            if (meter == null) return false;
-            if (meter.Value < s.ware.price + Keep) { Say("<color=#FFB0A0>NOT ENOUGH LIGHT</color>"); return false; }
+            if (meter == null) return;
+            if (meter.Value < s.ware.price + Keep) { Say("<color=#FFB0A0>Not enough light</color>"); return; }
             meter.Spend(s.ware.price);
-            Say("SOLD  <size=60%>" + SeaPrizes.Coloured(s.ware.prize) + " for " + Mathf.RoundToInt(s.ware.price * 100f) + "% light</size>");
+            Say("<color=#FFB0A0>-" + Mathf.RoundToInt(s.ware.price * 100f) + " light</color>");
             Vector3 at = s.good.Alive ? s.good.t.position : new Vector3(s.x, 1f, BoatZ);
             SeaEventDirector.Burst(at);
             AbilityFx.Motes(at, 16, SeaPrizes.Tint(s.ware.prize) * 1.5f, 1.4f, 2f);
             d.Kill(s.good);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCardPicked();
             d.WinPrize(s.ware.prize);
-            return true;
         }
 
         // The name and the price on a board over the stall.
@@ -125,11 +119,11 @@ namespace StarlitTides
     public class LightThief : RoamingEvent
     {
         public override string Title { get { return "Light Thief"; } }
-        public override string Hint { get { return "It has your light! Run into it when it tires and falls back"; } }
+        public override string Hint { get { return "Catch it when it slows down!"; } }
         public override Color Tint { get { return new Color(1f, 0.55f, 0.85f); } }
         public override Prize Prize { get { return Prize.Starburst; } }
         public override int FromStage { get { return 1; } }
-        public override string Progress(SeaEventDirector d) { return caught + " / " + Need + " catches" + (tired ? "  •  IT IS TIRED, GET IT" : ""); }
+        public override string Progress(SeaEventDirector d) { return caught + " / " + Need; }
 
         const int Need = 3, Tries = 6;
         const float Steal = 0.15f, Grab = 2.6f;
@@ -163,7 +157,7 @@ namespace StarlitTides
             meter.Spend(took);
             loot = d.Glow(body.t.position, Loot, 0.9f, 0f, Vector3.zero, 1.6f, 0.8f);
             if (loot != null) loot.withTide = false;
-            Say("<color=#FF9AD8>IT TOOK " + Mathf.RoundToInt(took * 100f) + "% OF YOUR LIGHT</color>");
+            Say("<color=#FF9AD8>-" + Mathf.RoundToInt(took * 100f) + " light</color>");
             SeaEventDirector.Burst(new Vector3(BoatX, 0.8f, BoatZ));
             SeaEventDirector.Ripple(new Vector3(BoatX, 0f, BoatZ), 5f, 2.4f, 1f);
             Cue(AudioManager.SeaCue.Jet, body.t.position, 0.9f);
@@ -193,6 +187,7 @@ namespace StarlitTides
                     Swim(lane, BoatZ + 0.5f, 22f, 0.22f);
                     Vector2 off = new Vector2(x - BoatX, z - BoatZ);
                     got = off.magnitude < Grab;
+                    if (body.Alive) LittleStar.Guide(body.t.position, Hint);
                     yield return null;
                 }
                 if (!got) continue;
@@ -204,13 +199,13 @@ namespace StarlitTides
                 AbilityFx.Flare(at + Vector3.up * 0.5f, 5f, Loot, 0.35f);
                 SeaEventDirector.Ripple(at, 5f, 2.4f, 1f);
                 Cue(AudioManager.SeaCue.MediumSplash, at, 0.8f);
-                if (caught < Need) Say("GOT IT!  <size=60%>" + (Need - caught) + " more</size>");
+                if (caught < Need) Say("Got it!");
             }
             tired = false;
 
             bool won = caught >= Need;
             if (won) { d.Kill(loot); SeaEventDirector.Burst(body.t.position); }
-            Finish(d, won ? 1f : caught * 0.2f, won, won ? "<color=#FFD27A>THE THIEF GIVES IT ALL BACK</color>" : "The thief gets away");
+            Finish(d, won ? 1f : caught * 0.2f, won);
             for (float t = 0f; t < 1.4f; t += Time.deltaTime) { Swim(x + (x > 0f ? 9f : -9f), BoatZ + 60f, 34f, 0.4f); yield return null; }
         }
 
@@ -240,15 +235,14 @@ namespace StarlitTides
     public class CursedTreasure : RoamingEvent
     {
         public override string Title { get { return "Cursed Treasure"; } }
-        public override string Hint { get { return "Stay behind the chest to fill it. Steer away to keep what is in it"; } }
+        public override string Hint { get { return "Stay close to fill the chest!"; } }
         public override Color Tint { get { return new Color(1f, 0.78f, 0.35f); } }
         public override Prize Prize { get { return Prize.Card; } }
         public override int FromStage { get { return 1; } }
         public override bool SeaLashes { get { return false; } }   // the curse does its own striking
         public override string Progress(SeaEventDirector d)
         {
-            if (tier == 0) return "stay close to fill it";
-            return "holds " + (tier == 1 ? "LIGHT" : SeaPrizes.Coloured(Within(tier))) + (leaving ? ", taking it..." : ", steer away to keep it");
+            return tier + " / " + (Full.Length - 1);
         }
 
         static Prize Within(int tier) { return tier >= 3 ? Prize.Card : tier == 2 ? Prize.Starburst : Prize.None; }
@@ -257,7 +251,6 @@ namespace StarlitTides
         const float Near = 7f, Away = 11f, Ahead = 9f, Timeout = 38f;
         static readonly Color Curse = new Color(0.95f, 0.15f, 1.3f);
         int tier;
-        bool leaving;
 
         public override IEnumerator Run(SeaEventDirector d)
         {
@@ -282,7 +275,7 @@ namespace StarlitTides
                 z = Mathf.Lerp(z, BoatZ + Ahead, 1f - Mathf.Exp(-1.8f * dt));
                 float off = Mathf.Abs(BoatX - x);
                 near = off < Near && z - BoatZ < Ahead + 6f;
-                if (near) held += dt;
+                if (near) held += dt; else if (tier == 0) LittleStar.Point(chest.t.position, Hint);
 
                 int now = 0;
                 while (now + 1 < Full.Length && held >= Full[now + 1]) now++;
@@ -290,7 +283,7 @@ namespace StarlitTides
                 {
                     // The curse landed: the best of it sinks back out of reach.
                     hits = d.HitsThisEvent;
-                    if (now > 0) { now--; Say("<color=#D79BFF>THE CURSE TAKES SOME BACK</color>"); }
+                    if (now > 0) { now--; Say("<color=#D79BFF>Lost some</color>"); }
                     held = Full[now];
                 }
                 else if (now > tier)
@@ -299,13 +292,13 @@ namespace StarlitTides
                     AbilityFx.Flare(at, 5f, new Color(2.4f, 1.7f, 0.6f), 0.4f);
                     AbilityFx.Motes(at, 16, new Color(2f, 1.4f, 0.5f), 1.2f, 2.4f);
                     if (AudioManager.Instance != null) AudioManager.Instance.PlayPerfectChain();
+                    if (now == 1) LittleStar.Say(LittleStar.Mood.Go, "Steer away to keep it, or stay for more!");
                 }
                 tier = now;
                 if (tier >= Full.Length - 1) break;   // full: it is yours
 
                 // Steering well away takes what is in it.
-                leaving = tier > 0 && off > Away;
-                gone = leaving ? gone + dt : 0f;
+                gone = tier > 0 && off > Away ? gone + dt : 0f;
                 if (gone > 0.7f) break;
 
                 // The curse strikes at the boat, sooner and sooner the fuller the chest.
@@ -323,11 +316,10 @@ namespace StarlitTides
                 yield return null;
             }
 
-            leaving = false;
-            if (tier == 0) { Finish(d, 0f, false, "The chest sinks, empty"); yield break; }
+            if (tier == 0) { Finish(d, 0f, false); yield break; }
             Prize prize = Within(tier);
             if (prize != Prize.None) d.WinPrize(prize);
-            Finish(d, tier == 1 ? 0.7f : 1f, false, tier == 3 ? "<color=#FFD27A>THE WHOLE TREASURE</color>" : "The treasure is yours");
+            Finish(d, tier == 1 ? 0.7f : 1f, false);
             // It bursts open and goes down.
             Vector3 top = chest.t.position + Vector3.up;
             AbilityFx.Sparks(top, 46, new Color(2.6f, 1.8f, 0.6f), 9f, 0.75f, 0.3f);

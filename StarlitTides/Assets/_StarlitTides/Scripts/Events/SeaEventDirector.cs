@@ -213,7 +213,7 @@ namespace StarlitTides
         string progressShown;
         float progressFrom, progressNext;
 
-        // Once the hint has been read, the objective line says how the event is going and what it is for.
+        // Once the hint has been read, a small count says how the event is going.
         void ShowProgress()
         {
             if (Current == null || Time.time < progressFrom || Time.time < progressNext || VoyageHud.Instance == null) return;
@@ -221,7 +221,7 @@ namespace StarlitTides
             string text = Current.Progress(this);
             if (string.IsNullOrEmpty(text) || text == progressShown) return;
             progressShown = text;
-            VoyageHud.Instance.SetObjective(Current.Title.ToUpper() + "  •  " + text + (PrizeOffered != Prize.None ? "  •  PRIZE: " + SeaPrizes.Coloured(PrizeOffered) : ""), Current.Tint);
+            VoyageHud.Instance.SetCount(text, Current.Tint);
         }
 
         /// <summary>The event was done well: its prize follows its pay a moment later.</summary>
@@ -246,9 +246,7 @@ namespace StarlitTides
             progressShown = null;
             progressFrom = Time.time + 5f;
             if (ObstacleCourse.Instance != null) ObstacleCourse.Instance.StandDown();   // the event has the sea to itself
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#" + ColorUtility.ToHtmlStringRGB(e.Tint) + ">" + e.Title.ToUpper() + "</color>"
-                                                                       + (PrizeOffered != Prize.None ? "  <size=55%>for " + SeaPrizes.Coloured(PrizeOffered) + "</size>" : ""));
-            if (VoyageHud.Instance != null) VoyageHud.Instance.SetObjective(e.Hint, e.Tint, 7f);
+            LittleStar.Say(e.Danger ? LittleStar.Mood.Danger : LittleStar.Mood.Go, e.Hint);
             if (OnEventStarted != null) OnEventStarted(e);
             running = StartCoroutine(Wrap(e));
             lashing = StartCoroutine(Lash(e));
@@ -295,7 +293,7 @@ namespace StarlitTides
             e.Cleanup(this);
             props.Clear();
             Current = null;
-            if (VoyageHud.Instance != null) VoyageHud.Instance.SetObjective("");
+            if (VoyageHud.Instance != null) VoyageHud.Instance.SetCount("", Color.white);
             if (OnEventEnded != null) OnEventEnded(e);
         }
 
@@ -480,19 +478,19 @@ namespace StarlitTides
         /// <summary>How much of the full reward is left after this many hits: a hit costs some of it, never all.</summary>
         public static float HitShare(int hits) { return hits <= 0 ? 1f : hits == 1 ? 0.6f : hits == 2 ? 0.4f : 0.25f; }
 
-        /// <summary>Pays 'share' of a reward (light, points, XP as a share of a level) and says what it came to.</summary>
-        public static void Pay(float share, float light, float points, float xp, string message)
+        /// <summary>Pays 'share' of a reward (light, points, XP as a share of a level) and shows the light it came to.</summary>
+        public static void Pay(float share, float light, float points, float xp)
         {
             light *= share; xp *= share;
             ActivityDirector.BonusXp(xp);
-            Reward(light, Mathf.Round(points * share / 10f) * 10f, message + "  <color=#FFD27A>+" + Mathf.RoundToInt(light * 100f) + "% light" + (xp > 0f ? ", bonus XP" : "") + "</color>");
+            Reward(light, Mathf.Round(points * share / 10f) * 10f, "<color=#FFD27A>+" + Mathf.RoundToInt(light * 100f) + " light</color>");
         }
 
-        /// <summary>The end of a sea event you had to survive: all of the reward without a hit ('clean' says so), part of it after some.</summary>
-        public void PaySurvived(float light, float points, string clean)
+        /// <summary>The end of a sea event you had to survive: all of the reward without a hit, part of it after some.</summary>
+        public void PaySurvived(float light, float points)
         {
             if (HitsThisEvent <= HitsAllowed) WinPrize();
-            Pay(HitShare(HitsThisEvent), light, points, EventXp, HitsThisEvent == 0 ? clean : (Current != null ? Current.Title : "Event") + " survived");
+            Pay(HitShare(HitsThisEvent), light, points, EventXp);
         }
 
         /// <summary>The end of a sea event about gathering light: pays by the orbs caught, in full (and with the prize) from its Gather.</summary>
@@ -501,10 +499,10 @@ namespace StarlitTides
             if (CaughtThisEvent <= 0 || Current == null) return;
             int full = Mathf.Max(1, Current.Gather);
             if (CaughtThisEvent >= full) WinPrize();
-            Pay(Mathf.Clamp01(CaughtThisEvent / (float)full), light, points, EventXp, CaughtThisEvent + (CaughtThisEvent == 1 ? " orb caught" : " orbs caught"));
+            Pay(Mathf.Clamp01(CaughtThisEvent / (float)full), light, points, EventXp);
         }
 
-        /// <summary>A reward: light, points and a line on screen.</summary>
+        /// <summary>A reward: light, points and a few small words beside the boat.</summary>
         public static void Reward(float light, float points, string message)
         {
             GameManager game = GameManager.Instance;
@@ -587,6 +585,14 @@ namespace StarlitTides
 
         /// <summary>A ring's strike reaches this much past its drawn edge (the boat's hull, not just its centre, counts).</summary>
         const float SlamHull = 0.3f;
+
+        /// <summary>Where a StarRow leaves its gap: near 'want', within 'reach' of it, clear of rocks when the row lands.</summary>
+        public static float StarGap(float want, float reach, float gapWidth, float radius, float warn, float stagger)
+        {
+            float edge = Lane - gapWidth * 0.5f, land = warn + stagger * (Mathf.FloorToInt(2f * Lane / (radius * 1.8f)) + 1) * 0.5f;
+            float x = Mathf.Clamp(want + GameRandom.Encounter.Range(-reach, reach), -edge, edge);
+            return OrbPlacement.OpenGapNear(x, BoatZ + Tide * land, 5f, Mathf.Clamp(want - reach, -edge, edge), Mathf.Clamp(want + reach, -edge, edge));
+        }
 
         /// <summary>A row of stars across the lane, all but a gap (gap = its middle x, gapWidth its width). 'stagger' seconds
         /// between neighbours makes the row land as a sweep (towards +x, or -x with a negative sweep) instead of all at once.</summary>

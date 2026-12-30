@@ -12,7 +12,7 @@
 //              Starcall       recharge   a blue star feeds your abilities   -> Meteor Shower       two stars, richer and sooner
 //              Bottled Light  save       keeps light a full lantern spills  -> Bottled Dawn        a bigger bottle that keeps it all
 //   Uncommon   Lantern Flare  push       throws creatures and rocks back    -> Supernova           18 m, and a second wave
-//              Lotus Bloom    heal       a flower across the lane           -> Maelstrom           twice the light, a wide whirl
+//              Lotus Bloom    heal       a flower across the lane           -> Maelstrom           more light, a wide whirl
 //   Rare       Wisp Orbit     stun       wisps at your side that stun       -> Constellation       six wisps and stunning threads
 //              Glow Trail     trap       a dash leaves a wall that stuns   -> Comet Tail        wider, longer, stuns seven
 //              Breakwater     smash      sails through rocks                -> Icebreaker          longer, and every dash
@@ -41,7 +41,7 @@ namespace StarlitTides
 
         public abstract string Id { get; }
         public int Rank { get; private set; }
-        /// <summary>False for a boat skin's own ability (DragonWakes, WaveRide, BulletTime): cards don't feed it or count it.</summary>
+        /// <summary>False for a boat skin's own ability (DragonWakes, WaveRide, BulletTime, IceRoad, KrakensDebt, FromTheAshes): cards don't feed it or count it.</summary>
         public virtual bool FromCard { get { return true; } }
         /// <summary>The rank it should have now, and the key that casts it (-1: none).</summary>
         public virtual int HeldRank { get { return RunCards.Rank(Cards.Find(Id)); } }
@@ -762,7 +762,7 @@ namespace StarlitTides
             AbilityFx.Flare(b + Vector3.up, 6f, Blue, 0.35f);
             AbilityFx.Sparks(b + Vector3.up * 0.8f, 30, Blue, 6f, 0.7f, 0.2f);
             AbilityFx.Motes(b, 18, Blue * 0.6f, 1.6f, 2.6f, 0.32f);
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#7FC4FF>ABILITIES FED</color>");
+            if (HudView.Instance != null) HudView.Instance.Popup("<color=#7FC4FF>Abilities charged</color>");
         }
 
         Star Make()
@@ -1043,7 +1043,7 @@ namespace StarlitTides
                 AbilityFx.Sparks(p + Vector3.up * 0.8f, 34, shell, 7f, 0.55f, 0.2f);
             }
             if (HitFeedback.Instance != null) HitFeedback.Instance.Flash(0.25f, 0.3f);
-            if (HudView.Instance != null) HudView.Instance.Popup("BLOCKED");
+            if (HudView.Instance != null) HudView.Instance.Popup("Blocked");
             return true;
         }
 

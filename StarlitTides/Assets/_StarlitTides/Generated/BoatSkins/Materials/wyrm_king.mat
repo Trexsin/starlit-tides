@@ -1,0 +1,73 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: wyrm_king
+  m_Shader: {fileID: 4800000, guid: 0b3f6f15dedaa4d2a885a44f1c8e769a, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: cf5bcf8f6fb69445c822bf0f288b1d35, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EmissionMap:
+        m_Texture: {fileID: 2800000, guid: 0c07d567669a94daca25b42105d0ab8d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MetallicGlossMap:
+        m_Texture: {fileID: 2800000, guid: 3a6f72ca445a240d89943be00ed4f15c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Full: 1
+    - _Glow: 2.5
+    - _Moon: 1.15
+    - _Plain: 0
+    - _Tips: 1
+    - _Vein: 0.5
+    m_Colors:
+    - _Char: {r: 0.44, g: 0.1485, b: 0.0165, a: 1}
+    - _Edge: {r: 1, g: 0.8, b: 0.4, a: 1}
+    - _FireB: {r: 0.85, g: 0.15, b: 0.015, a: 1}
+    - _FireC: {r: 1.75, g: 0.42, b: 0.04, a: 1}
+    - _Hem: {r: 2.2, g: 1, b: 0.25, a: 1}
+    - _MailA: {r: 0.27, g: 0.29, b: 0.37, a: 1}
+    - _MailB: {r: 0.72, g: 0.71, b: 0.72, a: 1}
+    - _MailRim: {r: 0.92, g: 0.608, b: 0.224, a: 1}
+    - _ManeA: {r: 0.52, g: 0.12, b: 0.025, a: 1}
+    - _ManeB: {r: 1.15, g: 0.5, b: 0.13, a: 1}
+    - _MetR: {r: 1, g: 0.8, b: 0.5, a: 1}
+    - _MetT: {r: 1.15, g: 0.95, b: 0.7, a: 1}
+    - _NightA: {r: 0.66, g: 0.46, b: 0.34, a: 1}
+    - _NightB: {r: 0.7, g: 0.13, b: 0.02, a: 1}
+    - _PlumeA: {r: 0.84, g: 0.77, b: 0.73, a: 1}
+    - _PlumeB: {r: 0.92, g: 0.4, b: 0.075, a: 1}
+    - _PlumeC: {r: 1.25, g: 0.17, b: 0.012, a: 1}
+    - _Rim: {r: 0.7, g: 0.62, b: 0.5, a: 1}
+    - _ScaleRim: {r: 1.15, g: 0.76, b: 0.28, a: 1}
+    - _Seam: {r: 2.2, g: 1.3, b: 0.4, a: 1}
+    - _SheenA: {r: 1, g: 0.8, b: 0.92, a: 1}
+    - _SheenB: {r: 0.7, g: 0.9, b: 1, a: 1}
+    - _Star: {r: 1.4, g: 1, b: 0.5, a: 1}
+    - _Thru: {r: 0, g: 0, b: 0, a: 1}
+    - _Tip: {r: 2.4, g: 1.4, b: 0.45, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

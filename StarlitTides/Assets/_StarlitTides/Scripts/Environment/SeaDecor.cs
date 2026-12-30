@@ -46,6 +46,7 @@ namespace StarlitTides
         // Things that rock (boats, lanterns) lie on the water: they tilt with it and ride its orbits.
         protected override bool UsesWaveTilt { get { return rockAngle > 0f; } }
         protected override float TiltRadius { get { return 1.2f; } }
+        protected override bool LingersBehind { get { return true; } }
         protected override float OrbitalSway { get { return rockAngle > 0f ? 0.8f : 0f; } }
         float nextSpout;
         float nextLandCheck;
