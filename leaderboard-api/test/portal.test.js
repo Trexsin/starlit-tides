@@ -121,6 +121,13 @@ test('CSV cells cannot run as formulas', async () => {
   assert.equal((await file.text()).trim().split('\r\n').length, 7);
 });
 
+test('a zone cut short by a revive is not a crossing', async () => {
+  const log = ['0|zone|Lantern Bay|1', '50|zone|Glow Reef|2', '70|zone|Glow Reef|2', '160|zone|Sunset Channel|3', '180|zone|Sunset Channel|3'];
+  await post('/api/log', run({ id: id('9'), player: id('d'), outcome: 'sunk', duration: 200, distance: 1500, zone: 3, story: { log } }));
+  const s = await read(`view=summary&player=${id('d')}`);
+  assert.deepEqual(s.crossings, [{ zone: 1, runs: 1, took: 50 }, { zone: 2, runs: 1, took: 90 }]);
+});
+
 test('filters only ever become values', () => {
   const { where, params } = filters({ platform: "x' OR 1=1", zone: '1; DROP', mode: 'odd' });
   assert.equal(where, 'WHERE platform = $1');

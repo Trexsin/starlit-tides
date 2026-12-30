@@ -62,8 +62,9 @@ export function summaryQuery(query, now = Date.now()) {
       notes AS MATERIALIZED (
         SELECT f.id, f.status, f.duration, f.zone, line.ord, (line.v->>0)::int AS sec, line.v->>1 AS kind, line.v->>2 AS what, (line.v->>3)::int AS n
         FROM f CROSS JOIN LATERAL jsonb_array_elements(COALESCE(f.story->'log', '[]')) WITH ORDINALITY AS line(v, ord)),
-      crossings AS (   -- how long each zone took, for the ones that were sailed to their end
-        SELECT n AS zone, lead(sec) OVER (PARTITION BY id ORDER BY ord) - sec AS took FROM notes WHERE kind = 'zone'),
+      crossings AS (   -- how long each zone took, for the ones that were sailed to their end (after a revive the same zone starts again)
+        SELECT n AS zone, CASE WHEN lead(n) OVER w <> n THEN lead(sec) OVER w - sec END AS took
+        FROM notes WHERE kind = 'zone' WINDOW w AS (PARTITION BY id ORDER BY ord)),
       picks AS (       -- how long a boat stayed afloat after a card, against other cards taken at the same point
         SELECT what AS card, duration - sec AS rest, least(row_number() OVER (PARTITION BY id ORDER BY ord), 12) AS place, n AS rank
         FROM notes WHERE kind = 'card' AND status = 'sunk'),
