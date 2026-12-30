@@ -108,6 +108,7 @@ namespace StarlitTides
 
         /// <summary>True for creatures (SeaCreature, Jellyfish); rocks and logs are not.</summary>
         public virtual bool IsCreature { get { return Stunnable; } }
+        protected override bool LingersBehind { get { return !IsCreature; } }
 
         /// <summary>True while light can stun it right now (a creature that isn't already stunned,
         /// leaving, or wary from its last stun); rocks and logs never can be.</summary>
@@ -122,6 +123,9 @@ namespace StarlitTides
 
         /// <summary>Frightened off (The Dragon Wakes): it breaks off its attack and leaves for good, unhurt, dropping nothing.</summary>
         public virtual void Scare(Vector3 from) { SendAway(from); }
+
+        /// <summary>Taken by the kraken (Kraken's Debt): it goes limp where it is, sinks, and doesn't come back.</summary>
+        public virtual void DragUnder(Vector3 from) { SendAway(from); }
 
         Vector3 shove;
 

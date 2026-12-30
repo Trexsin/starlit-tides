@@ -28,6 +28,8 @@ namespace StarlitTides
     public partial class VesselFx : MonoBehaviour
     {
         public string skinId;
+        /// <summary>The form it is drawn in (1 to 3): the dragon's effects take their colours from it.</summary>
+        public int form = 1;
         public Camera previewCamera;
 
         struct Part { public Transform t; public Vector3 home; public Quaternion rot; public Vector3 scale; public float phase; public bool lantern; }

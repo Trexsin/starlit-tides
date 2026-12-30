@@ -256,6 +256,23 @@ namespace StarlitTides
             return Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        static Sprite wheelSpokes;
+        /// <summary>A ship's wheel without its rim: eight spokes that end in handles (CaptainWheel).</summary>
+        public static Sprite WheelSpokes
+        {
+            get
+            {
+                return wheelSpokes != null ? wheelSpokes : wheelSpokes = Shape(192, (x, y) =>
+                {
+                    float r = Mathf.Sqrt(x * x + y * y), step = Mathf.PI / 4f;
+                    float a = Mathf.Repeat(Mathf.Atan2(y, x) + step * 0.5f, step) - step * 0.5f;   // the angle to the nearest spoke
+                    float along = r * Mathf.Cos(a), across = Mathf.Abs(r * Mathf.Sin(a));
+                    float handle = new Vector2(Mathf.Max(0f, Mathf.Abs(along - 0.435f) - 0.025f), across).magnitude;
+                    return Mathf.Max(Edge(across, 0.03f) * Edge(along, 0.44f), Edge(handle, 0.038f));
+                });
+            }
+        }
+
         /// <summary>A rounded rectangle texture; thickness 0 fills it, otherwise only an outline.</summary>
         static Sprite RoundRect(int radius, float thickness)
         {

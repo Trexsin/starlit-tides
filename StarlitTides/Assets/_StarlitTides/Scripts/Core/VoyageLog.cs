@@ -103,6 +103,7 @@ namespace StarlitTides
         {
             if (!CanClaim(g)) return 0;
             SaveVault.SetInt(ClaimKey(g), 1);
+            CaptainLevel.AddForGoal(g.reward);
             Pearls.Refund(g.reward);   // saves
             Changed();
             return g.reward;
@@ -112,13 +113,14 @@ namespace StarlitTides
 
         static int distancePearls;   // paid for this run's distance so far (a revived run runs out of light twice)
 
-        /// <summary>Called by GameManager when the light runs out: distance pearls.</summary>
+        /// <summary>Called by GameManager when the light runs out: distance pearls and Captain XP.</summary>
         public static void EndRun()
         {
             ScoreManager score = ScoreManager.Instance;
             if (score == null) return;
             int pearls = Mathf.FloorToInt(score.Distance / MetresPerPearl) - distancePearls;
             if (pearls > 0) { distancePearls += pearls; Pearls.Earn(pearls); }
+            CaptainLevel.Bank();
             SaveVault.Save();
         }
 

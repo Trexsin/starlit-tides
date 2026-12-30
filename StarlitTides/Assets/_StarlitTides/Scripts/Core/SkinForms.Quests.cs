@@ -21,7 +21,7 @@ namespace StarlitTides
     public static partial class SkinForms
     {
         /// <summary>What a quest counts.</summary>
-        public enum On { Activity, Redraw, Zone, UnderPar, CleanRun, CleanZone, Flawless, Kraken, StormReach, Combo, Ride, Scare, Shatter, NearMiss, Slowed }
+        public enum On { Activity, Redraw, Zone, UnderPar, CleanRun, CleanZone, Flawless, Kraken, StormReach, Combo, Ride, Scare, Shatter, NearMiss, Slowed, CleanMinute, Crossing, Rekindle, DimCalm, Reborn, Drag }
 
         public sealed class Quest
         {
@@ -87,6 +87,8 @@ namespace StarlitTides
             telling = false;
             evolved = null;
             hitsInZone = 0;
+            unhurt = 0f;
+            dim = false;
         }
 
         /// <summary>What this voyage did for its skin, for the Game Over screen (or "").</summary>
@@ -96,7 +98,7 @@ namespace StarlitTides
             {
                 if (Of(sailing) == null) return "";
                 string s = "";
-                if (evolved != null) s = evolved + ": sail its new form\n";
+                if (evolved != null) s = evolved + "! See its new form in the Shipyard\n";
                 else if (done.Count > 0) s = (done.Count > 1 ? "Quests done: " : "Quest done: ") + string.Join(", ", done) + "\n";
                 int next = Earned(sailing) + 1;
                 if (next > Highest) return s.TrimEnd();
@@ -131,6 +133,8 @@ namespace StarlitTides
         static void HandleZoneStarted(VoyageDirector.Zone zone, int voyage)
         {
             hitsInZone = 0;   // (a revive starts the zone again too)
+            unhurt = 0f;
+            dim = false;
             if (VoyageDirector.Instance != null) Count(On.Zone, VoyageDirector.Instance.Stage + 1);
         }
 
@@ -152,11 +156,25 @@ namespace StarlitTides
         static void HandleBossCalmed(Boss b)
         {
             if (b is Kraken) Count(On.Kraken);
-            if (BossDirector.Instance != null && BossDirector.Instance.HitsThisBoss == 0) Count(On.Flawless);
+            if (BossDirector.Instance == null) return;
+            if (BossDirector.Instance.HitsThisBoss == 0) Count(On.Flawless);
+            if (BossDirector.Instance.LightAtCalm < 0.2f) Count(On.DimCalm);   // (the lantern is full again by now)
         }
 
         static void HandleActivity(Activity a, bool succeeded) { if (succeeded) Count(On.Activity); }
-        static void HandleHit(Obstacle o) { hitsInZone++; }
+        static void HandleHit(Obstacle o) { hitsInZone++; unhurt = 0f; }
+
+        static float unhurt;   // seconds since the last hit, or the last minute counted
+        static bool dim;       // the light has been under 25% and not over 60% since
+
+        /// <summary>Called every frame at sea (AbilitySystem): what no event tells.</summary>
+        public static void Watch(float dt, LightMeter meter)
+        {
+            if ((unhurt += dt) >= 60f) { unhurt = 0f; Count(On.CleanMinute); }
+            if (meter.Value < 0.25f) dim = true;
+            else if (dim && meter.Value > 0.6f) { dim = false; Count(On.Rekindle); }
+        }
+
         static void HandleNearMiss(int points) { Count(On.NearMiss); }
         static void HandleCombo(int combo, float multiplier) { if (combo > 0) Count(On.Combo, combo); }
 
@@ -177,7 +195,7 @@ namespace StarlitTides
                     if (now < q.target) continue;
                     SaveVault.Save();
                     done.Add(q.title);
-                    Say("QUEST DONE\n<size=60%>" + q.title + "</size>");
+                    Say("Quest done! " + q.title);
                     Evolve(before);
                 }
         }
@@ -188,7 +206,7 @@ namespace StarlitTides
             if (now == before) return;
             SaveVault.Save();
             evolved = sailing.name + (now == 3 ? " ascends" : " awakens");
-            Say(evolved.ToUpper() + "\n<size=60%>Its new form sails on your next voyage</size>");
+            Say("Your boat has a new form for the next run!");
         }
 
         static void Say(string message)
@@ -208,8 +226,8 @@ namespace StarlitTides
                 GameManager game = GameManager.Instance;
                 VoyageDirector voyage = VoyageDirector.Instance;
                 if (game == null || !game.IsPlaying || (voyage != null && voyage.Stage > 0 && voyage.ZoneTime < 9f)) continue;
-                if (HudView.Instance == null || !HudView.Instance.IsQuiet(1.5f)) continue;
-                HudView.Instance.PopupHeld(untold[0], 2.6f);
+                if (LittleStar.Talking) continue;
+                LittleStar.Say(LittleStar.Mood.Happy, untold[0]);
                 untold.RemoveAt(0);
                 if (AudioManager.Instance != null) AudioManager.Instance.PlayUi(AudioManager.Ui.Claim);
                 yield return new WaitForSeconds(3f);

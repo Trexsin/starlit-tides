@@ -262,10 +262,9 @@ namespace StarlitTides
         // ------------------------------------------------------------------ helpers
 
         // A short how-to line the first time each kind of hunt happens in a run.
-        void Tip(string text)
+        void Tip(string text, LittleStar.Mood mood = LittleStar.Mood.Danger)
         {
-            if (!tipsShown.Add(text)) return;
-            if (HudView.Instance != null) HudView.Instance.Popup(text);
+            if (tipsShown.Add(text)) LittleStar.Lesson(mood, text);
         }
 
         static float BoatX { get { return BoatController.Instance != null ? BoatController.Instance.transform.position.x : 0f; } }
@@ -314,7 +313,7 @@ namespace StarlitTides
                 d.BeginBowRider(s, i);
                 pod.Add(d);
             }
-            Tip("Dolphins ride your bow. When one glows, steer off its ring!");
+            Tip("When one glows, get out of its ring!");
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCue(AudioManager.SeaCue.DolphinCall, new Vector3(BoatX + side * 5f, 0f, BoatZ), 0.8f);
             yield return WaitForPod(pod, 20f);
         }
@@ -333,7 +332,9 @@ namespace StarlitTides
             // One or two clear lanes through the bloom (shifted upstream the same way).
             int gaps = voyage.Progress < 0.6f ? 2 : 1;
             float[] gapX = new float[gaps];
-            for (int g = 0; g < gaps; g++) gapX[g] = GameRandom.Encounter.Range(-Lane * 0.7f, Lane * 0.7f) + upstream;
+            for (int g = 0; g < gaps; g++)
+                gapX[g] = OrbPlacement.OpenGap(GameRandom.Encounter.Range(-Lane * 0.7f, Lane * 0.7f), spawnZ + depth * 0.5f, depth * 0.5f + 2f, 8f, Lane * 0.7f,
+                                               Mathf.Abs(upstream) * 0.3f) + upstream;
             var placed = new List<Vector3>();
             var bloom = new List<Jellyfish>();
             int tries = 0;
@@ -351,7 +352,7 @@ namespace StarlitTides
                 j.BeginSting();
                 bloom.Add(j);
             }
-            Tip("Jellies are drawn to your light. When one glows it darts at you: step aside!");
+            Tip("When a jelly glows, step aside!");
             // The bloom is the encounter until it has drifted past the boat.
             yield return WaitForPod(bloom, (spawnZ + 30f + depth) / Tide + 2f);
         }
@@ -371,7 +372,7 @@ namespace StarlitTides
                 j.BeginLash();
                 group.Add(j);
             }
-            Tip("A lion's mane! Its glowing tentacles whip across the lane: steer off the line");
+            Tip("Stay off its glowing tentacles!");
             yield return WaitForPod(group, 30f);
         }
 
@@ -389,7 +390,7 @@ namespace StarlitTides
                 group.Add(t);
                 side = -side;
             }
-            Tip("A turtle is under your bow! When its bubbles boil, steer off them");
+            Tip("Steer away from the bubbles!");
             yield return WaitForPod(group, 30f);
         }
 
@@ -409,7 +410,7 @@ namespace StarlitTides
                 d.BeginPodPass(side, i, passes);
                 pod.Add(d);
             }
-            Tip("A dolphin pod is crossing. Slip between the splashes!");
+            Tip("Slip between the splashes!");
             yield return WaitForPod(pod, 30f);
         }
 
@@ -426,7 +427,7 @@ namespace StarlitTides
                 group.Add(m);
                 side = -side;
             }
-            Tip("A manta's shadow! It will breach and land on the ring");
+            Tip("Get out of its shadow!");
             yield return WaitForPod(group, 30f);
         }
 
@@ -444,8 +445,7 @@ namespace StarlitTides
                 o.BeginCarousel(s, i / 2, Strikes);
                 pod.Add(o);
             }
-            if (HudView.Instance != null) HudView.Instance.Popup("Orcas are circling...");
-            Tip("When an orca glows and turns, it charges in a straight line. Step aside!");
+            Tip("When an orca glows, step aside!");
             if (AudioManager.Instance != null && pod.Count > 0) AudioManager.Instance.PlayCue(AudioManager.SeaCue.OrcaCall, pod[0].transform.position);
             yield return WaitForPod(pod, 40f);
         }
@@ -466,7 +466,7 @@ namespace StarlitTides
                 o.BeginHunt(-side, 999f, 0f, z);   // stalk side by side...
                 pod.Add(o);
             }
-            if (HudView.Instance != null) HudView.Instance.Popup("The pod lines up...");
+            Tip("A big wave is coming!");
             if (AudioManager.Instance != null && pod.Count > 0) AudioManager.Instance.PlayCue(AudioManager.SeaCue.OrcaCall, pod[0].transform.position);
             yield return new WaitForSeconds(1.8f);
             foreach (SeaCreature o in pod) if (o != null && o.isActiveAndEnabled) o.BeginDive();   // ...and dives together
@@ -557,7 +557,7 @@ namespace StarlitTides
                 SpawnNet(ring, director != null ? director.PickAim() : AttackDirector.AimMode.Lead, 0f);
                 if (pairs && i % 2 == 1)
                     SpawnNet(ring, i % 4 == 1 ? AttackDirector.AimMode.Read : AttackDirector.AimMode.Direct, Side * 7f);
-                if (i == 0 && HudView.Instance != null) HudView.Instance.Popup("Humpbacks are bubble-net feeding!");
+                if (i == 0) Tip("Stay out of the bubbles!");
                 yield return new WaitForSeconds(ring * 0.75f + 0.35f);
             }
             yield return new WaitForSeconds(2.5f);
@@ -606,7 +606,7 @@ namespace StarlitTides
                 o.BeginRinglet(slot);
                 group.Add(o);
             }
-            Tip("Ringlets stalk your course. When one flares its blue rings it pounces: leave the red circle!");
+            Tip("Get out of the red circle!");
             yield return WaitForPod(group, (spawnZ + 40f + count * 8f) / Tide + 4f);
         }
 
@@ -622,8 +622,7 @@ namespace StarlitTides
                 o.BeginReacher(Mathf.Clamp(Strikes, 2, 3), 0.4f + i * 1.6f);
                 arms.Add(o);
             }
-            if (HudView.Instance != null) HudView.Instance.Popup("Something stirs below...");
-            Tip("An arm rises and leans at you: get off the red path, or it grabs you. Dash to tear free!");
+            Tip("Get off the red path!");
             yield return WaitForPod(arms, 40f);
         }
 
@@ -641,7 +640,7 @@ namespace StarlitTides
                 o.BeginInkjet(s, i, jets);
                 pod.Add(o);
             }
-            Tip("Inkjets jet along the red line and throw their web over the circle. Ink dims your lantern");
+            Tip("Stay off the red line!");
             yield return WaitForPod(pod, 35f);
         }
 
@@ -659,7 +658,7 @@ namespace StarlitTides
                     p = new Vector3(GameRandom.Encounter.Range(-PlayArea.OrbHalfWidth, PlayArea.OrbHalfWidth), 0f, spawnZ);
                 Octopus o = SpawnOctopus(Octopus.Kind.Mimic, p);
                 if (o != null) { o.BeginMimic(nightEyes); group.Add(o); }
-                if (i == 0) Tip("Not every orb is an orb: no sparkle, an odd bob, a hint of magenta...");
+                if (i == 0) Tip("Some orbs are fake! Look closely");
                 yield return new WaitForSeconds(GameRandom.Encounter.Range(1.6f, 2.6f));
             }
             yield return WaitForPod(group, 20f);
@@ -700,7 +699,7 @@ namespace StarlitTides
                 o.BeginDumbo(i, count, seconds);
                 flock.Add(o);
             }
-            if (HudView.Instance != null) HudView.Instance.Popup("Dumbo octopuses! Follow their trail");
+            Tip("Follow them for orbs!", LittleStar.Mood.Go);
             yield return WaitForPod(flock, seconds + 4f);
         }
 

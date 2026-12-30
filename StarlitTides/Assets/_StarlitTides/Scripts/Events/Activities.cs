@@ -25,7 +25,7 @@ namespace StarlitTides
     public class LanternGates : Activity
     {
         public override string Title { get { return "Lantern Gates"; } }
-        public override string Offer { get { return "Sail through every gate"; } }
+        public override string Offer { get { return "Go through every gate!"; } }
         public override Color Tint { get { return new Color(0.5f, 1f, 0.9f); } }
         public override bool NeedsOpenSea { get { return true; } }
 
@@ -61,9 +61,11 @@ namespace StarlitTides
                         gx = Place(Mathf.Clamp(gx + GameRandom.Encounter.Range(-9f, 9f), -lane, lane), Spacing, Mathf.Max(-lane, gx - 9f), Mathf.Min(lane, gx + 9f));
                 }
 
+                bool nearest = true;
                 foreach (Gate g in gates)
                 {
                     if (g.done) continue;
+                    if (nearest) { nearest = false; LittleStar.Guide(g.centre, Offer); }
                     g.centre += Vector3.back * SeaEventDirector.Tide * Time.deltaTime;
                     if (g.centre.z > SeaEventDirector.BoatZ) continue;
                     g.done = true;
@@ -80,16 +82,15 @@ namespace StarlitTides
                         if (game != null && game.lightMeter != null) game.lightMeter.Add(0.03f);
                     }
                 }
-                d.Status("GATES  " + lit + " / " + Gates + (passed > lit ? "   •   " + (passed - lit) + " missed" : ""), Tint);
+                d.Status(lit + " / " + Gates, Tint);
                 yield return null;
             }
 
             d.Succeeded = lit >= 5;
-            string score = "Gates " + lit + " / " + Gates;
-            if (lit == Gates) SeaEventDirector.Pay(1f, 0.15f, 1500f, ActivityDirector.ActivityXp, "<color=#FFD27A>ALL GATES LIT</color>");
-            else if (lit >= 5) SeaEventDirector.Pay(0.6f, 0.15f, 1500f, ActivityDirector.ActivityXp, score);
-            else if (lit > 0) SeaEventDirector.Pay(lit * 0.08f, 0.15f, 1500f, ActivityDirector.ActivityXp, score);
-            else SeaEventDirector.Reward(0f, 0f, score);
+            if (lit == Gates) SeaEventDirector.Pay(1f, 0.15f, 1500f, ActivityDirector.ActivityXp);
+            else if (lit >= 5) SeaEventDirector.Pay(0.6f, 0.15f, 1500f, ActivityDirector.ActivityXp);
+            else if (lit > 0) SeaEventDirector.Pay(lit * 0.08f, 0.15f, 1500f, ActivityDirector.ActivityXp);
+            else SeaEventDirector.Reward(0f, 0f, "Missed");
             yield return SeaEventDirector.Wait(1.5f);
         }
 
@@ -103,7 +104,7 @@ namespace StarlitTides
     public class HoldTheLight : Activity
     {
         public override string Title { get { return "Hold the Light"; } }
-        public override string Offer { get { return "Stay inside the moon ring while it charges"; } }
+        public override string Offer { get { return "Stay inside the ring!"; } }
         public override Color Tint { get { return new Color(0.75f, 0.8f, 1f); } }
         public override float EncounterGapMul { get { return 0.6f; } }
 
@@ -124,7 +125,7 @@ namespace StarlitTides
             }
             float x0 = Mathf.Clamp(SeaEventDirector.BoatX + GameRandom.Encounter.Range(-6f, 6f), -SeaEventDirector.Lane * 0.6f, SeaEventDirector.Lane * 0.6f);
             float phase = GameRandom.Encounter.Range(0f, 6.28f);
-            float start = Time.time, charge = 0f, nextRipple = 0f;
+            float start = Time.time, charge = 0f, nextRipple = 0f, outside = 0f;
             int shown = -1;
             while (Time.time - start < Timeout)
             {
@@ -147,26 +148,28 @@ namespace StarlitTides
                     for (int i = 0; i < ring.Count; i++) props.Recolor(ring[i], i < lit ? Charged : Dim, 1.6f, 0.4f);
                 }
                 if (Time.time >= nextRipple) { nextRipple = Time.time + 1.2f; SeaEventDirector.Ripple(centre, Radius, inside ? 0.7f : 0.4f, 1f); }
-                d.Status("HOLD THE LIGHT  " + Mathf.RoundToInt(charge * 100f) + "%" + (inside ? "" : "   •   get back in!"), inside ? Tint : new Color(1f, 0.6f, 0.5f));
+                if (inside) outside = 0f; else outside += Time.deltaTime;
+                if (outside > 0.6f) { LittleStar.Say(LittleStar.Mood.Danger, "Get back in the ring!"); LittleStar.Guide(centre, "Get back in the ring!", LittleStar.Mood.Danger); }
+                d.Status(Mathf.RoundToInt(charge * 100f) + "%", inside ? Tint : new Color(1f, 0.6f, 0.5f));
                 if (charge >= 1f)
                 {
                     d.Succeeded = true;
                     foreach (var p in ring) SeaEventDirector.Burst(p.t.position);
-                    SeaEventDirector.Pay(1f, 0.2f, 1500f, ActivityDirector.ActivityXp, "<color=#FFD27A>THE LIGHT HOLDS</color>");
+                    SeaEventDirector.Pay(1f, 0.2f, 1500f, ActivityDirector.ActivityXp);
                     yield return SeaEventDirector.Wait(1f);
                     yield break;
                 }
                 yield return null;
             }
-            if (charge >= 0.3f) SeaEventDirector.Pay(charge * 0.6f, 0.2f, 1500f, ActivityDirector.ActivityXp, "The moon ring fades at " + Mathf.RoundToInt(charge * 100f) + "%");
-            else if (HudView.Instance != null) HudView.Instance.Popup("The moon ring fades...");
+            if (charge >= 0.3f) SeaEventDirector.Pay(charge * 0.6f, 0.2f, 1500f, ActivityDirector.ActivityXp);
+            else if (HudView.Instance != null) HudView.Instance.Popup("Missed");
         }
     }
 
     public class LostLanterns : Activity
     {
         public override string Title { get { return "Lost Lanterns"; } }
-        public override string Offer { get { return "Relight the lanterns and bring them home"; } }
+        public override string Offer { get { return "Pick up the lanterns!"; } }
         public override Color Tint { get { return new Color(1f, 0.75f, 0.45f); } }
 
         const int Count = 5;
@@ -176,6 +179,7 @@ namespace StarlitTides
         readonly List<Vector2> trail = new List<Vector2>();   // (time, boat x)
         ActivityDirector director;
         bool listening;
+        bool told;
         bool gathering = true;   // some lanterns are still adrift
         public override bool NeedsOpenSea { get { return gathering; } }
 
@@ -233,8 +237,10 @@ namespace StarlitTides
 
                 gathering = adrift.Count > 0;
                 int with = followers.Count;
-                if (with == 0 && adrift.Count == 0) { if (HudView.Instance != null) HudView.Instance.Popup("The lanterns are lost..."); yield break; }
-                d.Status("LOST LANTERNS  " + with + " with you" + (adrift.Count > 0 ? "   •   " + adrift.Count + " adrift" : "   •   bring them to the zone's end"), Tint);
+                if (with == 0 && adrift.Count == 0) { if (HudView.Instance != null) HudView.Instance.Popup("Missed"); yield break; }
+                if (adrift.Count > 0) LittleStar.Guide(adrift[0].t.position, Offer);
+                else if (!told) { told = true; LittleStar.Say(LittleStar.Mood.Go, "Don't get hit, or you lose one!"); }
+                d.Status(with + " / " + Count, Tint);
                 yield return null;
             }
 
@@ -243,8 +249,7 @@ namespace StarlitTides
             d.Succeeded = home >= 3;
             foreach (var f in followers) if (f.Alive) SeaEventDirector.Burst(f.t.position);
             if (home > 0)
-                SeaEventDirector.Pay(home == Count ? 1f : home * 0.17f, 0.25f, 2000f, ActivityDirector.ActivityXp,
-                    home == Count ? "<color=#FFD27A>ALL FIVE LANTERNS HOME</color>" : home + (home == 1 ? " lantern home" : " lanterns home"));
+                SeaEventDirector.Pay(home == Count ? 1f : home * 0.17f, 0.25f, 2000f, ActivityDirector.ActivityXp);
         }
 
         float TrailX(float time)
@@ -277,7 +282,7 @@ namespace StarlitTides
     public class MarkedHunter : Activity
     {
         public override string Title { get { return "Marked Hunters"; } }
-        public override string Offer { get { return "Stun, charm or outlast three marked hunters"; } }
+        public override string Offer { get { return "Dodge the marked ones!"; } }
         public override Color Tint { get { return new Color(1f, 0.82f, 0.4f); } }
         public override bool HoldsEncounters { get { return true; } }
 
@@ -355,17 +360,16 @@ namespace StarlitTides
                         marks[i].t.position = at + Vector3.up * (2.6f + Mathf.Sin(Time.time * 4f + i) * 0.2f);
                     }
                 }
-                d.Status("MARKED HUNTERS  " + Taken + " / " + hunters.Count + " taken" + (Escaped > 0 ? "   •   " + Escaped + " escaped" : ""), Tint);
+                d.Status(Taken + " / " + hunters.Count, Tint);
                 if (open == 0) break;
                 yield return null;
             }
 
             int taken = Taken;
             d.Succeeded = taken == hunters.Count && taken > 0;
-            string score = "Hunters taken " + taken + " / " + hunters.Count;
-            if (d.Succeeded) SeaEventDirector.Pay(1f, 0.18f, 1500f, ActivityDirector.ActivityXp, "<color=#FFD27A>ALL HUNTERS TAKEN</color>");
-            else if (taken > 0) SeaEventDirector.Pay(taken * 0.27f, 0.18f, 1500f, ActivityDirector.ActivityXp, score);
-            else SeaEventDirector.Reward(0f, 0f, score);
+            if (d.Succeeded) SeaEventDirector.Pay(1f, 0.18f, 1500f, ActivityDirector.ActivityXp);
+            else if (taken > 0) SeaEventDirector.Pay(taken * 0.27f, 0.18f, 1500f, ActivityDirector.ActivityXp);
+            else SeaEventDirector.Reward(0f, 0f, "Missed");
         }
 
         static bool IsStunned(Obstacle o)
@@ -378,7 +382,6 @@ namespace StarlitTides
         }
 
         int Taken { get { int n = 0; foreach (State s in states) if (s == State.Taken) n++; return n; } }
-        int Escaped { get { int n = 0; foreach (State s in states) if (s == State.Escaped) n++; return n; } }
 
         void Resolve(int i, State s)
         {

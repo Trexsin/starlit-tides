@@ -163,7 +163,7 @@ namespace StarlitTides
             new Card
             {
                 id = "lotus_bloom", name = "Lotus Bloom", kind = CardKind.Ability, rarity = Rarity.Uncommon, maxRank = 5, glyph = "LB", color = C(1f, 0.6f, 0.82f),
-                describe = r => "A lotus opens across the lane. Reach it for " + (100f * At(r, 0.06f, 0.065f, 0.07f, 0.075f, 0.08f)).ToString("0.#") + "%" + " light. Every " + Sec(At(r, 60f, 57f, 54f, 51f, 48f)) + ".",
+                describe = r => "A lotus opens across the lane. Reach it for " + (100f * At(r, 0.1f, 0.115f, 0.13f, 0.145f, 0.16f)).ToString("0.#") + "%" + " light. Every " + Sec(At(r, 60f, 57f, 54f, 51f, 48f)) + ".",
                 apply = r => { },
             },
             new Card
@@ -187,7 +187,7 @@ namespace StarlitTides
             new Card
             {
                 id = "paper_double", name = "Paper Double", kind = CardKind.Ability, rarity = Rarity.Rare, maxRank = 5, glyph = "PD", color = C(1f, 0.95f, 0.85f),
-                describe = r => "Dash near a hunter to leave a paper boat behind. The next attack goes for that instead. Every " + Sec(At(r, 18f, 16.5f, 15f, 13.5f, 12f)) + ".",
+                describe = r => "Dash near a hunter to leave a paper boat behind. The next attack goes for that instead. Every " + Sec(At(r, 14f, 13f, 12f, 10.5f, 9f)) + ".",
                 apply = r => { },
             },
             new Card
@@ -223,7 +223,7 @@ namespace StarlitTides
             new Card
             {
                 id = "whale_leap", name = "Whale Leap", kind = CardKind.Ability, rarity = Rarity.Legendary, active = true, maxRank = 5, glyph = "WL", color = C(0.55f, 0.8f, 1f),
-                describe = r => "A whale carries you over everything for " + Sec2(At(r, 3f, 3.15f, 3.3f, 3.45f, 3.6f)) + ". No orbs up there. Every " + Sec(At(r, 45f, 42.5f, 40f, 38f, 36f)) + ".",
+                describe = r => "A whale carries you over everything for " + Sec2(At(r, 3f, 3.15f, 3.3f, 3.45f, 3.6f)) + ". No orbs up there. Every " + Sec(At(r, 42f, 39f, 36f, 33f, 30f)) + ".",
                 apply = r => { },
             },
             new Card
@@ -386,7 +386,7 @@ namespace StarlitTides
             {
                 id = "maelstrom", name = "Maelstrom", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "MA", color = C(0.4f, 0.9f, 1f),
                 requiresAbility = "lotus_bloom", requiresBlessing = "close_call",
-                describe = r => "The lotus spins a whirl of petals 6.5 m wide. Touch any of it for 15% light. Every 36 s.",
+                describe = r => "The lotus spins a whirl of petals 6.5 m wide. Touch any of it for 22% light. Every 36 s.",
                 apply = r => { },
             },
             new Card
@@ -414,7 +414,7 @@ namespace StarlitTides
             {
                 id = "paper_fleet", name = "Paper Fleet", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "PF", color = C(1f, 0.9f, 0.8f),
                 requiresAbility = "paper_double", requiresBlessing = "swift_sail",
-                describe = r => "A dash leaves three paper boats, and each fools a hunter of its own. Every 11 s.",
+                describe = r => "A dash leaves three paper boats, and each fools a hunter of its own. Every 9 s.",
                 apply = r => { },
             },
             new Card
@@ -456,7 +456,7 @@ namespace StarlitTides
             {
                 id = "sky_whale", name = "Sky Whale", kind = CardKind.Evolution, rarity = Rarity.Mythic, maxRank = 1, glyph = "SW", color = C(0.65f, 0.85f, 1f),
                 requiresAbility = "whale_leap", requiresBlessing = "echo_lantern",
-                describe = r => "The whale flies for 5 s and gathers the orbs it passes over. Every 32 s.",
+                describe = r => "The whale flies for 5 s and gathers the orbs it passes over. Every 25 s.",
                 apply = r => { },
             },
             new Card

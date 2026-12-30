@@ -63,7 +63,7 @@ namespace StarlitTides
         const float LetterBottom = 0.82f;
         /// <summary>The sailing camera's usual eye point (it is still blending out of the intro when the first zone starts):
         /// the camera anchor's rest point (0, 0, 2) plus CameraAspectFit.followOffset.</summary>
-        static readonly Vector3 SailEye = new Vector3(0f, 9.5f, -11f);
+        static readonly Vector3 SailEye = new Vector3(0f, 10.5f, -11f);
 
         Transform quad;
         MeshRenderer quadRenderer;

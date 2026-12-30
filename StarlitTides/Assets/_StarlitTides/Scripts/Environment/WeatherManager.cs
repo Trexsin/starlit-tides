@@ -194,7 +194,7 @@ namespace StarlitTides
             if (playing && !galeTipShown && WindStrength > 0.55f)
             {
                 galeTipShown = true;
-                if (HudView.Instance != null) HudView.Instance.Popup("Gale! Wind and waves push the boat. Steer against them");
+                LittleStar.Lesson(LittleStar.Mood.Danger, "Strong wind! Steer against it");
             }
         }
 

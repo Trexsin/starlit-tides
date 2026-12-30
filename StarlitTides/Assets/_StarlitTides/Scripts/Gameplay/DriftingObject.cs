@@ -52,6 +52,10 @@ namespace StarlitTides
         /// <summary>How much the object follows the water's orbits sideways (0 = not at all).</summary>
         protected virtual float OrbitalSway { get { return 0f; } }
 
+        /// <summary>May drift on behind the boat while the player looks that way. Only for things nothing counts:
+        /// orbs and creatures always leave at the same place, so looking around never changes the run.</summary>
+        protected virtual bool LingersBehind { get { return false; } }
+
         // Every drifting object currently in the world. The spawners use this to
         // avoid putting things on top of each other.
         static List<DriftingObject> activeObjects = new List<DriftingObject>();
@@ -134,7 +138,9 @@ namespace StarlitTides
             Tick(dt);
 
             // 3. Gone past the camera (or far off to the side)? Back to the pool.
-            if (position.z < despawnZ || Mathf.Abs(position.x) > despawnX) Despawn();
+            // (While the player looks back, scenery and rocks drift on a little: they would vanish in plain view.)
+            float end = LingersBehind ? despawnZ - 45f * OrbitCamera.LookingBack : despawnZ;
+            if (position.z < end || Mathf.Abs(position.x) > despawnX) Despawn();
         }
 
         public void Despawn()

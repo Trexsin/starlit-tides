@@ -170,7 +170,7 @@ namespace StarlitTides
             SeaEventDirector sea = SeaEventDirector.Instance;
             if (sea != null)
                 for (int i = 0; i < 2; i++) sea.SpawnOrb(new Vector3(b.x + (i == 0 ? -0.6f : 0.6f), 0f, b.z + 8f + i * 4f));
-            if (HudView.Instance != null) HudView.Instance.PopupIfQuiet("The thief drops its light!", 2f);
+            if (HudView.Instance != null) HudView.Instance.PopupIfQuiet("Got it back!", 2f);
             Leave();
         }
 

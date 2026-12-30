@@ -253,7 +253,7 @@ namespace StarlitTides
         {
             if (AudioManager.Instance != null)
                 AudioManager.Instance.PlayLevelUp(level);
-            if (level == UnlockSlotLevel && HudView.Instance != null) HudView.Instance.Popup("A FOURTH ABILITY SLOT OPENS");
+            if (level == UnlockSlotLevel && LittleStar.Instance != null) LittleStar.Say(LittleStar.Mood.Happy, "New ability slot!");
             BoatController boat = BoatController.Instance;
             if (boat == null) return;
             Vector3 p = boat.transform.position;

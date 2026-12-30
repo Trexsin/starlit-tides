@@ -1067,9 +1067,9 @@ namespace StarlitTides
         {
             switch (phase)
             {
-                case 0: return "Her shadow follows you. Leave the ring before she lands";
-                case 1: return "Her daughters join the hunt";
-                default: return "She glides close. Then dodge her breaches";
+                case 0: return "Get out of her shadow!";
+                case 1: return "Watch out, more are coming!";
+                default: return "Dodge when she jumps!";
             }
         }
 
@@ -1129,9 +1129,9 @@ namespace StarlitTides
         {
             switch (phase)
             {
-                case 0: return "Her pod circles. Step aside when one turns to charge";
-                case 1: return "She charges! Leave the line of lights before it turns white";
-                default: return "She spyhops beside you. Dodge her tail";
+                case 0: return "Step aside when one charges!";
+                case 1: return "Get off the line of lights!";
+                default: return "Dodge her tail!";
             }
         }
 
@@ -1448,9 +1448,9 @@ namespace StarlitTides
         {
             switch (phase)
             {
-                case 0: return "Her calves surface. Steer round their backs";
-                case 1: return "She breaches! Get out of her shadow before she lands";
-                default: return "She sings at the surface. Flee the great net";
+                case 0: return "Steer around their backs!";
+                case 1: return "Get out of her shadow!";
+                default: return "Get away from the net!";
             }
         }
 
@@ -1627,9 +1627,9 @@ namespace StarlitTides
         {
             switch (phase)
             {
-                case 0: return "She sings the stars down. Find the gap in each row";
-                case 1: return "Her pod surfaces around you. Steer round their backs";
-                default: return "She breaches on you. Leave her shadow";
+                case 0: return "Find the gap in each row!";
+                case 1: return "Steer around their backs!";
+                default: return "Get out of her shadow!";
             }
         }
 
@@ -1691,9 +1691,9 @@ namespace StarlitTides
             const float Radius = 2.4f;
             float warn = BossDirector.Telegraph * 1.1f + 0.7f;
             float gapWidth = row < 2 ? 7.5f : 6.2f;
-            float gap = Mathf.Clamp(SeaEventDirector.AimX(warn) + GameRandom.Encounter.Range(-9f, 9f), -BossKit.Lane + gapWidth * 0.5f, BossKit.Lane - gapWidth * 0.5f);
-            System.Func<bool> live = () => d.Current == this && d.Calm < 1f;
             bool sweep = row % 2 == 1;
+            float gap = SeaEventDirector.StarGap(SeaEventDirector.AimX(warn), 9f, gapWidth, Radius, warn, sweep ? 0.07f : 0f);
+            System.Func<bool> live = () => d.Current == this && d.Calm < 1f;
             SeaEventDirector.StarRow(d.Props, gap, gapWidth, Radius, Star, warn, sweep ? 0.07f : 0f, GameRandom.Encounter.Value < 0.5f ? 1f : -1f, d.Hit(0.14f), live);
             BossKit.Orb(new Vector3(gap, 0f, SeaEventDirector.BoatZ + BossKit.Tide * warn + 3f));
             yield return BossDirector.Pause(warn * 0.6f + 0.55f);

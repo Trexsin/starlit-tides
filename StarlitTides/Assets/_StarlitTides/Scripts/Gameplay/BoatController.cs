@@ -553,6 +553,7 @@ namespace StarlitTides
         public void TakeHit(Obstacle obstacle)
         {
             if (IsInvulnerable || obstacle.HasHitBoat) return;
+            if (AttackDirector.Fooled(obstacle)) return;   // it is after a paper double, not the boat
 
             if (BlockHit != null && BlockHit(obstacle))
             {

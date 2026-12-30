@@ -275,6 +275,79 @@ namespace StarlitTides
             return false;
         }
 
+        /// <summary>Where to leave the gap in a row of creatures laid across the lane at z: the x nearest to 'want' where
+        /// the boat can sail straight through, with no rock, log or stray jelly in it, and none let in afterwards. It
+        /// looks within 'reach' of 'want' first, then the whole of -half..half. 'slide' is how far to each side the gap
+        /// may be when the boat gets there (a row riding a current: that depends on the boat's speed).</summary>
+        public static float OpenGap(float want, float z, float halfZ, float reach, float half, float slide = 0f)
+        {
+            const float Room = 2.4f, Least = 1.2f;   // to each side of the middle; the boat is 0.6
+            float x = Mathf.Clamp(want, -half, half);
+            float near = Mathf.Max(-half, x - reach), far = Mathf.Min(half, x + reach);
+            bool open = GapAt(ref x, z, Room + slide, halfZ, near, far) || GapAt(ref x, z, Room, halfZ, near, far)
+                     || GapAt(ref x, z, Room, halfZ, -half, half) || GapAt(ref x, z, Least, halfZ, -half, half);
+            if (open && ObstacleCourse.Instance != null) ObstacleCourse.Instance.Reserve(new Vector3(x, 0f, z), Room + slide, halfZ);
+            return x;
+        }
+
+        /// <summary>The same for a row that lands so soon that its gap has to stay within the boat's reach: the clear x nearest
+        /// to 'want' within lo..hi ('want' if there is none). 'keep' keeps new rocks out of it too, for a row that comes
+        /// in from the spawn row.</summary>
+        public static float OpenGapNear(float want, float z, float halfZ, float lo, float hi, bool keep = false)
+        {
+            float x = Mathf.Clamp(want, lo, hi);
+            bool open = GapAt(ref x, z, 2.4f, halfZ, lo, hi) || GapAt(ref x, z, 1.2f, halfZ, lo, hi);
+            if (open && keep && ObstacleCourse.Instance != null) ObstacleCourse.Instance.Reserve(new Vector3(x, 0f, z), 2.4f, halfZ);
+            return x;
+        }
+
+        /// <summary>The same for a wall made of pieces: the slot nearest to 'want' within lo..hi whose middle (first + slot x
+        /// width) is clear ('want' if none is). 'open' is how wide the way through is. The wall starts at z and rolls in
+        /// 'surge' m/s faster than the tide, so it overtakes rocks: what counts is what lies where it meets the boat.</summary>
+        public static int OpenSlot(int want, int lo, int hi, float first, float width, float open, float z, float surge)
+        {
+            want = Mathf.Clamp(want, lo, hi);
+            float tide = SeaEventDirector.Tide, boatZ = SeaEventDirector.BoatZ, meet = boatZ + (z - boatZ) * tide / (tide + surge);
+            for (float half = Mathf.Min(2.4f, open * 0.5f - 0.6f); half >= 0.6f; half -= 0.6f)
+                for (int i = 0; i <= hi - lo; i++)
+                    for (int s = 0; s < (i == 0 ? 1 : 2); s++)
+                    {
+                        int slot = want + (s == 0 ? i : -i);
+                        if (slot < lo || slot > hi) continue;
+                        Vector3 p = new Vector3(first + slot * width, 0f, meet);
+                        if (!JellyIn(p, half, 4f) && AreaClear(p, half, 4f)) return slot;
+                    }
+            return want;
+        }
+
+        static bool GapAt(ref float x, float z, float halfX, float halfZ, float lo, float hi)
+        {
+            const float step = 0.8f;
+            for (int i = 0; i * step <= hi - lo + step; i++)
+                for (int s = 0; s < (i == 0 ? 1 : 2); s++)
+                {
+                    float q = x + (s == 0 ? i : -i) * step;
+                    if (q < lo - 0.01f || q > hi + 0.01f) continue;
+                    Vector3 p = new Vector3(q, 0f, z);
+                    if (JellyIn(p, halfX, halfZ) || !AreaClear(p, halfX, halfZ)) continue;
+                    x = q;
+                    return true;
+                }
+            return false;
+        }
+
+        static bool JellyIn(Vector3 centre, float halfX, float halfZ)
+        {
+            foreach (DriftingObject thing in DriftingObject.Active)
+            {
+                Jellyfish j = thing as Jellyfish;
+                if (j == null || !j.isActiveAndEnabled) continue;
+                Vector3 off = j.transform.position - centre;
+                if (Mathf.Abs(off.x) < halfX + j.radius && Mathf.Abs(off.z) < halfZ + j.radius) return true;
+            }
+            return false;
+        }
+
         static bool AreaClear(Vector3 centre, float halfX, float halfZ)
         {
             const float grid = 1.5f;

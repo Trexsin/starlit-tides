@@ -64,6 +64,7 @@ namespace StarlitTides
         [Tooltip("Auto-accelerate. Made at runtime under the last General toggle if the scene has none.")]
         public Toggle autoAccelToggle;
         Toggle touchArrowsToggle, vibrationToggle;   // phones only
+        Toggle lookToggle;                           // made at runtime
         [Tooltip("Applies the pending changes.")]
         public Button applyButton;
         [Tooltip("'Unapplied changes' / 'Settings applied'.")]
@@ -74,7 +75,7 @@ namespace StarlitTides
         {
             public SettingsManager.GraphicsMix gfx;
             public int display;
-            public bool fullscreen, showFps, intro, batterySaver, menuFps, autoAccel, arrows, vibration;
+            public bool fullscreen, showFps, intro, batterySaver, menuFps, autoAccel, arrows, vibration, look;
         }
 
         // The display page.
@@ -108,6 +109,8 @@ namespace StarlitTides
             screenGroup = GetComponent<CanvasGroup>();
             if (autoAccelToggle == null) autoAccelToggle = MakeAutoAccelToggle();
             bool phone = Application.isMobilePlatform;
+            lookToggle = CloneToggle(adaptiveToggle, phone ? "Look around (swipe the right side)" : "Look around (drag or two-finger slide)");
+            if (!phone) PackToggles();
             if (phone)
             {
                 touchArrowsToggle = CloneToggle(adaptiveToggle, "Arrow buttons (instead of drag to steer)");
@@ -125,6 +128,7 @@ namespace StarlitTides
             Bind(autoAccelToggle, v => pending.autoAccel = v);
             Bind(touchArrowsToggle, v => pending.arrows = v);
             Bind(vibrationToggle, v => pending.vibration = v);
+            Bind(lookToggle, v => pending.look = v);
 
             Bind(resolutionDropdown, null, i => pending.display = i);
             var percents = new List<string>();
@@ -153,8 +157,20 @@ namespace StarlitTides
             if (phone) PhoneLayout();
         }
 
-        public const string ControlsHint = "WASD / arrows steer, Space dash, Q E F C V abilities\nEsc pause, P photo mode. Gamepad supported";
+        public const string ControlsHint = "WASD / arrows steer, Space dash, Q E F C V abilities\nDrag to look around, Esc pause, P photo mode. Gamepad supported";
         public const string PresetHint = "A preset sets every option here. Change one yourself and it becomes Custom.";
+
+        // Desktop: the General toggles share the space they had, one row more, a little closer together.
+        void PackToggles()
+        {
+            Toggle[] rows = { fullscreenToggle, fpsToggle, introToggle, batterySaverToggle, menuFpsToggle, adaptiveToggle, autoAccelToggle, lookToggle };
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (rows[i] == null) continue;
+                RectTransform rt = (RectTransform)rows[i].transform;
+                rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, 76f - i * 48f);
+            }
+        }
 
         Toggle CloneToggle(Toggle source, string text)
         {
@@ -301,7 +317,7 @@ namespace StarlitTides
                 Items(autoDetectButton), Items(resolutionDetail),
                 Items("General Header"),
                 Items(masterSlider), Items(musicSlider), Items(sfxSlider),
-                Items(autoAccelToggle), Items(touchArrowsToggle), Items(vibrationToggle), Items(introToggle), Items(fpsToggle), Items(menuFpsToggle), Items(batterySaverToggle),
+                Items(autoAccelToggle), Items(touchArrowsToggle), Items(lookToggle), Items(vibrationToggle), Items(introToggle), Items(fpsToggle), Items(menuFpsToggle), Items(batterySaverToggle),
                 Items("Advanced Header"),
                 Items(renderDropdown), Items(antiAliasingDropdown), Items(shadowsDropdown), Items(reflectionsDropdown), Items(colorDepthDropdown), Items(frameRateDropdown),
                 Items(adaptiveToggle),
@@ -653,7 +669,7 @@ namespace StarlitTides
             {
                 v.gfx = s.CurrentMix; v.fullscreen = s.Fullscreen; v.showFps = s.ShowFps;
                 v.intro = s.PlayIntro; v.batterySaver = s.BatterySaver; v.menuFps = s.MenuLowFps;
-                v.autoAccel = s.AutoAccelerate; v.arrows = s.TouchArrows; v.vibration = s.Vibration;
+                v.autoAccel = s.AutoAccelerate; v.arrows = s.TouchArrows; v.vibration = s.Vibration; v.look = s.LookAround;
             }
             DisplayManager d = DisplayManager.Instance;
             if (d != null) v.display = d.DisplayIndex;
@@ -677,6 +693,7 @@ namespace StarlitTides
             if (want.autoAccel != now.autoAccel) s.SetAutoAccelerate(want.autoAccel);
             if (want.arrows != now.arrows) s.SetTouchArrows(want.arrows);
             if (want.vibration != now.vibration) s.SetVibration(want.vibration);
+            if (want.look != now.look) s.SetLookAround(want.look);
             if (d != null && want.display != now.display) d.SetDisplayResolution(want.display);
             if (want.fullscreen != now.fullscreen) s.SetFullscreen(want.fullscreen);   // last: it changes the window
             PlayerPrefs.Save();
@@ -723,6 +740,7 @@ namespace StarlitTides
             Show(autoAccelToggle, pending.autoAccel);
             Show(touchArrowsToggle, pending.arrows);
             Show(vibrationToggle, pending.vibration);
+            Show(lookToggle, pending.look);
             ShowDisplay();
 
             Show(antiAliasingDropdown, pending.gfx.antiAliasing, free);

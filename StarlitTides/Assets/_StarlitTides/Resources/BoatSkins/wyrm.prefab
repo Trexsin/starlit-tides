@@ -6741,7 +6741,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: dd09f6fdc968d4ba7b6f980de0eb676a, type: 2}
+  - {fileID: 2100000, guid: e6337447cf46341cfb8665bf1212ffd2, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -7617,7 +7617,7 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 2
-  m_Color: {r: 0.35, g: 0.85, b: 0.95, a: 1}
+  m_Color: {r: 1, g: 0.85, b: 0.6, a: 1}
   m_Intensity: 1.8
   m_Range: 4.2
   m_SpotAngle: 30
@@ -9064,7 +9064,7 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 2
-  m_Color: {r: 0.65, g: 0.45, b: 1, a: 1}
+  m_Color: {r: 1, g: 0.85, b: 0.6, a: 1}
   m_Intensity: 1.7
   m_Range: 4
   m_SpotAngle: 30
@@ -12695,7 +12695,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: dd09f6fdc968d4ba7b6f980de0eb676a, type: 2}
+  - {fileID: 2100000, guid: e6337447cf46341cfb8665bf1212ffd2, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

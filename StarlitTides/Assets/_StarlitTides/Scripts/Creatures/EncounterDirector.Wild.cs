@@ -84,7 +84,7 @@ namespace StarlitTides
                 if (t != null) flock.Add(t);
                 yield return new WaitForSeconds(0.9f);
             }
-            Tip("Moon terns steal your orbs! Sail under a thief and it drops the light");
+            Tip("Thieves! Sail under one to get your light back");
             yield return WaitForPod(flock, 26f);
         }
 
@@ -112,7 +112,7 @@ namespace StarlitTides
                     if (g == 0 && SeaEventDirector.Instance != null) SeaEventDirector.Instance.SpawnOrb(new Vector3(x - side * 6f, 0f, z + 5.5f));
                 }
             }
-            Tip("Moon wells throw you aside. Choose the side you touch them on, or dash through");
+            Tip("Moon wells throw you sideways!");
             yield return WaitForPod(field, (z0 + rows * between + 30f) / Tide + 4f);
         }
 
@@ -139,11 +139,14 @@ namespace StarlitTides
                     gap = x;
                     break;
                 }
+                // (The last word: it knows where a drifting log will be, and finds a spot when those tries didn't.)
+                float bank = PlayArea.HalfWidth - 5f;
+                gap = OrbPlacement.OpenGapNear(gap, z, 4f, Mathf.Clamp(wanted - reach, -bank, bank), Mathf.Clamp(wanted + reach, -bank, bank));
                 FlyingFish f = WildLife.Spawn<FlyingFish>(Wild.FlyingFish, new Vector3(BoatX, 0f, z));
                 if (f != null) { f.Begin(gap, width, dir * GameRandom.Encounter.Range(3.4f, 4.8f)); shoal.Add(f); }
                 dir = -dir;
             }
-            Tip("Flying fish! The gap moves with them: steer for where it will be");
+            Tip("The gap moves with the fish!");
             yield return WaitForPod(shoal, 14f);
         }
 
@@ -179,7 +182,7 @@ namespace StarlitTides
                 if (SeaEventDirector.Instance != null)
                     for (int k = 0; k < 3; k++) SeaEventDirector.Instance.SpawnOrb(p + new Vector3(side * 6f, 0f, 6f + k * 3.4f));
             }
-            Tip("Her mast is going! Go round the other side, or speed up and pass under it");
+            Tip("That mast is falling! Go around it");
             yield return WaitForPod(ships, (z0 + count * between + 30f) / Tide + 3f);
         }
 
@@ -208,7 +211,7 @@ namespace StarlitTides
                 row[1].Hold(row[2], arrive + StormOarfish.HalfBeat - half);
                 row[2].Hold(null, arrive);
             }
-            Tip("Storm oarfish! Their lightning cuts out on a beat: cross where it goes dark");
+            Tip("Cross when the lightning goes dark!");
             yield return WaitForPod(all, (z0 + rows * between + 30f) / Tide + 4f);
         }
 
@@ -226,7 +229,7 @@ namespace StarlitTides
                 s.Begin(i, count);
                 shoal.Add(s);
             }
-            Tip("Glass squid drink your light! Lead them into rocks, or dash to shake them off");
+            Tip("Dash to shake them off!");
             yield return WaitForPod(shoal, 24f);
         }
 
@@ -256,7 +259,7 @@ namespace StarlitTides
                 if (SeaEventDirector.Instance != null)
                     for (int k = 0; k < 3; k++) SeaEventDirector.Instance.SpawnOrb(new Vector3(side * 8f, 0f, z + 25f + k * 3.6f));
             }
-            Tip("Black smokers! Sail onto a glowing vent as it blows and it throws you over the rocks");
+            Tip("Ride a glowing vent over the rocks!", LittleStar.Mood.Go);
             yield return WaitForPod(all, (z0 + rows * between + 30f) / Tide + 3f);
         }
     }

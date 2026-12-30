@@ -46,10 +46,10 @@ namespace StarlitTides
         {
             switch (phase)
             {
-                case 0: return "The arms rise. Pass between them before they fall";
-                case 1: return "An arm sweeps the sea. Get beyond its reach";
-                case 2: return "It hides in its ink. Watch for the red paths";
-                default: return "Its arms close around you. Find the way out";
+                case 0: return "Come through here!";
+                case 1: return "Get away from the arm!";
+                case 2: return "Stay off the red paths!";
+                default: return "Find the way out!";
             }
         }
 
@@ -368,6 +368,7 @@ namespace StarlitTides
         IEnumerator ArmsWake(BossDirector d)
         {
             quiet = true;
+            nextGate = 0;
             int pairs = d.Rage > 0 ? 6 : 5;
             float warn = Telegraph * 1.2f + 1.4f;
             float gap = d.Rage > 0 ? 1.7f : 2.0f;
@@ -383,6 +384,8 @@ namespace StarlitTides
                 if (Mathf.Abs(prev + dir * shift) > edge) dir = -dir;
                 float gx = Mathf.Clamp(prev + dir * shift, -edge, edge);
                 if (Mathf.Abs(gx - prev) < 6f) gx = Mathf.Clamp(prev - dir * shift, -edge, edge);
+                // Never where a rock will be when the arms come down.
+                gx = OrbPlacement.OpenGapNear(gx, BoatZ + Tide * warn, 4f, Mathf.Max(-edge, prev - 13f), Mathf.Min(edge, prev + 13f));
                 prev = gx;
                 if (GameRandom.Encounter.Value < 0.7f) dir = -dir;
                 running.Add(d.StartCoroutine(Gate(d, k, pairs, warn, gx, () => done++)));
@@ -392,6 +395,8 @@ namespace StarlitTides
             while (done < pairs && Time.time < end && Live(d)) yield return null;
             quiet = false;
         }
+
+        int nextGate;   // the gate LittleStar waits in
 
         IEnumerator Gate(BossDirector d, int k, int pairs, float warn, float gx, System.Action finished)
         {
@@ -419,6 +424,8 @@ namespace StarlitTides
                 z -= Tide * dt;
                 float left = warn - el;
                 if (left < -(LieTime + SinkTime)) break;
+                if (left <= 0f) nextGate = Mathf.Max(nextGate, k + 1);
+                else if (k == nextGate) LittleStar.Guide(new Vector3(gx, 0f, z), PhaseHint(0), LittleStar.Mood.Go, true);
                 // The landing lines (red, hotter as the slam nears) and the gate's gold lights.
                 pts.Clear();
                 if (left > 0f)
@@ -556,7 +563,13 @@ namespace StarlitTides
                     float escapeNow = both ? gapWidth * 0.5f : 3.5f;
                     if (a != null && left <= a.CautionWindow(escapeNow)) locked = true;
                     float aim = SeaEventDirector.AimX(Mathf.Max(0.1f, left), mode);
-                    if (both) gapX = Mathf.MoveTowards(gapX, Mathf.Clamp(aim, -Lane + gapWidth * 0.5f + 1f, Lane - gapWidth * 0.5f - 1f), 8f * Time.deltaTime);
+                    if (both)
+                    {
+                        // The gap follows you, but keeps off rocks that will be there when the arms come round.
+                        float side = Lane - gapWidth * 0.5f - 1f, to = Mathf.Clamp(aim, -side, side);
+                        to = OrbPlacement.OpenGapNear(to, rowZ + Tide * Mathf.Max(0f, left), 4f, Mathf.Max(-side, to - 5f), Mathf.Min(side, to + 5f));
+                        gapX = Mathf.MoveTowards(gapX, to, 8f * Time.deltaTime);
+                    }
                     for (int i = 0; i < n; i++)
                     {
                         float bx = sides[i] * (Lane + 1.5f);
@@ -636,7 +649,6 @@ namespace StarlitTides
         {
             quiet = true;
             inkWant = 1f;
-            Hint(d, "It hides in its ink. Watch for the red paths");
             yield return BossDirector.Pause(2f);
             OctopusCreatures.Prewarm();
             // Den arms out of the dark, and ringlets hunting.
@@ -674,7 +686,7 @@ namespace StarlitTides
             BossMoves.Rumble(0.5f);
             BossKit.Cue(AudioManager.SeaCue.BigSplash, new Vector3(headX, 0f, BoatZ + headZ), 1.1f);
             yield return BossDirector.Pause(1f);
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#FFD27A>ITS EYE IS UP!</color>  " + (RunCards.Rank(Cards.Find("lantern_flare")) > 0 ? "Flare your lantern" : "Hold on"));
+            LittleStar.Say(LittleStar.Mood.Danger, RunCards.Rank(Cards.Find("lantern_flare")) > 0 ? "Its eye is open! Flare your lantern!" : "Its eye is open! Hold on!");
             if (eyeBody != null) eyeBody.open = true;
             BossKit.Cue(AudioManager.SeaCue.EyeOpen, new Vector3(headX, 0f, BoatZ + headZ), 1f);
             float shut = Time.time + 5f;
@@ -758,6 +770,7 @@ namespace StarlitTides
                 float rB = rel.magnitude;
                 float aB = Mathf.Atan2(rel.z, rel.x) * Mathf.Rad2Deg;
                 bool inOpening = Mathf.Abs(Mathf.DeltaAngle(aB, openAt)) < HalfGap;
+                if (left > 0f) LittleStar.Guide(c + new Vector3(Mathf.Cos(openAt * Mathf.Deg2Rad), 0f, Mathf.Sin(openAt * Mathf.Deg2Rad)) * (R + 3f), PhaseHint(3));
                 // The arms come up out of the sea round the ring, one after another, and arch in over you,
                 // tips coiled, each writhing on its own and leaning further in as the ring tightens; at the
                 // end they fold down over the middle, coiling, like a hand closing. The web between them glows red.
@@ -893,11 +906,6 @@ namespace StarlitTides
             }
             mark.Close();
             Release(a);
-        }
-
-        static void Hint(BossDirector d, string text)
-        {
-            if (VoyageHud.Instance != null && d.Current != null) VoyageHud.Instance.SetObjective(text, d.Current.Tint, 0f);
         }
 
         // ------------------------------------------------------------------ outro

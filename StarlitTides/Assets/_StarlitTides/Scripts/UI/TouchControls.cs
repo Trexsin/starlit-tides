@@ -12,7 +12,8 @@
 //   Right half     Active abilities: a button each above DASH, with the card's picture and its
 //                  recharge; it turns gold when casting now would catch a hunter.
 //                  DASH: the big button (with its recharge ring); any other tap on this half
-//                  dashes too. SLOW: hold the smaller button beside it to ease off. With arrow
+//                  dashes too, as the finger lifts, because a swipe there turns the view round
+//                  the ship (OrbitCamera; with "Look around" off it dashes at once). SLOW: hold the smaller button beside it to ease off. With arrow
 //                  buttons and auto-accelerate off, a FAST button sits above it.
 //   Top right      pause.
 //
@@ -80,6 +81,12 @@ namespace StarlitTides
         bool pendingPause, arrows, throttle, hints;
         int steerTouch = -1;
         Vector2 steerOrigin;
+        int lookTouch = -1;            // the finger that landed on open sea: a tap (dash) or a swipe (look)
+        Vector2 lookFrom, lookLast;
+        double lookBegan;
+        bool looking;
+        const float SwipeStart = 26f;  // canvas units before a tap becomes a swipe
+        const double TapTime = 0.35;
         float dashFlash, readyPulse, idleFor, shown;
         bool wasReady = true;
 
@@ -153,10 +160,12 @@ namespace StarlitTides
             bool steering = false;
             Vector2 steerMove = Vector2.zero;
             float divide = (left.rect.localPosition.x + right.rect.localPosition.x) * 0.5f;
+            bool lookSeen = false;
 
             foreach (ETouch t in ETouch.activeTouches)
             {
                 Vector2 screen = t.screenPosition;
+                if (t.touchId == lookTouch) { lookSeen = true; Look(t, screen); continue; }   // wherever it has got to
                 if (RectTransformUtility.RectangleContainsScreenPoint(pauseButton, screen, null)) continue;   // the Button takes it
                 bool leftHalf = screen.x < Screen.width * 0.5f;
                 Vector2 p = ToCanvas(screen);
@@ -188,15 +197,38 @@ namespace StarlitTides
                     continue;
                 }
                 if (Near(dash, p)) dash.held = true;
-                if (t.began) { DashFrame = Time.frameCount; dashFlash = 1f; }
+                if (!t.began) continue;
+                if (dash.held || lookTouch >= 0 || !OrbitCamera.Enabled) { Dash(); continue; }
+                lookTouch = t.touchId;
+                lookSeen = true;
+                lookFrom = lookLast = screen;
+                lookBegan = Time.unscaledTimeAsDouble;
+                looking = false;
             }
             if (!steering) steerTouch = -1;
+            if (!lookSeen) lookTouch = -1;
 
             float x = arrows ? (right.held ? 1f : 0f) - (left.held ? 1f : 0f) : steerMove.x;
             float y = arrows ? (fast.held ? 1f : 0f) : steerMove.y;
             if (slow.held) y = -1f;
             Move = new Vector2(x, y);
             if (steering || x != 0f || slow.held || dash.held) idleFor = 0f;
+        }
+
+        static void Dash()
+        {
+            DashFrame = Time.frameCount;
+            if (Instance != null) Instance.dashFlash = 1f;
+        }
+
+        // The finger on open sea: once it has moved it turns the view; lifted before that, it was a tap.
+        void Look(ETouch t, Vector2 screen)
+        {
+            if (!looking && (ToCanvas(screen) - ToCanvas(lookFrom)).magnitude > SwipeStart) { looking = true; lookLast = screen; }
+            if (looking) { OrbitCamera.Swipe(screen - lookLast); lookLast = screen; }
+            if (!t.ended) return;
+            if (!looking && Time.unscaledTimeAsDouble - lookBegan < TapTime) Dash();
+            lookTouch = -1;
         }
 
         // Inside a button, or just outside it (thumbs land a little off).
@@ -211,6 +243,7 @@ namespace StarlitTides
         void Release()
         {
             steerTouch = -1;
+            lookTouch = -1;
             Move = Vector2.zero;
         }
 

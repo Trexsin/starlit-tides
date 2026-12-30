@@ -2,8 +2,9 @@
 //
 //   top-left   circular light meter (fills and changes colour, pulses when low)
 //   top-right  score (counts up smoothly), best score, Starburst
-//   centre     pop-up messages (near miss, storm, whale...), zone banner, and
-//              the combo just above the boat (ComboHud: livelier as it climbs)
+//   centre     the zone banner and the combo (ComboHud: livelier as it climbs)
+//   the boat   a few small words that rise from it: "+30", "+1 pearl", "Blocked" (Popup).
+//              Anything that explains or warns is LittleStar's to say.
 //   bottom     photo-mode hint, optional FPS counter
 //
 // HudSkin sets the look and layout at start; XpHud and VoyageHud add the
@@ -25,7 +26,7 @@ namespace StarlitTides
         /// <summary>The outer reserve arc (HudSkin builds it): extra light the lantern can hold (Deep Lantern),
         /// its dim track the size of the extra room, its fill the light held above 100%.</summary>
         [System.NonSerialized] public Image reserveTrack, reserveFill;
-        [Tooltip("'-25% LIGHT' under the meter when the boat hits something.")]
+        [Tooltip("'-25' under the meter when the boat hits something.")]
         public TextMeshProUGUI damageText;
 
         [Header("Score")]
@@ -49,8 +50,8 @@ namespace StarlitTides
         public TextMeshProUGUI zoneSubtitle;
         public float bannerTime = 4.2f;
 
-        /// <summary>Soft streaks behind the pop-up and the zone banner (made by HudSkin).</summary>
-        [System.NonSerialized] public Image popupBacking, zoneBacking;
+        /// <summary>Soft streak behind the zone banner (made by HudSkin).</summary>
+        [System.NonSerialized] public Image zoneBacking;
         /// <summary>The centre-screen combo display (made by HudSkin); when set it runs the combo group.</summary>
         [System.NonSerialized] public ComboHud comboFx;
 
@@ -63,7 +64,8 @@ namespace StarlitTides
         float shownScore;
         // Last values written to the texts, so a string is only built when the number changes.
         int meterPercent = -1, scoreShown = -1, bestShown = -1;
-        float popupTime = -10f, popupHeld;
+        float popupTime = -10f;
+        RectTransform canvasRect;
         float fps, fpsTime, fpsSlowest;
         int fpsFrames;
         bool fpsStyled;
@@ -94,7 +96,6 @@ namespace StarlitTides
             PowerUpManager.OnStarburstStarted += HandleStarburst;
             WeatherManager.OnWeatherChanged += HandleWeather;
             WhaleEvent.OnWarning += HandleWhale;
-            ComboSystem.OnComboEnded += HandleComboLost;
             if (lightMeter != null) { lightMeter.OnDamaged += HandleDamage; subscribed = lightMeter; }
         }
 
@@ -105,7 +106,6 @@ namespace StarlitTides
             PowerUpManager.OnStarburstStarted -= HandleStarburst;
             WeatherManager.OnWeatherChanged -= HandleWeather;
             WhaleEvent.OnWarning -= HandleWhale;
-            ComboSystem.OnComboEnded -= HandleComboLost;
             if (subscribed != null) { subscribed.OnDamaged -= HandleDamage; subscribed = null; }
         }
 
@@ -113,13 +113,12 @@ namespace StarlitTides
         void HandleDamage(float amount)
         {
             damageTime = Time.unscaledTime;
-            if (damageText != null) damageText.text = "-" + Mathf.RoundToInt(amount * 100f) + "% LIGHT";
+            if (damageText != null) damageText.text = "-" + Mathf.RoundToInt(amount * 100f);
         }
 
-        void HandleNearMiss(int points) { if (Time.unscaledTime >= popupHeld) Popup("NEAR MISS  +" + points); }
-        void HandleStarburst() { Popup("<color=#FFD27A>STARBURST</color>  x2"); }
-        void HandleWhale() { Popup("Something stirs beneath the tide..."); }
-        void HandleComboLost(int combo) { if (combo >= 5 && Time.unscaledTime >= popupHeld) Popup("Combo lost"); }
+        void HandleNearMiss(int points) { Popup("<color=#FFD27A>+" + points + "</color>"); }
+        void HandleStarburst() { LittleStar.Gift(new Color(1f, 0.75f, 0.3f), "Starburst! Double points!"); }
+        void HandleWhale() { LittleStar.Say(LittleStar.Mood.Danger, "Something big is below!"); }
         void HandleWeather(Weather weather)
         {
             // With the voyage, the zone banner already says what's coming.
@@ -137,23 +136,13 @@ namespace StarlitTides
             bannerStart = Time.unscaledTime;
         }
 
+        /// <summary>A few small words that rise beside the boat: what just happened, never what to do (LittleStar).</summary>
         public void Popup(string message)
         {
             if (popupText == null) return;
             popupText.text = message;
             popupTime = Time.unscaledTime;
-            popupHeld = 0f;
         }
-
-        /// <summary>A popup that stays up this many seconds, and that near misses and lost combos don't replace.</summary>
-        public void PopupHeld(string message, float seconds)
-        {
-            Popup(message);
-            popupHeld = Time.unscaledTime + seconds;
-        }
-
-        /// <summary>Has nothing been said for this many seconds?</summary>
-        public bool IsQuiet(float seconds) { return Time.unscaledTime >= popupHeld && Time.unscaledTime - popupTime >= 1.9f + seconds; }
 
         /// <summary>Adds to the popup on screen if it went up a moment ago, otherwise shows a new one.</summary>
         public void PopupAppend(string message, float within = 1f)
@@ -203,7 +192,7 @@ namespace StarlitTides
             }
             Color color = Color.Lerp(LowColor, FullColor, Mathf.InverseLerp(0.1f, 0.6f, light));
 
-            // Just hit: the ring flashes red and gives a little jolt, and "-25% LIGHT" fades out below it.
+            // Just hit: the ring flashes red and gives a little jolt, and "-25" fades out below it.
             float hit = 1f - Mathf.Clamp01((Time.unscaledTime - damageTime) / 0.7f);
             color = Color.Lerp(color, LowColor, hit);
             meterFill.transform.parent.localScale = Vector3.one * (1f + 0.12f * hit * hit);
@@ -281,19 +270,21 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             float centre = game != null && game.State == GameState.LevelUp ? 0f : 1f;
 
-            // Pop-ups: fade in fast, hold, fade out.
+            // The small words beside the boat: in fast, up a little, out.
             float age = Time.unscaledTime - popupTime;
-            float alpha = age < 0.15f ? age / 0.15f : 1f - Mathf.Clamp01((age - Mathf.Max(1.4f, popupHeld - popupTime - 0.5f)) / 0.5f);
-            popupText.alpha = Mathf.Clamp01(alpha) * centre;
-            popupText.transform.localScale = Vector3.one * (1f + Mathf.Max(0f, 0.15f - age) * 2f);
-            // (The zone title stands right where the pop-ups do: they move below it meanwhile.)
-            float below = 150f * ZoneTitleCard.Alpha;
-            popupText.rectTransform.anchoredPosition = new Vector2(0f, 196f - below + Mathf.Clamp01(age / 1.9f) * 14f);
-            if (popupBacking != null)
+            float alpha = (age < 0.12f ? age / 0.12f : 1f - Mathf.Clamp01((age - 1.1f) / 0.4f)) * centre;
+            popupText.alpha = Mathf.Clamp01(alpha);
+            BoatController boat = BoatController.Instance;
+            Camera cam = Camera.main;
+            if (popupText.alpha > 0f && boat != null && cam != null)
             {
-                Color pb = popupBacking.color; pb.a = popupText.alpha * 0.55f;
-                popupBacking.color = pb;
-                popupBacking.rectTransform.anchoredPosition = new Vector2(0f, 196f - below);
+                if (canvasRect == null) canvasRect = (RectTransform)popupText.canvas.transform;
+                Vector3 at = cam.WorldToViewportPoint(boat.transform.position + Vector3.up * 2.4f);
+                Vector2 size = canvasRect.rect.size;
+                float edge = size.x * 0.5f - 200f;
+                Vector2 local = new Vector2(Mathf.Clamp((at.x - 0.5f) * size.x, -edge, edge), (at.y - 0.5f) * size.y + 26f + UiKit.EaseOut(age / 1.5f) * 34f);
+                popupText.transform.position = canvasRect.TransformPoint(local);
+                popupText.transform.localScale = Vector3.one * (1f + Mathf.Max(0f, 0.12f - age) * 2.5f);
             }
 
             // Zone banner: fades in, holds, fades out.

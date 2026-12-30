@@ -190,7 +190,7 @@ namespace StarlitTides
             float magnet = RunModifiers.MagnetRadius;
             // Starburst pulls nearby orbs in too, so the double points are easy to gather.
             if (PowerUpManager.Instance != null && PowerUpManager.Instance.StarburstActive) magnet = Mathf.Max(magnet, 4.5f);
-            magnet = Mathf.Max(magnet, DragonWakes.OrbPull);
+            magnet = Mathf.Max(magnet, Mathf.Max(DragonWakes.OrbPull, FromTheAshes.OrbPull));
             BoatController boat = BoatController.Instance;
             if (magnet > 0f && !isHidden && !collected && boat != null && !boat.IsAirborne)
             {

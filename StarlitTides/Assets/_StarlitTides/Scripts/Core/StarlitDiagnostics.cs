@@ -142,7 +142,7 @@ namespace StarlitTides
                         while (Time.realtimeSinceStartup - t1 < at[i]) { KeepAlive(); yield return null; }
                         yield return shot("tour_boss_" + boss + "_" + i);
                     }
-                    bosses.AddCalm(1f, "tour");
+                    bosses.AddCalm(1f);
                 }
                 t1 = Time.realtimeSinceStartup;
                 while (voyage.ZoneIndex == last && Time.realtimeSinceStartup - t1 < 45f) { KeepAlive(); yield return null; }
@@ -533,7 +533,7 @@ namespace StarlitTides
                     float hold = Time.realtimeSinceStartup;
                     while (voyage.ZoneIndex != z && Time.realtimeSinceStartup - hold < 40f)
                     {
-                        if (BossDirector.Instance != null && BossDirector.Instance.Busy) BossDirector.Instance.AddCalm(1f, "diag");
+                        if (BossDirector.Instance != null && BossDirector.Instance.Busy) BossDirector.Instance.AddCalm(1f);
                         KeepAlive();
                         yield return null;
                     }

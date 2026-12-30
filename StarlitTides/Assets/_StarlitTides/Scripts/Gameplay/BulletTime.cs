@@ -82,7 +82,7 @@ namespace StarlitTides
             AbilityFx.Sparks(p, 24, Neon, 7f, 0.4f, 0.14f);
             AbilitySystem.Ripple(boat.transform.position, 6f, 1.6f, 1.2f);
             Haptics.Play(Haptics.Kind.Light);
-            if (!told && HudView.Instance != null) HudView.Instance.Popup("BULLET TIME");
+            if (!told && HudView.Instance != null) HudView.Instance.Popup("Bullet time");
             told = true;
         }
 

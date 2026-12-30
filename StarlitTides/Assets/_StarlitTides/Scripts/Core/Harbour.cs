@@ -6,10 +6,10 @@
 //   Sails     ride the tide: dash, abilities, warning time, XP
 //   Fortune   chart your fate: pearls, luck, keepsakes, extra routes
 //
-// Upgrades sit in four tiers. A tier opens once enough pearls are invested in
-// the harbour as a whole (Invested, the sum of everything bought), so early
-// pearls always have something cheap to go to and later tiers become goals.
-// Each wing ends in one capstone that changes how a run plays rather than
+// Upgrades sit in four tiers and open one by one with the Captain Level
+// (Upgrade.opensAt, CaptainLevel), so every run brings the next one closer. Four are
+// open from the start, with room for 102 pearls: a low level never keeps anyone from
+// investing what the next zones need. Each wing ends in one capstone that changes how a run plays rather than
 // adding raw numbers. Pearls are rare (a good run finds two or three, a short
 // one often none), so prices are small numbers: about 500 pearls in all, well
 // over a hundred runs, and every single pearl matters. Each bonus stays small.
@@ -46,6 +46,8 @@ namespace StarlitTides
             public Wing wing;
             /// <summary>1-4; tier 4 is the wing's capstone.</summary>
             public int tier;
+            /// <summary>The Captain Level that opens it.</summary>
+            public int opensAt;
             public int[] costs;
             /// <summary>What the upgrade does at a level (level 0 = not bought).</summary>
             public Func<int, string> describe;
@@ -58,10 +60,10 @@ namespace StarlitTides
         public const string HeadStartId = "head_start";
         public const string WayfinderId = "wayfinder";
 
-        /// <summary>Pearls invested before each tier opens (index = tier - 1).</summary>
-        public static readonly int[] TierGate = { 0, 15, 60, 160 };
+        /// <summary>The Captain Level at which each tier's first upgrade opens (index = tier - 1).</summary>
+        public static readonly int[] TierLevel = { 1, 4, 8, 13 };
 
-        /// <summary>The harbour's name at each tier, shown as its rank.</summary>
+        /// <summary>The harbour's name at each tier.</summary>
         public static readonly string[] RankNames = { "Driftwood Dock", "Lantern Pier", "Moonlit Quay", "Starlit Harbour" };
 
         public static readonly string[] WingNames = { "Lantern", "Sails", "Fortune" };
@@ -74,31 +76,31 @@ namespace StarlitTides
             // ---------------------------------------------------------- Lantern
             new Upgrade
             {
-                id = "deep_lantern", name = "Deeper Lantern", wing = Wing.Lantern, tier = 1, costs = new[] { 2, 4, 6, 9, 12 },
+                id = "deep_lantern", name = "Deeper Lantern", wing = Wing.Lantern, tier = 1, opensAt = 1, costs = new[] { 2, 4, 6, 9, 12 },
                 describe = l => "Lantern holds " + Pct(0.04f * l) + " more light",
                 apply = l => RunModifiers.MaxLightAdd += 0.04f * l,
             },
             new Upgrade
             {
-                id = "slow_wick", name = "Slow Wick", wing = Wing.Lantern, tier = 1, costs = new[] { 2, 4, 6, 9, 12 },
+                id = "slow_wick", name = "Slow Wick", wing = Wing.Lantern, tier = 1, opensAt = 1, costs = new[] { 2, 4, 6, 9, 12 },
                 describe = l => "Light fades " + Pct(0.02f * l) + " slower",
                 apply = l => RunModifiers.DrainMul *= 1f - 0.02f * l,
             },
             new Upgrade
             {
-                id = "ember_catch", name = "Ember Catch", wing = Wing.Lantern, tier = 2, costs = new[] { 4, 8, 12 },
+                id = "ember_catch", name = "Ember Catch", wing = Wing.Lantern, tier = 2, opensAt = 4, costs = new[] { 4, 8, 12 },
                 describe = l => "Orbs give " + Pct(0.03f * l) + " more light",
                 apply = l => RunModifiers.OrbLightMul *= 1f + 0.03f * l,
             },
             new Upgrade
             {
-                id = "tempered_glass", name = "Tempered Glass", wing = Wing.Lantern, tier = 3, costs = new[] { 6, 10, 15 },
+                id = "tempered_glass", name = "Tempered Glass", wing = Wing.Lantern, tier = 3, opensAt = 8, costs = new[] { 6, 10, 15 },
                 describe = l => "Hits cost " + Pct(0.04f * l) + " less light",
                 apply = l => RunModifiers.DamageTakenMul *= 1f - 0.04f * l,
             },
             new Upgrade
             {
-                id = "lighthouse_keeper", name = "Lighthouse Keeper", wing = Wing.Lantern, tier = 4, costs = new[] { 45 },
+                id = "lighthouse_keeper", name = "Lighthouse Keeper", wing = Wing.Lantern, tier = 4, opensAt = 13, costs = new[] { 45 },
                 describe = l => "Every new zone refills half again as much light",
                 apply = l => RunModifiers.ZoneRefillAdd += 0.075f,
             },
@@ -106,37 +108,37 @@ namespace StarlitTides
             // ---------------------------------------------------------- Sails
             new Upgrade
             {
-                id = "keen_eye", name = "Keen Eye", wing = Wing.Sails, tier = 1, costs = new[] { 2, 4, 6, 9 },
+                id = "keen_eye", name = "Keen Eye", wing = Wing.Sails, tier = 1, opensAt = 3, costs = new[] { 2, 4, 6, 9 },
                 describe = l => Pct(0.05f * l) + " more XP",
                 apply = l => RunModifiers.XpMul *= 1f + 0.05f * l,
             },
             new Upgrade
             {
-                id = "swift_tack", name = "Swift Tack", wing = Wing.Sails, tier = 1, costs = new[] { 2, 4, 7, 10 },
+                id = "swift_tack", name = "Swift Tack", wing = Wing.Sails, tier = 1, opensAt = 1, costs = new[] { 2, 4, 7, 10 },
                 describe = l => "Dash recharges " + Pct(0.03f * l) + " faster",
                 apply = l => RunModifiers.DashCooldownMul *= 1f - 0.03f * l,
             },
             new Upgrade
             {
-                id = "ghost_hull", name = "Ghost Hull", wing = Wing.Sails, tier = 2, costs = new[] { 4, 8, 12 },
+                id = "ghost_hull", name = "Ghost Hull", wing = Wing.Sails, tier = 2, opensAt = 6, costs = new[] { 4, 8, 12 },
                 describe = l => "Dashing shields you " + (0.025f * l).ToString("0.00") + " s longer",
                 apply = l => RunModifiers.DashInvulnAdd += 0.025f * l,
             },
             new Upgrade
             {
-                id = "quick_hands", name = "Quick Hands", wing = Wing.Sails, tier = 3, costs = new[] { 6, 10, 15 },
+                id = "quick_hands", name = "Quick Hands", wing = Wing.Sails, tier = 3, opensAt = 10, costs = new[] { 6, 10, 15 },
                 describe = l => "Abilities recharge " + Pct(0.03f * l) + " faster",
                 apply = l => RunModifiers.AbilityHaste *= 1f + 0.03f * l,
             },
             new Upgrade
             {
-                id = "weather_eye", name = "Weather Eye", wing = Wing.Sails, tier = 3, costs = new[] { 6, 10, 15 },
+                id = "weather_eye", name = "Weather Eye", wing = Wing.Sails, tier = 3, opensAt = 9, costs = new[] { 6, 10, 15 },
                 describe = l => Pct(0.04f * l) + " more warning before attacks",
                 apply = l => RunModifiers.TelegraphMul *= 1f + 0.04f * l,
             },
             new Upgrade
             {
-                id = HeadStartId, name = "Head Start", wing = Wing.Sails, tier = 4, costs = new[] { 50 },
+                id = HeadStartId, name = "Head Start", wing = Wing.Sails, tier = 4, opensAt = 14, costs = new[] { 50 },
                 describe = l => "Every run begins with a free card pick",
                 apply = l => { },
             },
@@ -144,37 +146,37 @@ namespace StarlitTides
             // ---------------------------------------------------------- Fortune
             new Upgrade
             {
-                id = "pearl_diver", name = "Pearl Diver", wing = Wing.Fortune, tier = 1, costs = new[] { 3, 6, 9, 13 },
+                id = "pearl_diver", name = "Pearl Diver", wing = Wing.Fortune, tier = 1, opensAt = 2, costs = new[] { 3, 6, 9, 13 },
                 describe = l => Pct(0.06f * l) + " more pearls",
                 apply = l => RunModifiers.PearlMul *= 1f + 0.06f * l,
             },
             new Upgrade
             {
-                id = "lodestone", name = "Lodestone", wing = Wing.Fortune, tier = 1, costs = new[] { 2, 4, 7 },
+                id = "lodestone", name = "Lodestone", wing = Wing.Fortune, tier = 1, opensAt = 1, costs = new[] { 2, 4, 7 },
                 describe = l => "Orbs drift to you from " + (0.35f * l).ToString("0.0") + " m",
                 apply = l => RunModifiers.MagnetRadius = Mathf.Max(RunModifiers.MagnetRadius, 0.35f * l),
             },
             new Upgrade
             {
-                id = KeepsakeId, name = "Keepsake", wing = Wing.Fortune, tier = 2, costs = new[] { 15 },
+                id = KeepsakeId, name = "Keepsake", wing = Wing.Fortune, tier = 2, opensAt = 7, costs = new[] { 15 },
                 describe = l => "Every run starts with a random blessing",
                 apply = l => { },
             },
             new Upgrade
             {
-                id = WayfinderId, name = "Wayfinder", wing = Wing.Fortune, tier = 2, costs = new[] { 12 },
+                id = WayfinderId, name = "Wayfinder", wing = Wing.Fortune, tier = 2, opensAt = 5, costs = new[] { 12 },
                 describe = l => "Route choices offer a third course",
                 apply = l => { },
             },
             new Upgrade
             {
-                id = "lucky_star", name = "Lucky Star", wing = Wing.Fortune, tier = 3, costs = new[] { 6, 10, 15 },
+                id = "lucky_star", name = "Lucky Star", wing = Wing.Fortune, tier = 3, opensAt = 11, costs = new[] { 6, 10, 15 },
                 describe = l => "Rare cards " + Pct(0.05f * l) + " more likely",
                 apply = l => RunModifiers.Luck += 0.05f * l,
             },
             new Upgrade
             {
-                id = FavourId, name = "Fortune's Favour", wing = Wing.Fortune, tier = 4, costs = new[] { 45 },
+                id = FavourId, name = "Fortune's Favour", wing = Wing.Fortune, tier = 4, opensAt = 15, costs = new[] { 45 },
                 describe = l => "Choose your keepsake from three blessings",
                 apply = l => { },
             },
@@ -182,16 +184,21 @@ namespace StarlitTides
 
         public static string Key(Upgrade u) { return "ST_Harbour_" + u.id; }
 
-        /// <summary>Bump to give every player a fresh harbour (pearls, upgrades, Captain's Log) once.</summary>
+        /// <summary>Bump to give every player a fresh harbour (pearls, upgrades, Captain Level, Captain's Log) once.</summary>
         const int SaveVersion = 4;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Migrate()
         {
-            int version = SaveVault.GetInt("ST_HarbourVersion", 1);
-            if (version >= SaveVersion) return;
+            if (SaveVault.GetInt("ST_HarbourVersion", 1) < SaveVersion) StartFresh();
+            CaptainLevel.CarryOver();
+        }
+
+        static void StartFresh()
+        {
             // The harbour was rebuilt: everyone starts it fresh. Vows, scores and settings are kept.
             SaveVault.DeleteKey("ST_Pearls");
+            CaptainLevel.Forget();
             foreach (Upgrade u in All) SaveVault.DeleteKey(Key(u));
             foreach (VoyageLog.Goal g in VoyageLog.All)
             {
@@ -221,7 +228,7 @@ namespace StarlitTides
             return sum;
         }
 
-        /// <summary>Pearls invested in the whole harbour (opens tiers).</summary>
+        /// <summary>Pearls invested in the whole harbour (readies the boat for deeper zones).</summary>
         public static int Invested
         {
             get { int sum = 0; foreach (Upgrade u in All) sum += Spent(u); return sum; }
@@ -233,18 +240,35 @@ namespace StarlitTides
             get { int sum = 0; foreach (Upgrade u in All) foreach (int c in u.costs) sum += c; return sum; }
         }
 
-        /// <summary>The highest open tier (1-4).</summary>
+        /// <summary>The highest tier with something open (1-4).</summary>
         public static int Rank
         {
             get
             {
-                int invested = Invested, rank = 1;
-                for (int t = 1; t < TierGate.Length; t++) if (invested >= TierGate[t]) rank = t + 1;
+                int level = CaptainLevel.Level, rank = 1;
+                for (int t = 1; t < TierLevel.Length; t++) if (level >= TierLevel[t]) rank = t + 1;
                 return rank;
             }
         }
 
-        public static bool IsOpen(Upgrade u) { return Invested >= TierGate[Mathf.Clamp(u.tier - 1, 0, TierGate.Length - 1)]; }
+        public static bool IsOpen(Upgrade u) { return CaptainLevel.Level >= u.opensAt; }
+
+        /// <summary>The next upgrade to open for a captain of this level, or null when all are open.</summary>
+        public static Upgrade NextToOpen(int level)
+        {
+            Upgrade next = null;
+            foreach (Upgrade u in All) if (u.opensAt > level && (next == null || u.opensAt < next.opensAt)) next = u;
+            return next;
+        }
+
+        /// <summary>The names of the upgrades opened by going from one Captain Level to another, or "".</summary>
+        public static string OpenedBetween(int from, int to)
+        {
+            string names = "";
+            for (int level = from + 1; level <= to; level++)
+                foreach (Upgrade u in All) if (u.opensAt == level) names += (names.Length > 0 ? ", " : "") + u.name;
+            return names;
+        }
 
         /// <summary>The price of the next level, or -1 when maxed.</summary>
         public static int NextCost(Upgrade u)
@@ -288,7 +312,7 @@ namespace StarlitTides
 
         // ------------------------------------------------------------------ the deep
 
-        /// <summary>Pearls invested before the boat is ready for each zone (index = zone). They follow the tier gates.</summary>
+        /// <summary>Pearls invested before the boat is ready for each zone (index = zone).</summary>
         public static readonly int[] ZoneNeeds = { 0, 6, 15, 35, 60, 110, 160 };
         /// <summary>How much faster light fades in each zone with nothing invested (1 = twice as fast).</summary>
         static readonly float[] ZonePull = { 0f, 0.6f, 1.3f, 1.8f, 2.1f, 2.3f, 2.5f };

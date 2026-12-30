@@ -144,7 +144,7 @@ namespace StarlitTides
             Color c = a.Tint;
             beaconColumn = props.Column(beaconPos, new Color(c.r * 1.6f, c.g * 1.6f, c.b * 1.6f), 0.55f, 16f, 0f);
             beaconRing = props.Ring(beaconPos, beaconRadius - 0.5f, new Color(c.r * 2f, c.g * 2f, c.b * 2f), 0f, 14);
-            if (VoyageHud.Instance != null) VoyageHud.Instance.SetActivity(a.Title.ToUpper() + " AHEAD  •  sail into the beacon  •  PRIZE: " + SeaPrizes.Coloured(PrizeOffered), c);
+            LittleStar.Say(LittleStar.Mood.Go, "Sail into that beam!");
         }
 
         void ClearOffer()
@@ -152,7 +152,6 @@ namespace StarlitTides
             if (beaconColumn != null) props.Kill(beaconColumn);
             if (beaconRing != null) foreach (var p in beaconRing) props.Kill(p);
             beaconColumn = null; beaconRing = null;
-            if (Offered != null && !Busy && VoyageHud.Instance != null) VoyageHud.Instance.SetActivity("", Color.white);
             Offered = null;
         }
 
@@ -161,6 +160,7 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             if (Offered == null || game == null || !game.IsPlaying) return;
             beaconPos += Vector3.back * SeaEventDirector.Tide * Time.deltaTime;   // (the props drift the same way)
+            LittleStar.Guide(beaconPos, "Sail into that beam!");
             Vector3 off = beaconPos - new Vector3(SeaEventDirector.BoatX, 0f, SeaEventDirector.BoatZ);
             if (off.magnitude < beaconRadius) { Activity a = Offered; ClearOffer(); Begin(a); return; }
             if (off.z < -6f) ClearOffer();   // sailed past: maybe next zone
@@ -172,7 +172,7 @@ namespace StarlitTides
             Succeeded = false;
             if (a.NeedsOpenSea && ObstacleCourse.Instance != null) ObstacleCourse.Instance.StandDown();
             SeaEventDirector.Burst(new Vector3(SeaEventDirector.BoatX, 0.5f, SeaEventDirector.BoatZ));
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#" + ColorUtility.ToHtmlStringRGB(a.Tint) + ">" + a.Title.ToUpper() + "</color>");
+            LittleStar.Say(LittleStar.Mood.Go, a.Offer);
             if (OnActivityStarted != null) OnActivityStarted(a);
             running = StartCoroutine(Wrap(a));
         }

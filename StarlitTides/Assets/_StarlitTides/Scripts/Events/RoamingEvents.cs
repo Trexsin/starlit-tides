@@ -37,11 +37,11 @@ namespace StarlitTides
         }
 
         /// <summary>How well it went, 0..1: the share of the pay, and the prize too when 'won'.</summary>
-        protected static void Finish(SeaEventDirector d, float share, bool won, string message)
+        protected static void Finish(SeaEventDirector d, float share, bool won)
         {
             if (won) d.WinPrize();
-            if (share > 0f) SeaEventDirector.Pay(share, 0.15f, 1000f, SeaEventDirector.EventXp, message);
-            else Say(message);
+            if (share > 0f) SeaEventDirector.Pay(share, 0.15f, 1000f, SeaEventDirector.EventXp);
+            else Say("Missed");
         }
 
         public override void Cleanup(SeaEventDirector d) { Filler(1f); }
@@ -51,15 +51,14 @@ namespace StarlitTides
     public class ShellGame : RoamingEvent
     {
         public override string Title { get { return "Shell Game"; } }
-        public override string Hint { get { return "Keep your eye on the pearl, then sail into its shell"; } }
+        public override string Hint { get { return "Watch the pearl, then pick its shell!"; } }
         public override Color Tint { get { return new Color(1f, 0.82f, 0.86f); } }
         public override Prize Prize { get { return Prize.Pearl; } }
-        public override string Progress(SeaEventDirector d) { return choosing ? "CHOOSE A SHELL" : found + " / " + Rounds + " pearls found"; }
+        public override string Progress(SeaEventDirector d) { return found + " / " + Rounds; }
 
         const int Rounds = 3;
         const float Spacing = 8.5f, Ahead = 20f, Pick = 3.1f;
         int found;
-        bool choosing;
 
         class Shell { public EventProps.Prop prop; public Transform lid; public GameObject pearl; public float x, dz, open; public bool holds; }
 
@@ -116,7 +115,6 @@ namespace StarlitTides
                 }
 
                 // Now they drift in: sail into one.
-                choosing = true;
                 Shell picked = null;
                 float speed = Mathf.Min(Tide, 10.5f);   // always time to cross to any of the three
                 while (picked == null && z > BoatZ - 3f)
@@ -127,7 +125,6 @@ namespace StarlitTides
                         foreach (Shell s in shells) if (Mathf.Abs(s.x - BoatX) < Pick) picked = s;
                     yield return null;
                 }
-                choosing = false;
 
                 bool right = picked == holds;
                 if (right)
@@ -139,10 +136,10 @@ namespace StarlitTides
                     GameManager game = GameManager.Instance;
                     if (game != null && game.lightMeter != null) game.lightMeter.Add(0.06f);
                     if (AudioManager.Instance != null) AudioManager.Instance.PlayPerfectChain();
-                    Say("<color=#FFE6D0>THE PEARL!</color>");
+                    Say("<color=#FFE6D0>Got it!</color>");
                     holds.holds = false;   // taken
                 }
-                else Say(picked == null ? "They drift away unopened" : "Empty...");
+                else Say(picked == null ? "Missed" : "Empty...");
                 // All three open, so it is plain where it was.
                 for (float t = 0f; t < 0.9f; t += Time.deltaTime)
                 {
@@ -153,7 +150,7 @@ namespace StarlitTides
                 }
                 foreach (Shell s in shells) d.Kill(s.prop);
             }
-            Finish(d, found / (float)Rounds, found == Rounds, found == Rounds ? "<color=#FFD27A>NOTHING GETS PAST YOU</color>" : found + (found == 1 ? " pearl found" : " pearls found"));
+            Finish(d, found / (float)Rounds, found == Rounds);
         }
 
         // Until they are let go the shells keep their distance ahead of the boat.
@@ -174,10 +171,10 @@ namespace StarlitTides
     public class SilverShoal : RoamingEvent
     {
         public override string Title { get { return "Silver Shoal"; } }
-        public override string Hint { get { return "The fish shy away from your boat. Drive them into the moon nets"; } }
+        public override string Hint { get { return "Push the fish into the nets!"; } }
         public override Color Tint { get { return new Color(0.72f, 0.92f, 1f); } }
         public override Prize Prize { get { return Prize.Bright; } }
-        public override string Progress(SeaEventDirector d) { return Mathf.Min(caught, Goal) + " / " + Goal + " fish netted"; }
+        public override string Progress(SeaEventDirector d) { return Mathf.Min(caught, Goal) + " / " + Goal; }
 
         const int Fish = 28, Goal = 14, Nets = 5, PerNet = 7;
         const float Ahead = 12f, Half = 4.4f, Shy = 9f;
@@ -229,6 +226,7 @@ namespace StarlitTides
                 foreach (Net n in nets)
                 {
                     if (n.done) continue;
+                    if (!left) LittleStar.Point(n.at, Hint);   // the next net
                     left = true;
                     n.at += Vector3.back * Tide * dt;
                     if (n.at.z > z) continue;
@@ -240,7 +238,7 @@ namespace StarlitTides
                 yield return null;
             }
             for (float t = 0f; t < 0.8f; t += Time.deltaTime) { Swim(d, shoal, x, z += 9f * Time.deltaTime, v, Time.deltaTime); yield return null; }
-            Finish(d, Mathf.Clamp01(caught / (float)Goal), caught >= Goal, caught >= Goal ? "<color=#FFD27A>THE NETS ARE FULL</color>" : caught + " fish netted");
+            Finish(d, Mathf.Clamp01(caught / (float)Goal), caught >= Goal);
         }
 
         static Net Cast(SeaEventDirector d, float x)
@@ -316,12 +314,12 @@ namespace StarlitTides
     public class LostCalf : RoamingEvent
     {
         public override string Title { get { return "Lost Calf"; } }
-        public override string Hint { get { return "A whale calf swims beside you. Leave room for two on the way to its mother"; } }
+        public override string Hint { get { return "Keep the calf safe!"; } }
         public override Color Tint { get { return new Color(0.6f, 0.85f, 1f); } }
         public override Prize Prize { get { return Prize.Fill; } }
         public override string Progress(SeaEventDirector d)
         {
-            return bumps == 0 ? "the calf is safe" : bumps == 1 ? "the calf is hurt" : "the calf can't take another knock";
+            return null;   // the light over it reddens
         }
 
         const float Length = 4.4f, Beside = 3.9f, Sail = 25f;
@@ -371,7 +369,7 @@ namespace StarlitTides
                     if (VfxLibrary.Instance != null) VfxLibrary.Instance.Play(VfxLibrary.Instance.splash, calf.t.position);
                     Cue(AudioManager.SeaCue.MediumSplash, calf.t.position, 0.9f);
                     if (bumps >= Bearable) { lost = true; break; }
-                    Say("<color=#FFB0A0>THE CALF IS HURT</color>");
+                    LittleStar.Say(LittleStar.Mood.Danger, "Careful, the calf got hurt!");
                 }
                 yield return null;
             }
@@ -380,7 +378,7 @@ namespace StarlitTides
             {
                 d.Kill(spark);
                 for (float t = 0f; t < 1.5f; t += Time.deltaTime) { depth -= 3f * Time.deltaTime; Pose(calf, x, z -= 4f * Time.deltaTime, depth, vx, 25f); yield return null; }
-                Finish(d, 0.15f, false, "The calf slips away");
+                Finish(d, 0.15f, false);
                 yield break;
             }
 
@@ -393,7 +391,7 @@ namespace StarlitTides
             Cue(AudioManager.SeaCue.WhaleSong, meet, 1.2f);
             float at = -leap.ApproachTime;
             bool rose = false, slammed = false;
-            Finish(d, 1f - bumps * 0.25f, true, bumps == 0 ? "<color=#FFD27A>SAFE AND SOUND</color>" : "The calf is home");
+            Finish(d, 1f - bumps * 0.25f, true);
             while (at < leap.Duration)
             {
                 float dt = Time.deltaTime;
@@ -460,10 +458,10 @@ namespace StarlitTides
     public class StarGeodes : RoamingEvent
     {
         public override string Title { get { return "Star Geodes"; } }
-        public override string Hint { get { return "Only a dash breaks them. Each one you smash readies your dash again"; } }
+        public override string Hint { get { return "Dash into them!"; } }
         public override Color Tint { get { return new Color(1f, 0.85f, 0.5f); } }
         public override Prize Prize { get { return Prize.Recharge; } }
-        public override string Progress(SeaEventDirector d) { return smashed + " / " + total + " smashed" + (missed > 0 ? "  (" + Mathf.Max(0, missed) + " missed)" : ""); }
+        public override string Progress(SeaEventDirector d) { return smashed + " / " + total; }
 
         const float Window = 0.5f, SmashReach = 2.7f, Touch = 1.7f;   // seconds after a dash that still smash; metres
         int smashed, missed, total;
@@ -522,7 +520,7 @@ namespace StarlitTides
             }
             yield return SeaEventDirector.Wait(0.6f);
             bool won = smashed >= total - 1;   // one may get away
-            Finish(d, smashed / (float)total, won, smashed == total ? "<color=#FFD27A>EVERY GEODE SMASHED</color>" : smashed + " / " + total + " geodes smashed");
+            Finish(d, smashed / (float)total, won);
         }
 
         static Geode Spawn(SeaEventDirector d, float x)

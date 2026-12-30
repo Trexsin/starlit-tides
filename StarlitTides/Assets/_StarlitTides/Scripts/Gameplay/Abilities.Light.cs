@@ -124,8 +124,8 @@ namespace StarlitTides
             BossDirector boss = BossDirector.Instance;
             bool atBoss = boss != null && boss.Busy;
             float calm = atBoss ? Mathf.Min(BossCalm, MostCalm - calmed) : 0f;
-            if (calm > 0.001f) { calmed += calm; boss.AddCalm(calm, "Turned back"); }
-            else if (HudView.Instance != null) HudView.Instance.Popup("TURNED BACK");
+            if (calm > 0.001f) { calmed += calm; boss.AddCalm(calm); }
+            else if (HudView.Instance != null) HudView.Instance.Popup("Turned back");
 
             BoatController boat = BoatController.Instance;
             if (boat != null)
@@ -198,10 +198,10 @@ namespace StarlitTides
         protected override bool CanCast()
         {
             LightMeter meter = Lantern;
-            return Usable && meter != null && meter.Value < meter.MaxValue - Least;
+            return Usable && meter != null && !meter.Burning && meter.Value < meter.MaxValue - Least;   // (From the Ashes takes in no light: it would be poured away)
         }
 
-        public override bool WouldCatch(Vector3 b) { LightMeter m = Lantern; return m != null && m.Value < 0.35f; }
+        public override bool WouldCatch(Vector3 b) { LightMeter m = Lantern; return m != null && !m.Burning && m.Value < 0.35f; }
 
         /// <summary>An orb brought more light than the lantern can hold.</summary>
         public void Spill(float light)

@@ -18,7 +18,8 @@ namespace StarlitTides
     {
         public override string Title { get { return "Whirlpool"; } }
         public override Prize Prize { get { return Prize.Calm; } }
-        public override string Hint { get { return "The sea is turning. Fight the pull, keep off the core"; } }
+        public override string Hint { get { return "Fight the pull! Stay off the middle"; } }
+        public override bool Danger { get { return true; } }
         public override Color Tint { get { return new Color(0.55f, 0.85f, 1f); } }
 
         const float PullRadius = 18f, CoreRadius = 2.2f, OrbRing = 7f, Lead = 24f;
@@ -72,7 +73,7 @@ namespace StarlitTides
                 if (made >= 2 && !any) break;
                 yield return null;
             }
-            d.PaySurvived(0.15f, 1000f, "Out of the whirlpool");
+            d.PaySurvived(0.15f, 1000f);
         }
 
         Pool Open(SeaEventDirector d, float x, float spin)
@@ -149,7 +150,7 @@ namespace StarlitTides
     {
         public override string Title { get { return "Ice Floe Maze"; } }
         public override Prize Prize { get { return Prize.Fill; } }
-        public override string Hint { get { return "Floes fill the strait. Follow the open water"; } }
+        public override string Hint { get { return "Follow the open water!"; } }
         public override Color Tint { get { return new Color(0.75f, 0.92f, 1f); } }
 
         public override IEnumerator Run(SeaEventDirector d)
@@ -171,7 +172,9 @@ namespace StarlitTides
                 if (metres >= rowSpacing)
                 {
                     metres = 0f;
-                    if (row > 0) gap = Mathf.Clamp(gap + GameRandom.Encounter.Range(-7f, 7f), -lane * 0.7f, lane * 0.7f);
+                    float from = row > 0 ? Mathf.Max(-lane * 0.7f, gap - 7f) : -lane * 0.7f, to = row > 0 ? Mathf.Min(lane * 0.7f, gap + 7f) : lane * 0.7f;
+                    if (row > 0) gap += GameRandom.Encounter.Range(-7f, 7f);
+                    gap = OrbPlacement.OpenGapNear(gap, SeaEventDirector.SpawnZ, 5f, from, to, true);
                     float jitter = GameRandom.Encounter.Range(0f, floeWidth);
                     for (float x = -lane - 2f - jitter; x <= lane + 2f; x += floeWidth)
                     {
@@ -187,7 +190,7 @@ namespace StarlitTides
             }
             // Until the last row has drifted past the boat.
             yield return SeaEventDirector.Wait((SeaEventDirector.SpawnZ - SeaEventDirector.BoatZ + 6f) / SeaEventDirector.Tide);
-            d.PaySurvived(0.16f, 1100f, "Threaded the ice");
+            d.PaySurvived(0.16f, 1100f);
         }
 
         public override void Cleanup(SeaEventDirector d)

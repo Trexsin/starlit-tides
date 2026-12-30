@@ -148,7 +148,7 @@ namespace StarlitTides
             else
             {
                 BoatController boat = BoatController.Instance;
-                Vector3 sail = (boat != null ? boat.transform.position : Vector3.zero) + new Vector3(0f, 9.5f, -13f);   // (CameraAspectFit.followOffset)
+                Vector3 sail = (boat != null ? boat.transform.position : Vector3.zero) + new Vector3(0f, 10.5f, -13f);   // (CameraAspectFit.followOffset)
                 glide = Mathf.Clamp(0.8f + Vector3.Distance(cam.transform.position, sail) / GlideSpeed, GlideMin, GlideMax);
                 blend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, glide);
             }
@@ -197,7 +197,7 @@ namespace StarlitTides
             }
         }
 
-        static Vector3 SailForward { get { return new Vector3(0f, -9f, 27f); } }
+        static Vector3 SailForward { get { return new Vector3(0f, -10f, 24.4f); } }
 
         // A take this boss hasn't shown lately: the bag empties before anything comes back.
         int Draw(Boss b)

@@ -18,8 +18,10 @@ namespace StarlitTides
     {
         /// <summary>Banner title.</summary>
         public abstract string Title { get; }
-        /// <summary>One line under the progress bar: what to do.</summary>
+        /// <summary>What to do, in a few plain words (LittleStar says it).</summary>
         public abstract string Hint { get; }
+        /// <summary>Something to get away from, rather than something to go for (LittleStar's colour).</summary>
+        public virtual bool Danger { get { return false; } }
         public virtual Color Tint { get { return new Color(0.62f, 0.9f, 1f); } }
         /// <summary>No creature encounters start while it runs.</summary>
         public virtual bool HoldsEncounters { get { return true; } }
@@ -30,12 +32,10 @@ namespace StarlitTides
         public virtual Prize Prize { get { return Prize.None; } }
         /// <summary>An event about gathering light: the orbs that win it (0 = it is about not being hit).</summary>
         public virtual int Gather { get { return 0; } }
-        /// <summary>How it is going, for the line under the zone's name: "7 / 12 orbs".</summary>
+        /// <summary>How it is going, for the small count under the zone's name: "7 / 12". Null shows nothing.</summary>
         public virtual string Progress(SeaEventDirector d)
         {
-            if (Gather > 0) return Mathf.Min(d.CaughtThisEvent, Gather) + " / " + Gather + " orbs";
-            int spare = d.HitsAllowed - d.HitsThisEvent;
-            return spare > 0 ? "one hit is forgiven" : spare == 0 ? "don't get hit" : "hit: only part of the pay is left";
+            return Gather > 0 ? Mathf.Min(d.CaughtThisEvent, Gather) + " / " + Gather : null;
         }
 
         /// <summary>Roaming events (they turn up in any zone): the first stage of the voyage they are fair in.</summary>

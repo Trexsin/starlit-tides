@@ -6,16 +6,18 @@
 //
 //     vertical = 2 * atan( tan(horizontal / 2) / aspect )
 //
-// Taller screens (4:3, 16:10) get a slightly taller view, up to maxVerticalFov.
+// Taller screens (4:3, 16:10) get a slightly taller view, up to maxVerticalFov. Very wide ones
+// (phones, 21:9) never go below minVerticalFov, or the boat would end up on the bottom edge.
 // Dashing adds a small FOV kick, which reads as a burst of speed.
 // The view also widens as the tide gets faster (SpeedFx.FovBoost).
 //
 // It also sets the sailing framing on Awake (code wins over the values saved in the
-// scene): a raised chase view, 9.5 m up and 13 m behind the camera anchor, looking at
-// a point 14 m ahead (about 18 deg down). The boat sits about two thirds down the
-// screen, big enough to read the skin and its dash, with its wake in view below; the
+// scene): a raised chase view, 10.5 m up and 13 m behind the camera anchor, looking at
+// a point 11.4 m ahead (about 22 deg down): over the top of the sails and wings, not through
+// them. The boat sits about a fifth up from the bottom
+// edge, big enough to read the skin and its dash, with its wake in view below; the
 // sea ahead fills most of the picture so rocks and creatures spread out and are easy
-// to judge; the horizon, moon and zone titles stay in the top quarter.
+// to judge; the horizon, moon and zone titles stay in view at the top.
 //
 // The raised view leaves little sky above the horizon, least of all on wide screens (phones,
 // ~19.5:9, 21:9), which keep the horizontal FOV and so lose height. While a zone title stands
@@ -34,12 +36,12 @@ namespace StarlitTides
     {
         [Header("Framing")]
         [Tooltip("Where the camera sits from the camera anchor (CinemachineFollow, world space).")]
-        public Vector3 followOffset = new Vector3(0f, 9.5f, -13f);
+        public Vector3 followOffset = new Vector3(0f, 10.5f, -13f);
         [Tooltip("Where the camera looks, from the camera anchor (its LookAt target's local position).")]
-        public Vector3 lookAhead = new Vector3(0f, 0.5f, 14f);
+        public Vector3 lookAhead = new Vector3(0f, 0.5f, 11.4f);
         [Tooltip("Vertical FOV on a 16:9 screen before the speed boost. The horizontal FOV this gives is kept on every screen.")]
-        public float sailVerticalFov = 48f;
-        public float minVerticalFov = 36f;
+        public float sailVerticalFov = 53f;
+        public float minVerticalFov = 49f;
         public float maxVerticalFov = 62f;
 
         [Header("Dash kick")]
@@ -47,9 +49,9 @@ namespace StarlitTides
         public float kickSharpness = 10f;
 
         // The zone title's view: this much wider, looking this much higher (at lookAhead).
-        const float TitleFov = 17f, TitleLift = 3.1f, TitleView = 62f;
+        const float TitleFov = 19f, TitleLift = 4.1f, TitleView = 66f;
 
-        // How much wider the title's view is: up to about 62 degrees, less on a squarer screen (it has the sky already).
+        // How much wider the title's view is: up to about 66 degrees, less on a squarer screen (it has the sky already).
         float TitleWiden(float aspect) { return Mathf.Clamp(TitleView - SailFov(aspect), 8f, TitleFov); }
         float TitleRaise(float aspect) { return TitleLift * TitleWiden(aspect) / TitleFov; }
 
@@ -79,6 +81,7 @@ namespace StarlitTides
         {
             cam = GetComponent<CinemachineCamera>();
             ApplyFraming();
+            if (GetComponent<OrbitCamera>() == null) gameObject.AddComponent<OrbitCamera>();   // look around the ship
         }
 
         public void ApplyFraming()

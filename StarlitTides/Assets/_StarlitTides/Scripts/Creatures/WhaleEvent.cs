@@ -197,14 +197,19 @@ namespace StarlitTides
             if (waveSegmentPrefab == null) return;
             float laneWidth = PlayArea.ObstacleHalfWidth * 2f;
             int segments = Mathf.RoundToInt(laneWidth / segmentWidth);
+            WhaleWave piece = waveSegmentPrefab.GetComponent<WhaleWave>();
+            float surge = piece != null ? piece.surgeSpeed : 0f;
 
             // Each row's gap is close to the last one, so the boat can always
             // reach it in time, even across the full lane.
             int gap = GameRandom.Encounter.Range(segments / 4, segments - segments / 4);
             for (int row = 0; row < waveRows; row++)
             {
-                if (row > 0) gap = Mathf.Clamp(gap + GameRandom.Encounter.Range(-3, 4), 0, segments - 1);
                 float z = startZ - 4f - row * rowSpacing;
+                int last = gap;
+                if (row > 0) gap += GameRandom.Encounter.Range(-3, 4);
+                gap = OrbPlacement.OpenSlot(gap, Mathf.Max(0, last - 3), Mathf.Min(segments - 1, last + 3),
+                                            -laneWidth * 0.5f + segmentWidth * 0.5f, segmentWidth, segmentWidth, z, surge);   // (never where a rock will be)
                 for (int i = 0; i < segments; i++)
                 {
                     if (i == gap) continue;

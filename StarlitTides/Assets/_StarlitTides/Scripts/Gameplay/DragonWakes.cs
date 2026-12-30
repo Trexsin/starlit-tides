@@ -1,7 +1,7 @@
 // DragonWakes: the Celestial Wyrm's own ability, from its second form on (SkinForms). It isn't a
 // card: it has a key of its own (StarlitInput.PowerKey) and takes no slot.
 //
-// For 6 seconds (8 in the third form) the dragon wakes: it grows, lightning falls round it, and
+// For 6 seconds (8 in the third form) the dragon wakes: it grows, lightning falls round it (gold, and fire in the third form), and
 //   - creatures that hunt the boat flee (bosses don't: light can't stun them either)
 //   - loose rocks in its way shatter, as with Breakwater, which it builds on (but pay no orb)
 //   - orbs fly in from further off (Orb reads OrbPull)
@@ -27,7 +27,7 @@ namespace StarlitTides
         /// <summary>How far off orbs are drawn to the boat while the dragon is awake (0: asleep).</summary>
         public static float OrbPull { get; private set; }
 
-        static readonly Color Storm = new Color(0.7f, 1.4f, 3f);
+        Color Storm { get { return Rank >= 2 ? new Color(3f, 1.25f, 0.35f) : new Color(2.8f, 2f, 0.9f); } }
         const float FleeRadius = 22f, BoltLife = 0.22f;
         const int Bolts = 6, BoltPoints = 9;
 
@@ -104,7 +104,7 @@ namespace StarlitTides
             AbilitySystem.Ripple(b, 7f, 2f, 1.2f);
             if (HitFeedback.Instance != null) HitFeedback.Instance.Rumble(0.3f);
             Haptics.Play(Haptics.Kind.Heavy);
-            if (HudView.Instance != null) HudView.Instance.Popup("THE DRAGON WAKES");
+            if (HudView.Instance != null) HudView.Instance.Popup("The dragon wakes");
         }
 
         void ScareAll(Vector3 b)
@@ -170,7 +170,7 @@ namespace StarlitTides
                 b.age += dt;
                 float k = 1f - b.age / BoltLife;
                 if (k <= 0f) { b.line.gameObject.SetActive(false); continue; }
-                Color c = Color.Lerp(new Color(0.35f, 0.6f, 1f), Color.white, k);
+                Color c = Color.Lerp(Rank >= 2 ? new Color(1f, 0.45f, 0.12f) : new Color(1f, 0.75f, 0.35f), Color.white, k);
                 c.a = k;
                 b.line.startColor = b.line.endColor = c;
             }

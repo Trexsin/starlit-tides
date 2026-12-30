@@ -121,6 +121,7 @@ namespace StarlitTides
             attackStartX.Clear();
             holders.Clear();
             decoys.Clear();
+            fooledUntil.Clear();
             unseen = false;
             strikeSeen = -1f;
             warnings.Clear();
@@ -197,6 +198,7 @@ namespace StarlitTides
         {
             holders.RemoveAll(h => h == null || !h.isActiveAndEnabled);
             if (holders.Contains(who)) return true;
+            if (IceRoad.Under) return false;   // (no creature sets out for a boat on the ice)
             if (holders.Count >= MaxStrikers) return false;
             if (Time.time - lastGrant < strikeSpacing) return false;
             holders.Add(who);
@@ -293,6 +295,18 @@ namespace StarlitTides
         public static Decoy AddDecoy(Vector3 at) { Decoy d = new Decoy { position = at }; decoys.Add(d); return d; }
         public static void RemoveDecoy(Decoy d) { decoys.Remove(d); }
 
+        const float LetGo = 1.5f;   // seconds a fooled hunter needs to see that it was paper
+        static readonly Dictionary<MonoBehaviour, float> fooledUntil = new Dictionary<MonoBehaviour, float>();
+
+        /// <summary>This hunter is after a decoy, or was a moment ago: its way may cross the boat, but it doesn't see it.</summary>
+        public static bool Fooled(MonoBehaviour who)
+        {
+            float until;
+            if (fooledUntil.TryGetValue(who, out until) && Time.time < until) return true;
+            foreach (Decoy d in decoys) if (d.hunter == who && !d.spent) return true;
+            return false;
+        }
+
         /// <summary>The decoy this hunter is after, or the free one it falls for now (null = it aims at the boat).</summary>
         public static Decoy DecoyFor(MonoBehaviour who)
         {
@@ -383,7 +397,7 @@ namespace StarlitTides
         public void ReportAttackEnd(MonoBehaviour who, bool hit)
         {
             float startX;
-            foreach (Decoy d in decoys) if (d.hunter == who && !d.spent) { d.spent = true; hit = true; }   // it went for the decoy: nothing learned
+            foreach (Decoy d in decoys) if (d.hunter == who && !d.spent) { d.spent = true; hit = true; fooledUntil[who] = Time.time + LetGo; }   // it went for the decoy: nothing learned
             BoatController boat = BoatController.Instance;
             if (boat == null || !attackStartX.TryGetValue(who, out startX)) return;
             attackStartX.Remove(who);

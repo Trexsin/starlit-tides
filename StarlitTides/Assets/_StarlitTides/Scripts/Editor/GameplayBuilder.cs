@@ -873,11 +873,11 @@ namespace StarlitTides.EditorTools
 
             var look = new GameObject("Camera Look Target").transform;
             look.SetParent(anchorGo.transform, false);
-            look.localPosition = new Vector3(0f, 0.5f, 14f);
+            look.localPosition = new Vector3(0f, 0.5f, 11.4f);
 
-            // A raised chase view: 8 m up, 10.5 m behind, looking 14 m ahead (~17 deg down).
+            // A raised chase view: 10.5 m up, 13 m behind, looking 11.4 m ahead (~22 deg down).
             // CameraAspectFit sets these again on Awake (its Framing fields are the source of truth).
-            Vector3 offset = new Vector3(0f, 9.5f, -13f);
+            Vector3 offset = new Vector3(0f, 10.5f, -13f);
             var go = new GameObject("CM Gameplay Camera");
             go.transform.SetParent(root, false);
             go.transform.position = anchorGo.transform.position + offset;
@@ -887,7 +887,7 @@ namespace StarlitTides.EditorTools
             cm.Priority.Enabled = true;
             cm.Priority.Value = 10;
             var lens = LensSettings.Default;
-            lens.FieldOfView = 48f; lens.NearClipPlane = 0.3f; lens.FarClipPlane = 3000f;
+            lens.FieldOfView = 53f; lens.NearClipPlane = 0.3f; lens.FarClipPlane = 3000f;
             cm.Lens = lens;
             var fit = go.AddComponent<CameraAspectFit>();   // same horizontal view on 16:9, 16:10 and 21:9
 

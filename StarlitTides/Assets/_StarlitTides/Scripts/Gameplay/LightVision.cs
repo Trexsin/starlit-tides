@@ -37,7 +37,7 @@ namespace StarlitTides
             if (lightMeter == null || darknessVolume == null) return;
 
             // 0 when the light is above startBelow, 1 when it's empty.
-            float light = lightMeter.SmoothValue;
+            float light = lightMeter.Burning ? 0.45f : lightMeter.SmoothValue;   // (From the Ashes: its own fire lights the sea)
             float darkness = 1f - Mathf.Clamp01(light / startBelow);
             darkness = darkness * darkness;   // gentle at first, strong near the end
 

@@ -5,6 +5,7 @@
 // loads, including after a retry reloads the scene:
 //
 //   AttackDirector + ThreatIndicators   how hard the creatures hunt, off-screen warning arrows
+//   LittleStar                          the comet that shows and tells the player what to do
 //   LevelSystem                         XP from orbs, levels, level-up flow
 //   AbilitySystem                       the light abilities (cards)
 //   CardPickView                        the "choose a card" screen
@@ -48,6 +49,7 @@ namespace StarlitTides
                 GameObject go = new GameObject("Attack Director");
                 go.AddComponent<AttackDirector>();
                 go.AddComponent<ThreatIndicators>();
+                go.AddComponent<LittleStar>();
             }
 
             if (LevelSystem.Instance == null)

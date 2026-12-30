@@ -255,7 +255,7 @@ namespace StarlitTides
         protected override bool CanCast()
         {
             BoatController boat = BoatController.Instance;
-            if (boat == null || boat.IsAirborne || rewind >= 0f || path.Count == 0) return false;
+            if (boat == null || boat.IsAirborne || rewind >= 0f || path.Count == 0 || (boat.lightMeter != null && boat.lightMeter.Burning)) return false;
             Vector3 d = Where(clock - Back) - boat.transform.position; d.y = 0f;
             return Lost > 0f || d.magnitude > Moved;
         }
@@ -311,7 +311,7 @@ namespace StarlitTides
         {
             if (light <= 0f || boat.lightMeter == null) return;
             boat.lightMeter.Add(light);
-            if (HudView.Instance != null) HudView.Instance.Popup("<color=#C9A8FF>UNDONE</color>  +" + Mathf.RoundToInt(light * 100f) + "% light");
+            if (HudView.Instance != null) HudView.Instance.Popup("<color=#C9A8FF>Undone</color>  +" + Mathf.RoundToInt(light * 100f) + "% light");
         }
 
         // Back along its own wake.
@@ -333,7 +333,7 @@ namespace StarlitTides
         public override bool Repeat(BoatController boat, float k)
         {
             float lost = Lost;
-            if (rewind >= 0f || lost <= 0f) return false;
+            if (rewind >= 0f || lost <= 0f || (boat.lightMeter != null && boat.lightMeter.Burning)) return false;
             for (int i = 0; i < hurts.Count; i++) { Mark h = hurts[i]; h.p.x *= 1f - k; hurts[i] = h; }
             Give(boat, lost * k);
             return true;

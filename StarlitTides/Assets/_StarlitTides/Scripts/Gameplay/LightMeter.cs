@@ -21,7 +21,7 @@ namespace StarlitTides
         public event Action<float> OnDamaged;    // sends the amount lost
         public event Action<float> OnRestored;   // sends the amount gained
         /// <summary>Asked when the light is about to run out: a value above 0 relights the lantern to it
-        /// instead (Second Wind).</summary>
+        /// instead (Second Wind, From the Ashes).</summary>
         public static Func<float> Relight;
 
         [Header("Meter")]
@@ -45,6 +45,8 @@ namespace StarlitTides
         /// <summary>The most light the meter holds right now (1, plus any run bonus).</summary>
         public float MaxValue { get { return maxValue + RunModifiers.MaxLightAdd; } }
         public float Value { get { return guarded.Value; } private set { guarded.Value = value; } }
+        /// <summary>The light has run out and the boat burns on (From the Ashes): nothing fades, takes or gives light until EndBurning.</summary>
+        public bool Burning { get; set; }
         GuardedFloat guarded;   // the boat's life: the first thing a memory editor would freeze
         /// <summary>1: the lantern is shut (Dark Lantern). It only hides the light, it doesn't save any.</summary>
         [NonSerialized] public float Shutter;
@@ -69,6 +71,7 @@ namespace StarlitTides
         /// <summary>'full': filled to the brim, with the room a deeper lantern adds (a revive).</summary>
         public void ResetMeter(bool full = false)
         {
+            Burning = false;
             Value = SmoothValue = full ? MaxValue : startValue;
             emptyEventSent = false;
             if (OnChanged != null) OnChanged(Value);
@@ -105,12 +108,24 @@ namespace StarlitTides
 
         public void Damage(float amount)
         {
+            if (Burning) return;   // (a hit costs nothing then, so nothing that gives lost light back may answer it)
             SetValue(Value - amount);
             if (OnDamaged != null) OnDamaged(amount);
         }
 
+        /// <summary>The fire is over: relit to 'light', or (0) out for good.</summary>
+        public void EndBurning(float light)
+        {
+            Burning = false;
+            if (light <= 0f) { SetValue(0f); return; }
+            Value = Mathf.Min(light, MaxValue);
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayRelight();
+            if (OnChanged != null) OnChanged(Value);
+        }
+
         void SetValue(float newValue)
         {
+            if (Burning) return;
             float oldValue = Value;
             Value = Mathf.Clamp(newValue, 0f, MaxValue);
 
@@ -137,7 +152,7 @@ namespace StarlitTides
 
         void UpdateVisuals()
         {
-            float v = Mathf.Clamp01(Value);
+            float v = Burning ? 0.5f : Mathf.Clamp01(Value);
 
             // Ease-out curve: the light stays strong for a while, then drops fast near the end.
             float strength = 1f - (1f - v) * (1f - v);

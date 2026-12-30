@@ -240,6 +240,30 @@ namespace StarlitTides
             }
         }
 
+        /// <summary>From the Ashes: orbs strewn ahead of the boat so that they reach it one after another, from
+        /// 'first' to 'last' seconds from now. They pay for a rebirth, so they come whatever else is afloat.</summary>
+        public void SpawnEmbers(int count, float first, float last)
+        {
+            BoatController boat = BoatController.Instance;
+            if (orbPrefab == null || boat == null) return;
+            float value = DifficultyManager.Instance != null ? DifficultyManager.Instance.OrbValue * 0.5f : 0.06f;
+            float tide = OceanController.Instance != null ? OceanController.Instance.tideSpeed : 8f;
+            NoteBonusOrbs(count * 0.5f);
+            Vector3 b = boat.transform.position;
+            float x = b.x;
+            for (int i = 0; i < count; i++)
+            {
+                x = Mathf.Clamp(x + UnityEngine.Random.Range(-5f, 5f), -PlayArea.OrbHalfWidth, PlayArea.OrbHalfWidth);
+                Vector3 p = new Vector3(x, 0f, b.z + tide * Mathf.Lerp(first, last, count > 1 ? i / (count - 1f) : 0f));
+                GameObject spawned = PoolManager.Spawn(orbPrefab, p, Quaternion.identity);
+                Orb orb = spawned != null ? spawned.GetComponent<Orb>() : null;
+                if (orb == null) continue;
+                orb.lightValue = value;
+                orb.xpValue = 0.5f;
+                AbilityFx.Flare(p + Vector3.up * 0.9f, 2f, new Color(3f, 0.5f, 0.22f), 0.45f);
+            }
+        }
+
         void Start()
         {
             PoolManager.Prewarm(orbPrefab, prewarmCount);

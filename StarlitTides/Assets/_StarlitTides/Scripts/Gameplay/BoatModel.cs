@@ -138,6 +138,7 @@ namespace StarlitTides
                 Transform v = PlaceVessel(vessel, holder, 1f);
                 VesselFx vfx = v.gameObject.AddComponent<VesselFx>();
                 vfx.skinId = skin.id;
+                vfx.form = form;
                 vfx.previewCamera = cam;
                 SetLayer(vroot.transform, layer);
                 return vroot;
@@ -244,6 +245,7 @@ namespace StarlitTides
 
             VesselFx fx = v.gameObject.AddComponent<VesselFx>();
             fx.skinId = skin.id;
+            fx.form = form;
             // The boat blinks after a crash: the sea mask must blink with it, or it leaves a
             // boat-shaped hole in the sea while the boat is hidden.
             var blink = new List<Renderer>();
