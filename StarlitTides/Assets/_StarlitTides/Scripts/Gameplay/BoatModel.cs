@@ -105,6 +105,7 @@ namespace StarlitTides
                 if (Application.isPlaying) Object.Destroy(old.gameObject); else Object.DestroyImmediate(old.gameObject);
             }
 
+            ForgetSight();   // (the paper boats are low)
             if (WearVessel(boat, hull, candle, halo, skin, form)) return;
             ShowPaper(hull, candle, halo, true);
             boat.SetHullShape(null, 0f, 0f);
@@ -221,6 +222,7 @@ namespace StarlitTides
             GameObject prefab = LoadVessel(skin, form);
             if (prefab == null) return false;
             Transform v = PlaceVessel(prefab, hull, SeaSize);
+            MeasureSight(prefab, v, -CameraAspectFit.TallOffset.z);
             ShowPaper(hull, candle, halo, false);
 
             // the sea mask takes the vessel's shape

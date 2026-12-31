@@ -121,7 +121,7 @@ namespace StarlitTides
             {
                 skin = "phoenix",
                 vessels = new[] { "BoatSkins/phoenix_2", "BoatSkins/phoenix_3" },
-                epithets = new[] { "Black wings, and a tail of red fire", "Every feather edged in flame" },
+                epithets = new[] { "Black steel, red-hot at every edge", "Fire itself, clear of the waves" },
                 ability = "From the Ashes",
                 describe = f => "Light gone? Catch " + (f >= 3 ? "4" : "5") + " orbs to be reborn, once a voyage",
                 stat = f => f >= 3 ? "+9% light from orbs, +9% recharge" : "+6% light from orbs, +6% recharge",
@@ -149,7 +149,7 @@ namespace StarlitTides
             {
                 skin = "crane",
                 vessels = new[] { "BoatSkins/crane_2", "BoatSkins/crane_3" },
-                epithets = new[] { "In white, with a veil of frost", "The Snow Crane, veiled from crown to tail" },
+                epithets = new[] { "White porcelain, rising from the water", "The winter night on the wing" },
                 ability = "Ice Road",
                 describe = f => (f >= 3 ? "6" : "4") + " seconds of ice: no creature attacks you on it",
                 stat = f => f >= 3 ? "+12% attack warning, hits cost 12% less light" : "+8% attack warning, hits cost 8% less light",
@@ -311,6 +311,11 @@ namespace StarlitTides
 
         /// <summary>Blank Page: how many offers of cards this voyage can be drawn again.</summary>
         public static int Redraws { get { return Power != null && sailing.id == "wayfarer" ? power - 1 : 0; } }
+
+        /// <summary>This voyage's own ability and stat in words, for the skills screen. Empty at form I.</summary>
+        public static string PowerName { get { return Power != null ? Power.ability : ""; } }
+        public static string PowerDoes { get { return Power != null ? Power.describe(power) : ""; } }
+        public static string PowerStat { get { return Power != null ? Power.stat(power) : ""; } }
 
         /// <summary>The skin's own ability, if it recharges (or null): it gets a place on the ability bar.</summary>
         public static Card Button { get { return Power != null ? Power.button : null; } }

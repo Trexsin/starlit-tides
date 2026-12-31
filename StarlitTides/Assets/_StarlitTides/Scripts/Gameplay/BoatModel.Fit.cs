@@ -26,11 +26,12 @@ namespace StarlitTides
         // grows past 6 m wide or 5 m high there; the Emberwing's long tail stops it a little sooner, at 8 m long.
         // The Drowned Wanderer is larger than that rule asks: its hull is narrow and dark, so it looked small. (Its forms are
         // galleons with long bowsprits and tall masts, which use the box up: their numbers are high, their size is not.)
+        // The third Phoenix and Crane fly clear of the water with their wings raised, so they stand 5.4 to 5.7 m high.
         static readonly Dictionary<string, float> Growth = new Dictionary<string, float>
         {
             { "wayfarer", 1.15f }, { "wayfarer_2", 1.14f }, { "wayfarer_3", 1.11f },
             { "sakura", 1.03f }, { "indigo", 1.62f }, { "indigo_2", 1.44f }, { "indigo_3", 1.36f }, { "phoenix", 1.62f }, { "crane", 1.42f }, { "wanderer", 1.50f }, { "wanderer_2", 1.84f }, { "wanderer_3", 2.32f }, { "nightblade", 1.35f }, { "nightblade_2", 1.36f }, { "nightblade_3", 1.47f },
-            { "phoenix_2", 1.30f }, { "phoenix_3", 1.28f }, { "crane_2", 1.23f }, { "crane_3", 1.38f }, { "wyrm", 1.28f }, { "wyrm_2", 1.36f }, { "wyrm_3", 1.43f },
+            { "phoenix_2", 1.50f }, { "phoenix_3", 1.50f }, { "crane_2", 1.53f }, { "crane_3", 1.44f }, { "wyrm", 1.28f }, { "wyrm_2", 1.44f }, { "wyrm_3", 1.49f },
         };
 
         /// <summary>How much larger than that every vessel is drawn on the sea (not in the Shipyard, which frames it).

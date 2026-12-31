@@ -44,7 +44,7 @@ namespace StarlitTides
         public bool TouchArrows { get; private set; }
         /// <summary>Phones: short vibrations on dash, hits and card picks (Haptics). On by default.</summary>
         public bool Vibration { get; private set; }
-        /// <summary>Turn the view round the ship with the mouse, touchpad or a swipe (OrbitCamera). On by default.</summary>
+        /// <summary>Turn the view round the ship by moving the mouse or with a swipe (OrbitCamera). On by default.</summary>
         public bool LookAround { get; private set; } = true;
 
         // The mix the game was tuned at, reached with the music and effects sliders at DefaultLevel.

@@ -5,6 +5,7 @@
 //   Dash    = Space, gamepad A / Cross
 //   Ability = Q E F C V (or 1-5), gamepad X, B, RB, LB, RT: one for each active ability held
 //   Pause   = Esc, gamepad Start
+//   Skills  = Tab, gamepad right stick pressed in (the list of skills held)
 //   Restart = R, gamepad Y / Triangle
 //   Photo   = P, gamepad Select (used later for Photo Mode)
 //   Skip    = Space, Enter or Esc, gamepad A or Start (skips the intro)
@@ -35,6 +36,7 @@ namespace StarlitTides
         InputAction restartAction;
         InputAction photoAction;
         InputAction skipAction;
+        InputAction skillsAction;
 
         /// <summary>How many active abilities can have a key (every ability slot there can be).</summary>
         public const int AbilityKeys = 5;
@@ -66,6 +68,7 @@ namespace StarlitTides
                    (abilityActions[key].WasPressedThisFrame() || TouchControls.AbilityFrame[key] == Time.frameCount);
         }
         public bool PausePressed { get { return pauseAction.WasPressedThisFrame() || TouchControls.PauseFrame == Time.frameCount; } }
+        public bool SkillsPressed { get { return !TextFieldFocused && (skillsAction.WasPressedThisFrame() || TouchControls.SkillsFrame == Time.frameCount); } }
         public bool RestartPressed { get { return !TextFieldFocused && restartAction.WasPressedThisFrame(); } }
         public bool PhotoModePressed { get { return !TextFieldFocused && photoAction.WasPressedThisFrame(); } }
         public bool SkipPressed { get { return skipAction.WasPressedThisFrame() || TouchControls.TapFrame == Time.frameCount; } }
@@ -81,6 +84,11 @@ namespace StarlitTides
         public static string DashKeyName
         {
             get { return UsingGamepad && Gamepad.current != null ? NameOf(Gamepad.current, "buttonSouth") : "SPACE"; }
+        }
+
+        public static string SkillsKeyName
+        {
+            get { return UsingGamepad && Gamepad.current != null ? NameOf(Gamepad.current, "rightStickButton") : "TAB"; }
         }
 
         // The short name if there is one ("RB"), in this keyboard layout's own letters.
@@ -141,6 +149,9 @@ namespace StarlitTides
             pauseAction = new InputAction("Pause", InputActionType.Button, "<Keyboard>/escape");
             pauseAction.AddBinding("<Gamepad>/start");
 
+            skillsAction = new InputAction("Skills", InputActionType.Button, "<Keyboard>/tab");
+            skillsAction.AddBinding("<Gamepad>/rightStickPress");
+
             restartAction = new InputAction("Restart", InputActionType.Button, "<Keyboard>/r");
             restartAction.AddBinding("<Gamepad>/buttonNorth");
 
@@ -164,6 +175,7 @@ namespace StarlitTides
             restartAction.Enable();
             photoAction.Enable();
             skipAction.Enable();
+            skillsAction.Enable();
         }
 
         void OnDisable()
@@ -176,6 +188,7 @@ namespace StarlitTides
             restartAction.Disable();
             photoAction.Disable();
             skipAction.Disable();
+            skillsAction.Disable();
         }
 
         void OnDestroy()
@@ -189,6 +202,7 @@ namespace StarlitTides
                 restartAction.Dispose();
                 photoAction.Dispose();
                 skipAction.Dispose();
+                skillsAction.Dispose();
             }
             if (Instance == this) Instance = null;
         }

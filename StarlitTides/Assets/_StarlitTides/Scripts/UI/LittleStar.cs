@@ -1,7 +1,7 @@
 // LittleStar: the small comet that tells the player what to do, in place of writing across the screen.
 //
 //   LittleStar.Say(mood, "Sail into that beam!")   it flies out of the boat's lantern and says one short line
-//   LittleStar.Lesson(mood, "...")                 the same, but only the first few times a player meets the thing
+//   LittleStar.Lesson(mood, "...")                 the same, for how a thing works: it gives way to anything weightier
 //   LittleStar.Gift(colour, "...")                 it holds up what was won
 //   LittleStar.Point(place, "...")                 call every frame: while it says that line, its whole body aims at the place
 //   LittleStar.Guide(place, "...")                 call every frame: it also stays out for as long as it is asked to
@@ -11,8 +11,8 @@
 // the place itself and waves the boat in. While it says anything else it does not aim: what it says and where
 // it points are always about the same thing.
 //
-// A line that has been read a few times (SeenEnough, kept between runs) is not said again while there is
-// something to point at. Only one line at a time: a weightier one takes over, any other waits its turn briefly.
+// Every instruction (Go or Danger) is said once and never again, kept between runs: after that the star only
+// comes out to point, without a word. News (Happy: a prize, a quest done, a boss calmed) is said each time. Only one line at a time: a weightier one takes over, any other waits its turn briefly.
 //
 // The pictures are baked by tools/little_star/bake.py into Resources/LittleStar; the tail is drawn here
 // (LittleStarTail). It has a canvas of its own, under the warning marks. Added at runtime by RunSystems.
@@ -29,7 +29,6 @@ namespace StarlitTides
 
         public static LittleStar Instance { get; private set; }
 
-        const int SeenEnough = 3;
         const float R = 44f;                 // the star's radius on a 1920 x 1080 canvas
         const float Pic = R * 448f / 96f;    // a baked picture's size at that radius
         const int Sparks = 9, Hearts = 3;
@@ -78,10 +77,10 @@ namespace StarlitTides
             if (Instance != null) Instance.Ask(new Line { mood = mood, text = text, key = key ?? text, weight = weight });
         }
 
-        /// <summary>How something works: said the first few times a player meets it, then never again.</summary>
+        /// <summary>How something works.</summary>
         public static void Lesson(Mood mood, string text)
         {
-            if (Seen(text) < SeenEnough) Say(mood, text, 0);
+            Say(mood, text, 0);
         }
 
         /// <summary>Something was won: it holds it up.</summary>
@@ -107,10 +106,10 @@ namespace StarlitTides
         }
 
         /// <summary>Is it in the middle of saying something?</summary>
-        public static bool Talking { get { return Instance != null && (Instance.talking || Instance.waiting); } }
+        public static bool Talking { get { return Instance != null && (Instance.Speaking || Instance.waiting); } }
         /// <summary>On screen now (testing).</summary>
         public static bool Out { get { return Instance != null && Instance.show > 0.5f; } }
-        public static string Words { get { return Instance != null && Instance.talking ? Instance.line.text : ""; } }
+        public static string Words { get { return Instance != null && Instance.Speaking ? Instance.line.text : ""; } }
 
         void Ask(Line l)
         {
@@ -118,10 +117,11 @@ namespace StarlitTides
             GameManager game = GameManager.Instance;
             if (game == null || game.State == GameState.Menu || game.State == GameState.GameOver) return;
             if (talking && line.key == l.key) return;
+            if (Known(l) && Speaking) return;   // it has nothing to say: it must not cut a line short
             l.seconds = Mathf.Clamp(1.9f + l.text.Length * 0.06f, 2.6f, 4.8f);
             l.asked = Time.unscaledTime;
             // A line is always up long enough to be read, unless what comes next matters more.
-            if (talking && l.weight <= line.weight && clock < Mathf.Min(2f, line.seconds))
+            if (Speaking && l.weight <= line.weight && clock < Mathf.Min(2f, line.seconds))
             {
                 if (!waiting || l.weight >= next.weight) { next = l; waiting = true; }
                 return;
@@ -132,7 +132,7 @@ namespace StarlitTides
         void Begin(Line l)
         {
             line = l; talking = true; clock = 0f; counted = false;
-            known = Seen(l.key) >= SeenEnough;
+            known = Known(l);
         }
 
         // ------------------------------------------------------------------ what the player already knows
@@ -145,6 +145,12 @@ namespace StarlitTides
         }
 
         static int Seen(string text) { return PlayerPrefs.GetInt(KeyOf(text), 0); }
+
+        // An instruction that has been given. (News is never old.)
+        static bool Known(Line l) { return l.mood != Mood.Happy && Seen(l.key) > 0; }
+
+        // A line is up and it is being said, not only pointed at.
+        bool Speaking { get { return talking && !known; } }
 
         // ------------------------------------------------------------------ every frame
 
@@ -161,7 +167,7 @@ namespace StarlitTides
             if (free) Turn(dt, now);
 
             bool guided = now - guidedAt < 0.25f, pointed = now - pointedAt < 0.25f && (!talking || line.key == about);
-            bool want = free && (talking || guided);
+            bool want = free && (Speaking || guided || (talking && pointed));   // (an old line brings it out only to point)
             if (!want && show <= 0f) { if (canvas != null && canvas.enabled) canvas.enabled = false; return; }
             if (canvas == null) Build();
             if (!canvas.enabled) canvas.enabled = true;
@@ -296,13 +302,12 @@ namespace StarlitTides
 
         void Talk(Mood mood, bool pointed, float now, float dt)
         {
-            // Pointing says it all once the line is known.
-            bool on = talking && clock > 0.3f && clock < line.seconds - 0.2f && !(known && pointed);
+            bool on = Speaking && clock > 0.3f && clock < line.seconds - 0.2f;
             bubbleShow = Mathf.MoveTowards(bubbleShow, on ? 1f : 0f, dt * 5f);
             if (bubbleShow <= 0f) { if (bubble.gameObject.activeSelf) bubble.gameObject.SetActive(false); return; }
             if (!bubble.gameObject.activeSelf) bubble.gameObject.SetActive(true);
             Vector2 half = canvasRect.rect.size * 0.5f;
-            if (talking && (laidOut != line.text)) Lay(line.text);
+            if (Speaking && laidOut != line.text) Lay(line.text);
             // The bubble opens away from the boat, or to the other side if it would leave the screen.
             float s = pos.x + side * (R * 1.9f + bubbleSize.x) > half.x - 20f ? -1f : pos.x + side * (R * 1.9f + bubbleSize.x) < -half.x + 20f ? 1f : side;
             bubble.anchoredPosition = pos + new Vector2(s * (R * 1.75f + bubbleSize.x * 0.5f), -4f);

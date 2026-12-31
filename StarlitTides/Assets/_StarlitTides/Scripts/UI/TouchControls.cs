@@ -43,6 +43,8 @@ namespace StarlitTides
         public static Vector2 Move;
         /// <summary>Time.frameCount of the last dash tap / pause tap / any tap.</summary>
         public static int DashFrame = -1, PauseFrame = -1, TapFrame = -1;
+        /// <summary>The same for the button that lists the skills held (SkillsView).</summary>
+        public static int SkillsFrame = -1;
         /// <summary>The same for each active ability's button (RunCards.KeyOf).</summary>
         public static readonly int[] AbilityFrame = { -1, -1, -1, -1, -1, -1 };
 
@@ -71,14 +73,14 @@ namespace StarlitTides
 
         Canvas canvas;
         CanvasGroup group;
-        RectTransform canvasRect, steer, steerKnob, pauseButton;
+        RectTransform canvasRect, steer, steerKnob, pauseButton, skillsButton;
         Image steerTrack, steerRound, knobDisc, dashSweep;
         Pad dash, slow, fast, left, right;
         readonly Pad[] abilities = new Pad[StarlitInput.PowerKey + 1];
         bool cardsDirty = true;
         TextMeshProUGUI[] hintLabels;
         float hintTime;
-        bool pendingPause, arrows, throttle, hints;
+        bool pendingPause, pendingSkills, arrows, throttle, hints;
         int steerTouch = -1;
         Vector2 steerOrigin;
         int lookTouch = -1;            // the finger that landed on open sea: a tap (dash) or a swipe (look)
@@ -123,6 +125,7 @@ namespace StarlitTides
             if (canvas == null) Build();
 
             if (pendingPause) { pendingPause = false; PauseFrame = Time.frameCount; }
+            if (pendingSkills) { pendingSkills = false; SkillsFrame = Time.frameCount; }
             foreach (ETouch t in ETouch.activeTouches)
                 if (t.began) TapFrame = Time.frameCount;
             if (Time.frameCount % 30 == 0 || Screen.width != fitWidth || Screen.height != fitHeight) FitCanvases();
@@ -166,7 +169,7 @@ namespace StarlitTides
             {
                 Vector2 screen = t.screenPosition;
                 if (t.touchId == lookTouch) { lookSeen = true; Look(t, screen); continue; }   // wherever it has got to
-                if (RectTransformUtility.RectangleContainsScreenPoint(pauseButton, screen, null)) continue;   // the Button takes it
+                if (RectTransformUtility.RectangleContainsScreenPoint(pauseButton, screen, null) || RectTransformUtility.RectangleContainsScreenPoint(skillsButton, screen, null)) continue;   // the Button takes it
                 bool leftHalf = screen.x < Screen.width * 0.5f;
                 Vector2 p = ToCanvas(screen);
 
@@ -448,17 +451,42 @@ namespace StarlitTides
 
             // Pause: up top, out of the way of both thumbs.
             Vector2 topRight = new Vector2(1f, 1f);
-            pauseButton = UiKit.Rect("Pause", canvasRect, topRight, new Vector2(-HudSkin.Margin, -205f), new Vector2(96f, 96f));
-            Image pauseBg = UiKit.Image("Disc", pauseButton, UiKit.Circle, Glass, mid, Vector2.zero, new Vector2(96f, 96f));
-            pauseBg.raycastTarget = true;
-            UiKit.Image("Ring", pauseButton, UiKit.RingThin, UiKit.Alpha(UiKit.Ink, 0.45f), mid, Vector2.zero, new Vector2(96f, 96f));
+            pauseButton = RoundButton("Pause", new Vector2(-HudSkin.Margin, -205f), () => pendingPause = true);
             UiKit.Image("Bar L", pauseButton, UiKit.Pill, UiKit.Alpha(UiKit.Ink, 0.9f), mid, new Vector2(-10f, 0f), new Vector2(11f, 34f), true, 3f);
             UiKit.Image("Bar R", pauseButton, UiKit.Pill, UiKit.Alpha(UiKit.Ink, 0.9f), mid, new Vector2(10f, 0f), new Vector2(11f, 34f), true, 3f);
-            Button button = pauseButton.gameObject.AddComponent<Button>();
-            button.targetGraphic = pauseBg;
-            button.navigation = new Navigation { mode = Navigation.Mode.None };
-            button.onClick.AddListener(() => { pendingPause = true; Haptics.Play(Haptics.Kind.Tick); });
+            // The skills held, beside it: two little cards.
+            skillsButton = RoundButton("Skills", new Vector2(-HudSkin.Margin - 112f, -205f), () => pendingSkills = true);
+            SkillsIcon(skillsButton, 1f, new Color(0.05f, 0.08f, 0.16f, 1f));
             FitCanvases();
+        }
+
+        // A glass disc hung from the top right corner.
+        RectTransform RoundButton(string name, Vector2 position, System.Action press)
+        {
+            Vector2 mid = new Vector2(0.5f, 0.5f), size = new Vector2(96f, 96f);
+            RectTransform rt = UiKit.Rect(name, canvasRect, new Vector2(1f, 1f), position, size);
+            Image disc = UiKit.Image("Disc", rt, UiKit.Circle, Glass, mid, Vector2.zero, size);
+            disc.raycastTarget = true;
+            UiKit.Image("Ring", rt, UiKit.RingThin, UiKit.Alpha(UiKit.Ink, 0.45f), mid, Vector2.zero, size);
+            Button button = rt.gameObject.AddComponent<Button>();
+            button.targetGraphic = disc;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(() => { press(); Haptics.Play(Haptics.Kind.Tick); });
+            return rt;
+        }
+
+        /// <summary>The skills list's sign: two cards, one behind the other (here and on the ability bar).</summary>
+        public static void SkillsIcon(Transform parent, float scale, Color dark)
+        {
+            Vector2 mid = new Vector2(0.5f, 0.5f), card = new Vector2(27f, 38f) * scale;
+            for (int i = 0; i < 2; i++)
+            {
+                RectTransform rt = UiKit.Rect("Card " + i, parent, mid, new Vector2(i == 0 ? -7f : 7f, i == 0 ? 2f : -2f) * scale, card);
+                rt.localRotation = Quaternion.Euler(0f, 0f, i == 0 ? 14f : -8f);
+                UiKit.Image("Gap", rt, UiKit.RoundedSmall, dark, mid, Vector2.zero, card + Vector2.one * 6f * scale, true, 2.4f / scale);
+                UiKit.Image("Face", rt, UiKit.RoundedSmall, UiKit.Alpha(UiKit.Ink, i == 0 ? 0.55f : 0.95f), mid, Vector2.zero, card, true, 2.6f / scale);
+                if (i == 1) UiKit.Image("Star", rt, UiKit.Sparkle, dark, mid, Vector2.zero, new Vector2(24f, 24f) * scale);
+            }
         }
 
         Pad MakePad(string name, Vector2 anchor, Vector2 position, float size)

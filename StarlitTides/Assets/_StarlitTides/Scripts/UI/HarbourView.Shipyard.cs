@@ -15,6 +15,8 @@
 // earned yet can be looked at. One just earned says NEW, on its button, on the boat's row, on the tab
 // and on the menu's harbour button, until the Shipyard has shown it. Along
 // the bottom, over the lore: the quests that earn the next form (QuestStrip).
+// Dragging the boat, with the mouse or a finger, turns it all the way round (StageTurn; the gamepad's
+// right stick does it too). A small DRAG TO TURN says so until someone has.
 // Legendary rows shimmer gold; the Mythic row's frame drifts through the aurora.
 
 using System.Collections.Generic;
@@ -44,6 +46,8 @@ namespace StarlitTides
         readonly List<SkinRow> skinRows = new List<SkinRow>();
         BoatPreview preview;
         RawImage stage;
+        StageTurn stageTurn;
+        CanvasGroup turnHint;
         BoatSkin shownSkin;
         Image stageEdge, stageGlow, sGem, actBg, actEdge;
         TextMeshProUGUI sName, sEpithet, sRarity, sLine, actText, actNote;
@@ -77,7 +81,8 @@ namespace StarlitTides
             stageGlow = UiKit.Image("Glow", frame, UiKit.Glow, Color.clear, C, Vector2.zero, new Vector2(StageW + 220, StageH + 220));
             UiKit.Image("Back", frame, UiKit.Rounded, new Color(0.016f, 0.022f, 0.055f, 1f), C, Vector2.zero, new Vector2(StageW, StageH), true);
             stage = UiKit.Raw("Boat", frame, null, C, Vector2.zero, new Vector2(StageW - 16, StageH - 16));
-            stage.raycastTarget = false;
+            stage.raycastTarget = true;   // (dragging turns the boat)
+            stageTurn = stage.gameObject.AddComponent<StageTurn>();
             UiKit.Image("Shade Top", frame, UiKit.FadeDown, new Color(0.01f, 0.015f, 0.04f, 0.75f), new Vector2(0.5f, 1f), new Vector2(0, -8), new Vector2(StageW - 16, 190));
             UiKit.Image("Shade Bottom", frame, UiKit.FadeUp, new Color(0.01f, 0.015f, 0.04f, 0.7f), new Vector2(0.5f, 0f), new Vector2(0, 8), new Vector2(StageW - 16, 130));
             stageEdge = UiKit.Image("Edge", frame, UiKit.OutlineThin, Hairline, C, Vector2.zero, new Vector2(StageW, StageH), true);
@@ -93,6 +98,11 @@ namespace StarlitTides
             sLine = UiKit.Text("Lore", frame, "", false, 19, UiKit.Alpha(Ink, 0.82f), TextAlignmentOptions.Center, new Vector2(0.5f, 0f), new Vector2(0, 38), new Vector2(StageW - 120, 30));
             UiKit.Shadow(sName);
             UiKit.Shadow(sLine);
+
+            RectTransform turn = UiKit.Rect("Turn Hint", frame, L, new Vector2(36, -20), new Vector2(230, 30));
+            UiKit.Shadow(UiKit.Text("Arrows", turn, "<  >", true, 20, Gold, TextAlignmentOptions.Left, L, Vector2.zero, new Vector2(60, 30), 2f));
+            UiKit.Shadow(UiKit.Text("Text", turn, "DRAG TO TURN", true, 15, UiKit.Alpha(Ink, 0.85f), TextAlignmentOptions.Left, L, new Vector2(52, 0), new Vector2(200, 30), 4f));
+            turnHint = turn.gameObject.AddComponent<CanvasGroup>();
 
             BuildForms(frame);
             quests = new QuestStrip(frame, new Vector2(0.5f, 0f), new Vector2(0, 134), StageW - 48);
@@ -198,6 +208,7 @@ namespace StarlitTides
             {
                 preview = new BoatPreview(1272, 832);
                 if (stage != null) stage.texture = preview.Texture;
+                stageTurn.preview = preview;
             }
             if (preview == null) return;
             if (on) lastMouse = new Vector2(-1f, -1f);
@@ -488,7 +499,14 @@ namespace StarlitTides
             if (tab != 3 || skinRows.Count == 0) return;
             float t = Time.unscaledTime, dt = Time.unscaledDeltaTime;
             HoverSkinRow();
-            if (preview != null) preview.Tick();
+            if (preview != null)
+            {
+                Gamepad pad = Gamepad.current;
+                float stick = pad != null ? pad.rightStick.ReadValue().x : 0f;
+                if (Mathf.Abs(stick) > 0.15f) preview.Turn(-stick * 170f * dt);
+                preview.Tick();
+                turnHint.alpha = Mathf.MoveTowards(turnHint.alpha, preview.Turned ? 0f : 0.75f + 0.25f * Mathf.Sin(t * 2.4f), dt * 2f);
+            }
             ReadFormKeys();
 
             for (int i = 0; i < skinRows.Count; i++)

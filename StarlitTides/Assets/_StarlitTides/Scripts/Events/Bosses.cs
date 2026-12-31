@@ -302,7 +302,7 @@ namespace StarlitTides
             while (distance < Far - 1f) yield return null;
             var bloom = new List<Obstacle>();
             float gapX = Mathf.Clamp(SeaEventDirector.BoatX + GameRandom.Encounter.Range(-8f, 8f), -BossKit.Lane * 0.6f, BossKit.Lane * 0.6f);
-            for (int band = 0; band < 3; band++)
+            for (int band = 0; band < 4; band++)
             {
                 if (band > 0) gapX = Mathf.Clamp(gapX + GameRandom.Encounter.Range(-10f, 10f), -BossKit.Lane * 0.6f, BossKit.Lane * 0.6f);
                 float z = pos.z - 4f;   // they rise from beneath her
@@ -314,13 +314,13 @@ namespace StarlitTides
                     Jellyfish j = d.Minion<Jellyfish>(enc.moonJelly, new Vector3(at, 0f, z + GameRandom.Encounter.Range(0f, 5f)));
                     if (j == null) continue;
                     j.BeginDrift(Vector3.zero);
-                    if (GameRandom.Encounter.Value < 0.6f) j.BeginSting();
+                    if (GameRandom.Encounter.Value < 0.8f) j.BeginSting();
                     bloom.Add(j);
                 }
                 BossKit.Orb(new Vector3(gapX, 0f, z + 2f));
                 pulse = 1f;
                 SeaEventDirector.Ripple(pos, 8f, 2f, 1.5f);
-                yield return BossDirector.Pause(4f);
+                yield return BossDirector.Pause(3.2f);
             }
             wantDistance = Near;   // she follows her last row back in
             yield return d.WaitGone(bloom, 15f);

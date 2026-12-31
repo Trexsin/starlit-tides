@@ -138,7 +138,7 @@ namespace StarlitTides
             slow = 1f;
 
             Camera main = Camera.main;
-            bool cut = skipped || CutBack || Vector3.Angle(cam.transform.forward, SailForward) > CutAngle || main == null;
+            bool cut = skipped || CutBack || Vector3.Angle(cam.transform.forward, CameraAspectFit.SailForward) > CutAngle || main == null;
             if (cut)
             {
                 for (float t = 0f; t < DipIn; t += Step) { blackness = Mathf.Max(blackness, t / DipIn); yield return null; }
@@ -148,7 +148,7 @@ namespace StarlitTides
             else
             {
                 BoatController boat = BoatController.Instance;
-                Vector3 sail = (boat != null ? boat.transform.position : Vector3.zero) + new Vector3(0f, 10.5f, -13f);   // (CameraAspectFit.followOffset)
+                Vector3 sail = (boat != null ? boat.transform.position : Vector3.zero) + CameraAspectFit.SailOffset;
                 glide = Mathf.Clamp(0.8f + Vector3.Distance(cam.transform.position, sail) / GlideSpeed, GlideMin, GlideMax);
                 blend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, glide);
             }
@@ -196,8 +196,6 @@ namespace StarlitTides
                 return !Held && input != null && input.SkipPressed && !input.PausePressed;
             }
         }
-
-        static Vector3 SailForward { get { return new Vector3(0f, -10f, 24.4f); } }
 
         // A take this boss hasn't shown lately: the bag empties before anything comes back.
         int Draw(Boss b)
