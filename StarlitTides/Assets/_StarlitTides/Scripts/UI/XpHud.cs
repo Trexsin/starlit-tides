@@ -5,7 +5,7 @@
 //                                                  the star riding on the water's front
 //            (o)(o)(o)   (o)                          blessings with rank pips, then the bargains struck
 //
-//                 [ab][ab][ab][ab]  |  [dash]         bottom centre (phones: top left, no dash slot)
+//                 [ab][ab][ab][ab]  |  [dash][skills]  bottom centre (phones: top left, only the abilities)
 //
 // Ability slots show the card's painting; a dark sweep runs round while it
 // recharges, the frame lights up when it's ready, and the slot flashes and
@@ -16,7 +16,7 @@
 // abilities get the shifting Mythic aurora. Open slots show as empty frames,
 // and until level 8 a locked fourth slot shows "LV 8". Blessing chips are
 // framed in their rarity colour too. The dash slot works the same way from the
-// boat's dash cooldown. The XP bar brightens and pulses as it nears full.
+// boat's dash cooldown; the little cards after it show the key that lists every skill held (SkillsView). The XP bar brightens and pulses as it nears full.
 //
 // Added at runtime under the HUD canvas (so it shows and hides with the HUD).
 // The XP bar fills smoothly; on a level-up it runs to the end, flashes, and
@@ -60,7 +60,7 @@ namespace StarlitTides
         Image barGlow, barTipGlow;
         readonly List<Slot> chips = new List<Slot>();
         readonly List<Slot> abilitySlots = new List<Slot>();
-        Slot dash;
+        Slot dash, skills;   // (skills: the key that lists everything held, SkillsView)
         Image divider;
 
         float shown;          // displayed fill (0..1, can run past 1 while catching up a level)
@@ -190,6 +190,7 @@ namespace StarlitTides
                 ShowKey(s, StarlitInput.AbilityKeyName(RunCards.KeyOf(card)));   // (empty for a passive one, and on phones)
             }
             dash.label.text = StarlitInput.DashKeyName;
+            ShowKey(skills, StarlitInput.SkillsKeyName);
             // Blessings, then a gap and the bargains in crimson. (An evolution shows as an aurora frame on its ability.)
             float chipX = ChipSize * 0.5f;
             foreach (CardKind kind in ChipKinds)
@@ -236,6 +237,8 @@ namespace StarlitTides
             divider.enabled = ability > 0 && !Application.isMobilePlatform;
             if (ability > 0) { x += 34f - SlotGap; divider.rectTransform.anchoredPosition = new Vector2(x - SlotSize * 0.5f - 17f, 0f); }
             dash.root.anchoredPosition = new Vector2(x, 0f);
+            skills.root.anchoredPosition = new Vector2(x + SlotSize + SlotGap, 0f);
+            skills.root.gameObject.SetActive(!Application.isMobilePlatform && (ability > 0 || chip > 0));
         }
 
         static void ShowKey(Slot s, string key)
@@ -333,6 +336,11 @@ namespace StarlitTides
             dash.glyph.text = "»";
             dash.label.text = "SPACE";
             foreach (Image p in dash.pips) p.gameObject.SetActive(false);
+            skills = BuildSlot(abilityRow, "Skills", SlotSize, false);
+            skills.root.localScale = Vector3.one * PassiveScale;
+            skills.art.enabled = skills.glyph.enabled = false;
+            skills.frame.color = UiKit.Alpha(UiKit.Ink, 0.3f);
+            TouchControls.SkillsIcon(skills.back.transform, 0.9f, new Color(0.03f, 0.04f, 0.09f, 1f));
             if (Application.isMobilePlatform)
             {
                 // The boat sails where the bar would sit, and the DASH button shows its own recharge:

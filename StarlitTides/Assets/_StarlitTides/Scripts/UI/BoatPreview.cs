@@ -13,6 +13,10 @@
 // each one is framed on its own: the camera keeps its three-quarter direction and
 // backs off until every solid part fits inside the frame at every angle the boat
 // rocks through, leaving the top for the name and the bottom for the lore line.
+// It can be turned all the way round (Turn: a drag on the stage, StageTurn, or the gamepad's right
+// stick). While it is held it stops rocking from side to side, and let go it turns on for a moment and
+// stays at that angle, for the next form of the same skin too; another boat starts from the front again.
+// The camera's place is worked out for every angle in steps and glides between them.
 // Built boats are kept, so sweeping the mouse down the list swaps them at once.
 
 using System.Collections.Generic;
@@ -38,7 +42,7 @@ namespace StarlitTides
         static readonly Vector3 ViewDir = new Vector3(-4.6f, -1.2f, -5.05f).normalized;
         static readonly Vector3[] KeyAt = { new Vector3(2.2f, 3.2f, 2.6f), new Vector3(-2.6f, 2.2f, -2.8f), new Vector3(0f, 2.6f, -1.1f) };
 
-        struct Staged { public GameObject boat; public Vector3 camAt; public float near, far, size; }
+        struct Staged { public GameObject boat; public Vector3[] camAt; public float near, far, size; }   // (camAt: for each step of the turn)
 
         readonly Dictionary<string, Staged> built = new Dictionary<string, Staged>();   // by vessel: each form of a skin is a boat of its own
         GameObject root, boat, pool;
@@ -46,6 +50,25 @@ namespace StarlitTides
         Light lantern;
         readonly Light[] keys = new Light[3];
         float shownAt;
+
+        const int Steps = 24;
+        Vector3[] camAt;
+        float yaw, spin;       // the turn given by hand, and the degrees a second it still has
+        float sway = 1f;       // how much of the side to side rocking is on
+        float turned;          // degrees turned since the last Tick
+
+        /// <summary>The boat is being held by the mouse or a finger.</summary>
+        public bool Held;
+        /// <summary>Someone has turned a boat, so the hint has done its work.</summary>
+        public bool Turned { get; private set; }
+
+        /// <summary>Turns the boat by hand, in degrees (seen from above, clockwise is positive).</summary>
+        public void Turn(float degrees)
+        {
+            yaw += degrees;
+            turned += degrees;
+            if (degrees != 0f) Turned = true;
+        }
 
         public BoatPreview(int width, int height)
         {
@@ -140,6 +163,7 @@ namespace StarlitTides
         {
             if (skin == null || (skin == Shown && form == shownForm) || root == null) return;
             if (boat != null) boat.SetActive(false);
+            if (skin != Shown) yaw = spin = 0f;
             Shown = skin;
             shownForm = form;
             string key = skin.id + form;
@@ -158,7 +182,8 @@ namespace StarlitTides
             boat.transform.localRotation = Quaternion.identity;
             boat.transform.localPosition = Vector3.zero;
 
-            cam.transform.localPosition = st.camAt;
+            camAt = st.camAt;
+            Place();
             cam.transform.localRotation = Quaternion.LookRotation(ViewDir, Vector3.up);
             cam.nearClipPlane = st.near;
             cam.farClipPlane = st.far;
@@ -181,7 +206,7 @@ namespace StarlitTides
             {
                 if (!(r is MeshRenderer || r is SkinnedMeshRenderer) || !r.enabled) continue;
                 Material m = r.sharedMaterial;
-                if (m == null || m.renderQueue >= 2900 || r.name.StartsWith("FX ") || r.name.StartsWith("Sea Mask")) continue;
+                if (m == null || m.renderQueue >= 2900 || (r.name.StartsWith("FX ") && r.name != "FX Tail") || r.name.StartsWith("Sea Mask")) continue;
                 Bounds b = r.bounds;
                 if (b.size.sqrMagnitude < 1e-6f) continue;
                 for (int c = 0; c < 8; c++)
@@ -190,15 +215,24 @@ namespace StarlitTides
             if (pts.Count == 0)
             {
                 // nothing solid to measure: the old fixed shot
-                st.camAt = new Vector3(4.6f, 2.4f, 4.9f); st.near = 0.2f; st.far = 40f; st.size = 1f;
+                st.camAt = new Vector3[Steps]; st.near = 0.2f; st.far = 40f; st.size = 1f;
+                for (int i = 0; i < Steps; i++) st.camAt[i] = new Vector3(4.6f, 2.4f, 4.9f);
                 return;
             }
+            st.camAt = new Vector3[Steps];
+            st.near = float.MaxValue;
+            for (int i = 0; i < Steps; i++) Frame(ref st, pts, i);
+        }
+
+        // The same for one step of the turn.
+        void Frame(ref Staged st, List<Vector3> pts, int step)
+        {
 
             // every angle the boat swings through while it rocks
             var all = new List<Vector3>(pts.Count * 5);
-            foreach (float yaw in new[] { -22f, -11f, 0f, 11f, 22f })
+            foreach (float swing in new[] { -22f, -11f, 0f, 11f, 22f })
             {
-                Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+                Quaternion q = Quaternion.Euler(0f, step * 360f / Steps + swing, 0f);
                 foreach (Vector3 p in pts) all.Add(q * p);
             }
 
@@ -234,20 +268,39 @@ namespace StarlitTides
             }
 
             float radius = (hi - lo).magnitude * 0.5f;
-            st.camAt = target - f * dist;
-            st.near = Mathf.Max(0.05f, dist - radius * 1.5f);
-            st.far = dist + radius * 3f + 10f;
-            st.size = radius / 1.8f;
+            st.camAt[step] = target - f * dist;
+            st.near = Mathf.Min(st.near, Mathf.Max(0.05f, dist - radius * 1.5f));
+            st.far = Mathf.Max(st.far, dist + radius * 3f + 10f);
+            if (step == 0) st.size = radius / 1.8f;
+        }
+
+        // Stands the camera where this angle of the turn needs it.
+        void Place()
+        {
+            float at = Mathf.Repeat(yaw * Steps / 360f, Steps);
+            int i = (int)at % Steps;
+            cam.transform.localPosition = Vector3.Lerp(camAt[i], camAt[(i + 1) % Steps], Mathf.SmoothStep(0f, 1f, at - Mathf.Floor(at)));
         }
 
         /// <summary>Rocks the boat; the new skin swings in with a little turn.</summary>
         public void Tick()
         {
             if (boat == null) return;
-            float t = Time.unscaledTime;
+            float t = Time.unscaledTime, dt = Time.unscaledDeltaTime;
+            if (dt > 0f && (Held || turned != 0f)) spin = Mathf.Lerp(spin, Mathf.Clamp(turned / dt, -540f, 540f), 1f - Mathf.Exp(-dt * 18f));   // how fast the hand moves
+            else
+            {
+                yaw += spin * dt;
+                spin *= Mathf.Exp(-dt * 3.2f);
+                if (Mathf.Abs(spin) < 1f) spin = 0f;
+            }
+            bool still = !Held && turned == 0f && spin == 0f;
+            turned = 0f;
+            sway = Mathf.MoveTowards(sway, still ? 1f : 0f, dt * (still ? 0.4f : 4f));
+            Place();
             float settle = Mathf.Clamp01((t - shownAt) / 0.6f);
             float swing = (1f - UiKit.EaseOut(settle)) * -24f;
-            boat.transform.localRotation = Quaternion.Euler(Mathf.Sin(t * 1.1f) * 2.2f, Mathf.Sin(t * 0.35f) * 18f + swing, Mathf.Sin(t * 0.8f) * 3f);
+            boat.transform.localRotation = Quaternion.Euler(Mathf.Sin(t * 1.1f) * 2.2f, yaw + Mathf.Sin(t * 0.35f) * 18f * sway * sway * (3f - 2f * sway) + swing, Mathf.Sin(t * 0.8f) * 3f);
             boat.transform.localPosition = new Vector3(0f, Mathf.Sin(t * 1.3f) * 0.05f, 0f);
         }
 

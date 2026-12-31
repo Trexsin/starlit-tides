@@ -39,7 +39,8 @@ There are also Android and iPhone versions of the game (landscape, with touch co
 | The Celestial Wyrm's own ability, once it has grown | X | LT / L2 |
 | Pause / back | Esc | Start |
 | Retry after game over | R | Y / Triangle |
-| Look around the ship | Drag with the mouse, or slide two fingers on a touchpad (phone: swipe the right side) | |
+| Look around the ship | Move the mouse or a finger on the touchpad, no button (phone: swipe the right side) | |
+| Your skills: what you hold and what each does | Tab (phone: the cards button beside pause) | Right stick pressed in |
 | Photo mode | P | Select |
 | Pick a level-up card | Click, 1 / 2 / 3, or arrows + Enter | D-pad + A / Cross |
 | Draw new cards (a grown Wayfarer's Fold) | R | X / Square |

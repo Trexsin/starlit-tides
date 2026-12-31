@@ -10,6 +10,7 @@
 //   AbilitySystem                       the light abilities (cards)
 //   CardPickView                        the "choose a card" screen
 //   ReviveView                          the question when the light runs out: revive (once a run) or end the voyage
+//   SkillsView                          the list of skills held and what each does (Tab, or the pause menu)
 //   XpHud                               level and XP bar under the light meter, cards held
 //   PacingDirector + VoyageHud          the beats inside a zone, zone progress and par
 //   SeaEventDirector                    the zone's sea events
@@ -59,6 +60,7 @@ namespace StarlitTides
                 go.AddComponent<AbilitySystem>();
                 go.AddComponent<CardPickView>();
                 go.AddComponent<ReviveView>();
+                go.AddComponent<SkillsView>();
                 go.AddComponent<XpHud>();
             }
 

@@ -23,7 +23,7 @@ namespace StarlitTides
         [Range(0f, 1f)] public float followX = 0.55f;
         [Tooltip("How much of the boat's bobbing the camera follows (0..1). Low = steadier view.")]
         [Range(0f, 1f)] public float followY = 0.25f;
-        [Tooltip("How much of the boat's forward/back movement the camera follows (0..1). Below 1 the boat visibly moves up the screen when you go forward.")]
+        [Tooltip("How much of the boat's movement ahead of its resting place the camera follows (0..1). Below 1 the boat visibly moves up the screen when you go forward.")]
         [Range(0f, 1f)] public float followZ = 0.75f;
         [Tooltip("The boat's resting Z (the camera follows movement away from here).")]
         public float restZ = 2f;
@@ -37,7 +37,10 @@ namespace StarlitTides
             }
 
             Vector3 p = boat.position;
-            Vector3 anchor = new Vector3(p.x * followX, p.y * followY, Mathf.Lerp(restZ, p.z, followZ));
+            // Easing back, the camera goes all the way with the boat, or the stern would drop off the
+            // bottom of the screen.
+            float z = p.z < restZ ? p.z : Mathf.Lerp(restZ, p.z, followZ);
+            Vector3 anchor = new Vector3(p.x * followX, p.y * followY, z);
 
             // A gentle, slow sway when the boat is fast (SpeedFx). Kept slow and small:
             // a fast shake reads as the picture stuttering.

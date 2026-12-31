@@ -109,7 +109,7 @@ namespace StarlitTides
             screenGroup = GetComponent<CanvasGroup>();
             if (autoAccelToggle == null) autoAccelToggle = MakeAutoAccelToggle();
             bool phone = Application.isMobilePlatform;
-            lookToggle = CloneToggle(adaptiveToggle, phone ? "Look around (swipe the right side)" : "Look around (drag or two-finger slide)");
+            lookToggle = CloneToggle(adaptiveToggle, phone ? "Look around (swipe the right side)" : "Look around (move the mouse)");
             if (!phone) PackToggles();
             if (phone)
             {
@@ -157,7 +157,7 @@ namespace StarlitTides
             if (phone) PhoneLayout();
         }
 
-        public const string ControlsHint = "WASD / arrows steer, Space dash, Q E F C V abilities\nDrag to look around, Esc pause, P photo mode. Gamepad supported";
+        public const string ControlsHint = "WASD / arrows steer, Space dash, Q E F C V abilities\nMouse to look around, Esc pause, P photo mode. Gamepad supported";
         public const string PresetHint = "A preset sets every option here. Change one yourself and it becomes Custom.";
 
         // Desktop: the General toggles share the space they had, one row more, a little closer together.

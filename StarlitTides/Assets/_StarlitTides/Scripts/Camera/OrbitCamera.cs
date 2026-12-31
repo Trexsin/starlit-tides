@@ -1,24 +1,23 @@
 // OrbitCamera: look around the ship while sailing.
 //
-//   Mouse       hold any button and drag
-//   Touchpad    click and drag, or slide two fingers
-//   Phone       swipe on the right half of the screen (TouchControls sends the swipe here)
+//   Mouse, touchpad   just move it, no button: the pointer is put away while sailing
+//   Phone             swipe on the right half of the screen (TouchControls sends the swipe here)
 //
-// The view turns all the way round the ship and tilts from just over the water to high above.
-// Let go and after a moment it glides back to the sailing view, so the sea ahead is never lost
-// for long and left stays left. Settings > "Look around" switches it off.
+// Right turns the view to the right and up looks up, as in most games. The view goes all the way
+// round the ship. From behind it looks down at the sea ahead; as it comes round it sinks to a
+// calm height, moves in and looks at the ship itself, with the horizon always level and in view.
+// Stop moving (or lift the finger) and about a second later the sailing view is back, so the sea
+// ahead is never lost for long and left stays left. A knock on the mouse does nothing.
+// Settings > "Look around" switches it off.
 //
 // It is a Cinemachine extension on the gameplay camera: it takes the finished sailing view and
-// turns it, rigidly, about the ship. With no turn it changes nothing at all, so the framing, the
+// carries it round the ship. With no turn it changes nothing at all, so the framing, the
 // speed and dash zoom, the zone title's view and the way in and out of the films stay as they
 // are. Films and photo mode use cameras of their own. CameraAspectFit adds it.
 
-using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.UI;
 
 namespace StarlitTides
 {
@@ -27,13 +26,18 @@ namespace StarlitTides
     {
         public static OrbitCamera Instance { get; private set; }
 
-        const float DegreesPerScreen = 210f;     // dragging the height of the screen turns this far
-        const float DegreesPerScroll = 5f, MaxScrollStep = 14f;
-        const float LowestView = 9f, HighestView = 72f;   // degrees above the ship
-        const float Close = 0.74f;               // turned away, the camera comes in to this share of its distance
-        const float LookDown = 4f;               // degrees: turned away, the ship moves up from the bottom edge toward the middle
-        const float ReturnAfter = 1.6f;          // seconds after letting go
-        const float FollowTime = 0.07f, ReturnTime = 0.55f, FilmReturnTime = 0.25f;
+        const float TouchDegrees = 200f, MouseDegrees = 130f;   // moving the height of the screen turns this far
+        const float TiltShare = 0.55f;           // up and down turns less than round
+        const float WakeUp = 0.02f, WakeTime = 0.25f;   // the mouse has to move this share of the screen's height within this time
+        const float MostAtOnce = 14f;            // degrees in one frame (a pointer that jumps)
+        const float LowestView = 7f, HighestView = 68f;   // degrees above the ship
+        const float SideView = 19f;              // the height it settles at beside and in front of the ship
+        const float SideDistance = 12.5f;        // metres to the ship there
+        const float ShipMiddle = 1.7f;           // metres over the water: what it looks at
+        const float AimOver = 4f;                // degrees over that, so the ship sits a little under the middle
+        const float MouseWait = 0.45f, TouchWait = 0.25f;   // seconds of rest before the view goes home
+        const float HomeTime = 0.6f, HomeTimeBehind = 0.85f;   // the way home: from close by, from right behind
+        const float FollowTime = 0.09f, FilmReturnTime = 0.25f;
         const float Clearance = 1.3f;            // metres kept over the waves
 
         /// <summary>0 = the sailing view, 1 = turned well away from it.</summary>
@@ -47,14 +51,17 @@ namespace StarlitTides
             get { return Instance == null || Instance.yaw == 0f ? 0f : Mathf.InverseLerp(40f, 80f, Mathf.Abs(Mathf.DeltaAngle(0f, Instance.yaw))); }
         }
 
-        CameraAspectFit fit;
         float yaw, tilt, yawTo, tiltTo, yawSpeed, tiltSpeed;
         float idle, lift;
+        float gliding, yawFrom, tiltFrom;        // the glide home: seconds so far, and where it set out
         Vector3 ship, eye;
-        bool dragging;
         Vector2 swipe;
         bool swiped;
-        readonly List<RaycastResult> hits = new List<RaycastResult>();
+        float wait = TouchWait;
+        Vector2 nudge;                           // the mouse's first small movement, not yet a look
+        float nudgeAge;
+        bool pointerAway;                        // the pointer is hidden and held (while sailing with a mouse)
+        int settle;                              // frames to skip after that: the pointer's jump is not a movement
 
         /// <summary>The setting is on.</summary>
         public static bool Enabled { get { return SettingsManager.Instance == null || SettingsManager.Instance.LookAround; } }
@@ -71,13 +78,26 @@ namespace StarlitTides
         {
             base.Awake();
             Instance = this;
-            fit = GetComponent<CameraAspectFit>();
         }
 
         protected override void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            HoldPointer(false);
             base.OnDestroy();
+        }
+
+        void OnApplicationFocus(bool focus) { if (!focus) HoldPointer(false); }
+
+        // While sailing with a mouse the pointer is put away, or it would run into the screen's edge
+        // and wander over the picture. Every screen with buttons gets it back.
+        void HoldPointer(bool hold)
+        {
+            if (hold == pointerAway && (!hold || Cursor.lockState == CursorLockMode.Locked)) return;
+            if (hold != pointerAway) { settle = 3; nudge = Vector2.zero; }
+            pointerAway = hold;
+            Cursor.lockState = hold ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !hold;
         }
 
         void Update()
@@ -88,10 +108,12 @@ namespace StarlitTides
             bool touching = swiped;
             swipe = Vector2.zero;
             swiped = false;
+            HoldPointer(game != null && game.State == GameState.Playing && Enabled && !PhotoMode.IsActive &&
+                        !Application.isMobilePlatform && Mouse.current != null && Application.isFocused);
             if (game == null || boat == null || game.State == GameState.Menu || game.State == GameState.Intro) { Straighten(); return; }
 
             // Paused, picking a card, taking a photo: the view waits where it is.
-            if (game.State == GameState.Paused || game.State == GameState.LevelUp || PhotoMode.IsActive) { dragging = false; return; }
+            if (game.State == GameState.Paused || game.State == GameState.LevelUp || PhotoMode.IsActive) return;
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             bool free = game.State == GameState.Playing && !BossCinematic.Playing && Enabled &&
@@ -99,33 +121,50 @@ namespace StarlitTides
             float time = FollowTime;
             if (free)
             {
-                bool held = touching;
-                Vector2 turn = finger * (DegreesPerScreen / Mathf.Max(1, Screen.height));
-                held |= ReadMouse(ref turn);
-                if (held)
+                Vector2 turn = finger * (TouchDegrees / Mathf.Max(1, Screen.height));
+                if (touching) wait = TouchWait;
+                if (ReadMouse(dt, ref turn)) { touching = true; wait = MouseWait; }
+                if (touching)
                 {
                     idle = 0f;
+                    if (gliding > 0f) { yawTo = yaw; tiltTo = tilt; }   // on its way home: turn on from here
+                    turn = Vector2.ClampMagnitude(turn, MostAtOnce);
                     yawTo += turn.x;
-                    tiltTo -= turn.y;   // pull down: the view climbs
+                    tiltTo -= turn.y * TiltShare;   // up: the camera sinks and looks up
                 }
                 else idle += dt;
             }
-            else { dragging = false; idle = ReturnAfter; time = FilmReturnTime; }
+            else { nudge = Vector2.zero; idle = wait; time = FilmReturnTime; }
 
-            if (idle >= ReturnAfter)
+            if (idle >= wait)
             {
-                if (free) time = ReturnTime;
                 // Home the short way round, however many turns were made.
                 float turns = Mathf.Round(yawTo / 360f) * 360f;
                 yaw -= turns;
                 yawTo = tiltTo = 0f;
             }
+            bool home = free && idle >= wait;
+            if (!home) gliding = 0f;
+            else if (gliding == 0f) { yawFrom = yaw; tiltFrom = tilt; }
 
-            float sailing = Elevation;
+            float sailing = Elevation(yaw);
             tiltTo = Mathf.Clamp(tiltTo, LowestView - sailing, HighestView - sailing);
-            yaw = Mathf.SmoothDamp(yaw, yawTo, ref yawSpeed, time, Mathf.Infinity, dt);
-            tilt = Mathf.SmoothDamp(tilt, tiltTo, ref tiltSpeed, time, Mathf.Infinity, dt);
-            if (idle >= ReturnAfter && Mathf.Abs(yaw) < 0.02f && Mathf.Abs(tilt) < 0.02f) { Straighten(); return; }
+            if (home)
+            {
+                // A set time, only a little longer from far round, so the way back never drags on.
+                gliding += dt / Mathf.Lerp(HomeTime, HomeTimeBehind, Mathf.InverseLerp(60f, 180f, Mathf.Abs(yawFrom)));
+                float t = Mathf.Clamp01(gliding);
+                float left = 1f - t * t * t * (t * (6f * t - 15f) + 10f);
+                yaw = yawFrom * left;
+                tilt = tiltFrom * left;
+                yawSpeed = tiltSpeed = 0f;
+            }
+            else
+            {
+                yaw = Mathf.SmoothDamp(yaw, yawTo, ref yawSpeed, time, Mathf.Infinity, dt);
+                tilt = Mathf.SmoothDamp(tilt, tiltTo, ref tiltSpeed, time, Mathf.Infinity, dt);
+            }
+            if (idle >= wait && Mathf.Abs(yaw) < 0.02f && Mathf.Abs(tilt) < 0.02f) { Straighten(); return; }
 
             // (a full turn is back where it started, so measure the turn itself, not the turns made)
             float round = Mathf.Abs(Mathf.DeltaAngle(0f, yaw));
@@ -141,54 +180,51 @@ namespace StarlitTides
             lift = Mathf.Lerp(lift, want, 1f - Mathf.Exp(-(want > lift ? 12f : 2.5f) * dt));
         }
 
-        // The sailing view's height over the ship, in degrees.
-        float Elevation
+        // The view's height over the ship before the player tilts it, in degrees: the sailing view's
+        // from behind, lower as it comes round.
+        float Elevation(float at)
         {
-            get
-            {
-                Vector3 o = Offset;
-                return Mathf.Atan2(o.y, -o.z) * Mathf.Rad2Deg;
-            }
+            Vector3 o = CameraAspectFit.SailOffset;
+            return Mathf.Lerp(Mathf.Atan2(o.y, -o.z) * Mathf.Rad2Deg, SideView, Round(at));
         }
 
-        Vector3 Offset { get { return fit != null ? fit.followOffset : new Vector3(0f, 10.5f, -13f); } }
+        // 0 = behind the ship, 1 = beside it or further round.
+        static float Round(float at) { return Mathf.SmoothStep(0f, 1f, Mathf.Abs(Mathf.DeltaAngle(0f, at)) / 75f); }
 
         void Straighten()
         {
-            yaw = tilt = yawTo = tiltTo = yawSpeed = tiltSpeed = lift = 0f;
+            yaw = tilt = yawTo = tiltTo = yawSpeed = tiltSpeed = lift = gliding = 0f;
             Away = 0f;
-            idle = ReturnAfter;
-            dragging = false;
+            idle = wait;
             if (BoatController.Instance != null) ship = BoatController.Instance.transform.position;
         }
 
-        // Adds the mouse's or touchpad's turn (degrees). True while it is in use.
-        bool ReadMouse(ref Vector2 turn)
+        // Adds the mouse's or touchpad's turn (degrees). True while it moves.
+        bool ReadMouse(float dt, ref Vector2 turn)
         {
-            Mouse mouse = Mouse.current;
-            if (mouse == null) { dragging = false; return false; }
+            if (!pointerAway) return false;
+            Vector2 moved = Mouse.current.delta.ReadValue();
+            if (settle > 0) { settle--; return false; }
+            if (moved == Vector2.zero && nudge == Vector2.zero) return false;
 
-            bool down = mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed;
-            bool began = mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame;
-            if (!down) dragging = false;
-            else if (began && !dragging) dragging = !OverButton(mouse.position.ReadValue());
-            else if (dragging) turn += mouse.delta.ReadValue() * (DegreesPerScreen / Mathf.Max(1, Screen.height));
-
-            // Two fingers move the picture the way they move a page (the same signs as Unity's own scroll views).
-            Vector2 scroll = mouse.scroll.ReadValue();
-            bool scrolling = scroll.sqrMagnitude > 1e-6f;
-            if (scrolling) turn += Vector2.ClampMagnitude(new Vector2(scroll.x, -scroll.y) * DegreesPerScroll, MaxScrollStep);
-            return dragging || scrolling;
-        }
-
-        // A press on a button belongs to the button.
-        bool OverButton(Vector2 at)
-        {
-            EventSystem events = EventSystem.current;
-            if (events == null) return false;
-            hits.Clear();
-            events.RaycastAll(new PointerEventData(events) { position = at }, hits);
-            return hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Selectable>() != null;
+            float screen = Mathf.Max(1, Screen.height);
+            if (yaw == 0f && tilt == 0f && yawTo == 0f && tiltTo == 0f)
+            {
+                // Still the sailing view: a knock on the desk must not turn it.
+                nudge += moved;
+                nudgeAge += dt;
+                if (nudge.magnitude < WakeUp * screen)
+                {
+                    if (nudgeAge > WakeTime) { nudge = Vector2.zero; nudgeAge = 0f; }
+                    return false;
+                }
+                moved = Vector2.zero;
+                yawTo = 0.01f * Mathf.Sign(nudge.x);   // awake
+            }
+            nudge = Vector2.zero;
+            nudgeAge = 0f;
+            turn += moved * (MouseDegrees / screen);
+            return true;
         }
 
         protected override void PostPipelineStageCallback(CinemachineVirtualCameraBase vcam, CinemachineCore.Stage stage, ref CameraState state, float deltaTime)
@@ -199,19 +235,22 @@ namespace StarlitTides
             if (yaw == 0f && tilt == 0f) return;
 
             // The sailing view hangs on a point that trails the ship; turned away, on the ship itself.
-            Vector3 offset = Offset;
+            Vector3 offset = CameraAspectFit.SailOffset;
             Vector3 centre = from - offset;
             centre = Vector3.Lerp(centre, new Vector3(ship.x, centre.y, ship.z), Away);
 
-            Quaternion around = Quaternion.Euler(0f, yaw, 0f);
-            Quaternion turn = Quaternion.AngleAxis(tilt, around * Vector3.right) * around;
-            eye = centre + turn * offset * Mathf.Lerp(1f, Close, Away);
-            Vector3 to = eye + Vector3.up * lift;
+            float up = Mathf.Clamp(Elevation(yaw) + tilt, LowestView, HighestView);
+            eye = centre + Quaternion.Euler(up, yaw, 0f) * Vector3.back * Mathf.Lerp(offset.magnitude, SideDistance, Away);
 
-            // As corrections: the camera's own damping never sees them.
-            Quaternion look = state.GetCorrectedOrientation() * Quaternion.Euler(LookDown * Away, 0f, 0f);
-            state.PositionCorrection += to - from;
-            state.OrientationCorrection = Quaternion.Inverse(state.RawOrientation) * (turn * look);
+            // It looks ahead from behind, and at the ship once turned away: only ever round and
+            // up or down, so the horizon stays level.
+            Vector3 look = state.GetCorrectedOrientation().eulerAngles;
+            Vector3 toShip = centre + Vector3.up * (ShipMiddle - lift) - eye;
+            float down = Mathf.Atan2(-toShip.y, new Vector2(toShip.x, toShip.z).magnitude) * Mathf.Rad2Deg - AimOver;
+            Quaternion to = Quaternion.Euler(Mathf.LerpAngle(look.x, down, Away), look.y + yaw, look.z);
+
+            state.PositionCorrection += eye + Vector3.up * lift - from;
+            state.OrientationCorrection = Quaternion.Inverse(state.RawOrientation) * to;
         }
     }
 }

@@ -2,7 +2,9 @@
 //
 //   Main Menu -> (fade) -> Intro cinematic -> Playing (HUD)
 //        |                                      |   Esc
-//        +-> Voyage Guide / Settings            +-> Pause -> Settings / Main Menu
+//        +-> Voyage Guide / Settings            +-> Pause -> Skills / Settings / Main Menu
+//                                               |   Tab
+//                                               +-> Skills (SkillsView; the voyage waits) -> back
 //                                               |   light runs out
 //                                               +-> Game Over -> Retry / Main Menu
 //
@@ -18,7 +20,7 @@ namespace StarlitTides
 {
     public class UIManager : MonoBehaviour
     {
-        public enum Screen { None, Menu, HowToPlay, Settings, Pause, GameOver }
+        public enum Screen { None, Menu, HowToPlay, Settings, Pause, GameOver, Skills }
 
         // Set before reloading the scene, so a retry skips the menu.
         static bool retryRequested;
@@ -45,6 +47,7 @@ namespace StarlitTides
 
         public Screen Current { get; private set; }
         Screen settingsReturnTo = Screen.Menu;
+        bool skillsAtSea;          // the skills were opened straight from the voyage: closing them sails on
         bool busy;
         QuestStrip quests;         // the pause screen shows what the boat is working toward
         CanvasGroup hudGroup;
@@ -71,6 +74,7 @@ namespace StarlitTides
                 if (quit != null) quit.gameObject.SetActive(false);
             }
             ShowVersion();
+            AddSkillsButton();
             // ...and have no P key for photo mode.
             if (Application.isMobilePlatform && pauseScreen != null)
                 foreach (TMPro.TextMeshProUGUI t in pauseScreen.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
@@ -95,6 +99,30 @@ namespace StarlitTides
             if (menuScreen == null) return;
             UiKit.Shadow(UiKit.Text("Version", menuScreen.transform, "Version " + Application.version, false, 24, UiKit.Ink, TMPro.TextAlignmentOptions.Right,
                                     new Vector2(1f, 0f), new Vector2(-40f, 56f), new Vector2(400f, 34f), 1f));
+        }
+
+        // SKILLS on the pause menu, under RESUME: made from the buttons the scene was built with.
+        void AddSkillsButton()
+        {
+            Transform settings = pauseScreen != null ? pauseScreen.transform.Find("SETTINGS Button") : null;
+            Transform menu = pauseScreen != null ? pauseScreen.transform.Find("MAIN MENU Button") : null;
+            if (settings == null || menu == null || pauseFirst == null) return;
+            GameObject go = Instantiate(settings.gameObject, pauseScreen.transform);
+            go.name = "SKILLS Button";
+            go.transform.SetSiblingIndex(settings.GetSiblingIndex());   // (up and down go through the buttons by where they stand)
+            go.GetComponentInChildren<TMPro.TextMeshProUGUI>().text = "SKILLS";
+            Button skills = go.GetComponent<Button>();
+            skills.onClick = new Button.ButtonClickedEvent();
+            skills.onClick.AddListener(OpenSkills);
+            float step = ((RectTransform)settings).anchoredPosition.y - ((RectTransform)menu).anchoredPosition.y;
+            foreach (Transform t in pauseScreen.transform)
+            {
+                RectTransform rt = t as RectTransform;
+                if (rt == null || rt.anchorMin == Vector2.zero || t == pauseFirst.transform || t == go.transform) continue;
+                rt.anchoredPosition += new Vector2(0f, rt.anchoredPosition.y > ((RectTransform)go.transform).anchoredPosition.y ? 0f : -step);
+            }
+            foreach (Transform t in pauseScreen.transform)   // half a step up, so the group keeps its place
+                if (((RectTransform)t).anchorMin != Vector2.zero) ((RectTransform)t).anchoredPosition += new Vector2(0f, step * 0.5f);
         }
 
         void Update()
@@ -125,6 +153,12 @@ namespace StarlitTides
                     if (settingsView != null && settingsView.DisplayOpen) settingsView.CloseDisplay(true);
                     else Show(settingsReturnTo);
                 }
+                else if (Current == Screen.Skills) CloseSkills();
+            }
+            else if (input != null && input.SkillsPressed && !busy && !PhotoMode.IsActive && game != null)
+            {
+                if (Current == Screen.Skills) CloseSkills();
+                else if (Current == Screen.Pause || (Current == Screen.None && game.State == GameState.Playing)) OpenSkills();
             }
         }
 
@@ -139,11 +173,13 @@ namespace StarlitTides
             SetVisible(settingsScreen, screen == Screen.Settings);
             SetVisible(pauseScreen, screen == Screen.Pause);
             SetVisible(gameOverScreen, screen == Screen.GameOver);
+            if (SkillsView.Instance != null) SkillsView.Instance.SetOpen(screen == Screen.Skills, skillsAtSea);   // (selects its own button)
+            if (screen == Screen.Skills) return;
 
             if (screen == Screen.Settings && settingsView != null) settingsView.Open();   // (unapplied changes from last time are dropped)
             if (screen == Screen.Pause && pauseScreen != null)
             {
-                if (quests == null) quests = new QuestStrip(pauseScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -350f), 1300f);
+                if (quests == null) quests = new QuestStrip(pauseScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -392f), 1300f);
                 quests.Show(SkinForms.Sailing, SkinForms.Sailing != null ? SkinForms.Earned(SkinForms.Sailing) + 1 : 0, true);
             }
             if (screen == Screen.GameOver && gameOverView != null) gameOverView.Show();
@@ -168,7 +204,7 @@ namespace StarlitTides
 
         void HandleStateChanged(GameState state)
         {
-            if (state == GameState.Paused) Show(Screen.Pause);
+            if (state == GameState.Paused) Show(skillsAtSea ? Screen.Skills : Screen.Pause);
             // A run is under way: no menu screen may stay on top of it, however the run started.
             else if (state == GameState.Playing && Current != Screen.None) Show(Screen.None);
         }
@@ -218,6 +254,23 @@ namespace StarlitTides
         }
 
         public void CloseSettings() { Show(settingsReturnTo); }
+
+        /// <summary>The skills held on this voyage. Opened at sea, the voyage waits until they are closed.</summary>
+        public void OpenSkills()
+        {
+            GameManager game = GameManager.Instance;
+            if (busy || game == null || SkillsView.Instance == null) return;
+            if (game.State == GameState.Playing) { skillsAtSea = true; game.Pause(); }   // (HandleStateChanged shows them)
+            else if (game.State == GameState.Paused) Show(Screen.Skills);
+        }
+
+        public void CloseSkills()
+        {
+            if (Current != Screen.Skills) return;
+            bool sail = skillsAtSea;
+            skillsAtSea = false;
+            if (sail) Resume(); else Show(Screen.Pause);
+        }
 
         public void Resume()
         {

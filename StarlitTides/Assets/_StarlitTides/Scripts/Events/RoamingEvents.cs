@@ -468,7 +468,7 @@ namespace StarlitTides
         float dashedAt = -9f;
         bool listening;
 
-        class Geode { public EventProps.Prop prop, mark; public bool done; }
+        class Geode { public EventProps.Prop prop; public bool done; }
 
         void Dashed() { dashedAt = Time.time; }
 
@@ -511,9 +511,9 @@ namespace StarlitTides
                         g.done = true; missed++;
                         d.StrikeAt(p, Touch + 0.5f, 0.1f);
                         AbilityFx.Sparks(p + Vector3.up, 14, new Color(1.6f, 1.1f, 0.4f), 6f);
-                        d.Kill(g.prop); d.Kill(g.mark);
+                        d.Kill(g.prop);
                     }
-                    else if (p.z < BoatZ - 5f) { g.done = true; missed++; d.Kill(g.mark); }
+                    else if (p.z < BoatZ - 5f) { g.done = true; missed++; }
                 }
                 if (!any) break;
                 yield return null;
@@ -530,10 +530,10 @@ namespace StarlitTides
             if (ObstacleCourse.Instance != null) ObstacleCourse.Instance.Reserve(at, 6f, 5f);
             GameObject go = ObstacleKit.Geode();
             if (go != null) go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, Rand(0f, 360f), 0f));
+            // (No arrow over it: players took it for something to collect and sailed into it.)
             return new Geode
             {
                 prop = d.Props.Adopt(go, -0.2f) ?? d.Glow(at, new Color(1.4f, 0.8f, 0.12f), 2f, 0f, default(Vector3), 0.7f, 0.8f, PropShape.Crystal),
-                mark = d.Glow(at + Vector3.up * 4.1f, new Color(1.3f, 0.7f, 0.1f), 1.1f, 0f, default(Vector3), 0.8f, 0.6f, PropShape.Chevron),
             };
         }
 
@@ -552,7 +552,7 @@ namespace StarlitTides
             Haptics.Play(Haptics.Kind.Heavy);
             if (HitFeedback.Instance != null) HitFeedback.Instance.Rumble(0.18f);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayStrikeImpact(p);
-            d.Kill(g.prop); d.Kill(g.mark);
+            d.Kill(g.prop);
             for (int i = 0; i < 2; i++) d.SpawnOrb(p + new Vector3(i == 0 ? -1.2f : 1.2f, 0f, 9f + i * 2.5f), 1.2f);
         }
 
